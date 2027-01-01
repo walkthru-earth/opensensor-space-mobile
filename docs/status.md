@@ -393,6 +393,20 @@ Other checks owed, with no open issue of their own.
   Fixed. Turn upload on while it is set to Moving. The consent and then the notice show, and nothing is sent before the
   second yes. On a board without a receiver the tap turns upload off first. Look at the notice at the largest text size.
   A native reader checks its Arabic and the Arabic of the other texts about moving and refused files, which are machine drafted.
+- A place with nothing typed, **off** in the code and not run on any phone. Tests on a computer against a stand in for the
+  desk only (`HostedPlaceControllerTest`, `PlaceBlockTest`, `EncryptedPlaceVaultTest`). The Keychain store of the iPhone was
+  only compiled. Before it is turned on, a debug build with the switch on, the desk for tests, one Android phone, one
+  iPhone and a board set to Fixed with a location and no store.
+  1. Open Cloud upload, tap Open the page, say yes there and come back. The app must go on by itself and say that upload is
+     on, and a file must arrive.
+  2. Once more with another sensor, and close the page without a yes. The app must say that there is no place yet, and the page
+     opened again must work.
+  3. Turn off the internet before coming back. Turn it on again. The app must go on.
+  4. Cut the power of the board before coming back. Restore it and connect. The app must go on.
+  5. Close the app from the list of apps after the yes. Open it and the card again. It must go on with no second yes.
+  Look at each step at the largest text size, and with TalkBack and VoiceOver. A native reader checks its Arabic
+  (`place_offer_title` to `place_on`) and the marked sentence in [privacy-policy-ar.md](privacy-policy-ar.md), which are
+  machine drafted.
 - Reconnect over Bluetooth on the Wi-Fi of the sensor, not run on any phone since the fix of 2027-01-01. One Android
   phone and one iPhone, each in the same Wi-Fi as the board and paired with it, Device settings open and the link shown
   as Wi-Fi.

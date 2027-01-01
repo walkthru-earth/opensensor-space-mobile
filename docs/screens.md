@@ -698,6 +698,13 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
   (`DeviceConfigDialog.PublishTrips`), or on a sensor with no GNSS receiver a question that turns upload off (`DeviceConfigDialog.MovingWithoutGps`).
   While the sensor is set to Moving the card says what its files show and to ask first, or that it needs a GPS. Without one
   turning on and *Try again now* are off, and turning off always works.
+- **A place with nothing typed** (`PlaceBlock`), **off** in the code. For a sensor set to Fixed with a location and no
+  store, while the desk of Walkthru.Earth is open, the card has *Open the page* above *Set up storage*. After that it
+  shows one sentence for each step and each problem, with the button that goes on from there, and a screen reader says each new one. It shows the last
+  four characters of the Thing UUID to compare with the page, and never the link, the receipt or the key. It is hidden
+  while the storage form is open and stays when the link is lost. Coming back to the app goes on by itself. At the end it
+  says that upload is on, that files already on the sensor go up too, and that the switch turns it off. [The steps and the
+  rules](devices-and-discovery.md#a-place-with-nothing-typed).
 - **Public address** (`up.public_endpoint`) is where people read the files when that is not the endpoint. The form shows
   it only when page 9 has it, for other S3 at every level, for the other S3 presets from Detailed or once it is set. The
   card shows a stored one.

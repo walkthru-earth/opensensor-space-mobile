@@ -766,7 +766,7 @@ source URL is the page of the owner, or the row of the Thing in the registry.
 
 Built and **off** (`OFFERS_HOSTED_PLACE`). While it is off the app asks nothing new and shows nothing new. Turning it on is one
 pull request with the true sentence of the privacy policy, and the owner decides it. `PolicyHostsTest` holds the two together.
-The states below have no screen yet.
+The words and buttons of each state are in `PlaceBlock`, see [the card](screens.md#cloud-upload-card).
 
 A person with a sensor set to Fixed and no store of their own gets a place at the store of Walkthru.Earth from the app alone.
 The server side is the desk of walkthru-earth/opensensor-registry, and the part "What the app does" of its

@@ -7,7 +7,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.Dispatchers
-import space.opensensor.BuildConfig
+import space.opensensor.app.BuildConfig
 import space.opensensor.data.local.security.EncryptedPlaceVault
 import space.opensensor.data.local.security.KeystoreText
 import space.opensensor.device.HostedPlace
