@@ -169,6 +169,7 @@
     <string name="msg_background_owns_sync">Background sync is using this sensor. Wait for it to finish before syncing.</string>
     <string name="msg_bluetooth_missing">This phone has no Bluetooth.</string>
     <string name="msg_bluetooth_off">Turn on Bluetooth to connect.</string>
+    <string name="msg_bluetooth_not_reached">Could not connect over Bluetooth. Move closer to the sensor and try again.</string>
     <string name="msg_bluetooth_permission">Allow Nearby devices for this app to connect.</string>
     <string name="msg_bonds_cleared">The sensor forgot all paired phones. You pair again on the next Bluetooth connection.</string>
     <string name="msg_config_rejected_lan">The sensor refused the Wi-Fi sync settings. Nothing was changed.</string>

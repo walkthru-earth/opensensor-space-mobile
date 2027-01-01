@@ -414,7 +414,7 @@ class DeviceViewModel @AssistedInject constructor(
     private fun reconnectOverBluetooth() {
         val s = uiState.value
         val addr = s.address ?: return
-        repository.disconnect()
+        // No disconnect first. The connect replaces a Wi-Fi link itself, and keeps it when the phone cannot use Bluetooth.
         repository.connect(addr, name = null, demo = s.isDemo, preference = TransportPreference.BLE_ONLY)
     }
 

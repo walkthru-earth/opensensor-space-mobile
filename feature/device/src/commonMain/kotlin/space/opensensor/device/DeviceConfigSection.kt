@@ -456,6 +456,7 @@ suspend fun deviceConfigNoticeText(notice: DeviceConfigNotice): String = when (n
     DeviceConfigNotice.SensorNotConfirmed -> getString(Res.string.msg_sensor_not_confirmed)
     DeviceConfigNotice.SensorFailed -> getString(Res.string.msg_sensor_failed)
     is DeviceConfigNotice.Device -> notice.message.text().load()
+    is DeviceConfigNotice.Words -> notice.text.load()
     DeviceConfigNotice.BoardActionSent -> getString(Res.string.msg_board_action_sent)
     DeviceConfigNotice.WifiStillJoining -> getString(Res.string.msg_wifi_still_joining)
 }

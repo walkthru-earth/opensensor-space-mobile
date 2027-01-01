@@ -156,7 +156,10 @@ enum CancellationChecks {
         precondition(live.page != nil, "another sensor's page closing keeps it")
         live.closed("aa-11")
         precondition(live.page == nil, "leaving the page forgets it")
+        live.opened("BB-22", allowBluetooth: true, overBluetooth: true)
+        precondition(live.page?.overBluetooth == true, "a page moved to Bluetooth comes back over Bluetooth")
         live.opened("BB-22", allowBluetooth: true)
+        precondition(live.page?.overBluetooth == false, "a later open chooses the transport again")
         live.disconnected()
         precondition(live.page == nil, "a manual disconnect is never undone on return")
 

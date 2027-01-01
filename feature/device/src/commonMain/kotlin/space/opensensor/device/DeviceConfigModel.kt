@@ -25,6 +25,7 @@ import space.opensensor.data.sync.SetupPlan
 import space.opensensor.model.SetupManifest
 import space.opensensor.model.ThingSite
 import space.opensensor.settings.DetailLevel
+import space.opensensor.strings.UiText
 
 /** The link one upload plan holds from its first request to its commit or discard. */
 interface UploadLink {
@@ -180,6 +181,9 @@ sealed interface DeviceConfigNotice {
      * Bluetooth reconnect on the snackbar (#155).
      */
     data class Device(val message: DeviceMessage) : DeviceConfigNotice
+
+    /** A sentence only one platform says, such as where iOS keeps its Bluetooth access. */
+    data class Words(val text: UiText) : DeviceConfigNotice
 
     /** The board took a confirmed board action. */
     data object BoardActionSent : DeviceConfigNotice

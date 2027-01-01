@@ -233,11 +233,12 @@ final class AppServices {
         if allowBluetooth { bluetooth.open(id: id) }
     }
 
-    /// Device settings explicitly needs bonded Bluetooth for GET_TOKEN and token rotation.
+    /// Device settings explicitly needs bonded Bluetooth for GET_TOKEN, token rotation and every key
+    /// or password the user types. An open Wi-Fi session stays beside it.
     func openBluetoothSensor(id: String) {
         cancelPendingOpen()
         selectedOpenId = id
-        livePage.opened(id, allowBluetooth: true)
+        livePage.opened(id, allowBluetooth: true, overBluetooth: true)
         bluetooth.requestAccess()
         bluetooth.open(id: id)
     }
@@ -382,12 +383,17 @@ final class AppServices {
         livePage.disconnected()
     }
 
-    /// Back on screen. The sensor page still open reconnects the way it was opened, Wi-Fi first.
+    /// Back on screen. The sensor page still open reconnects the way it was opened, Wi-Fi first, or
+    /// over Bluetooth when the user chose that, as after copying a key from another app.
     /// Leaving the app closed its idle link, and an open link or a pending open is kept. A Collect
     /// all that iOS kept running off screen keeps the link until it ends.
     func reopenLivePage() {
         guard let page = livePage.page, !autoSync.collectAllHeld else { return }
-        openSensor(id: page.id, allowBluetooth: page.allowBluetooth)
+        if page.overBluetooth {
+            openBluetoothSensor(id: page.id)
+        } else {
+            openSensor(id: page.id, allowBluetooth: page.allowBluetooth)
+        }
     }
 
     /// Back on screen. Each run iOS interrupted starts again over its own transport, through the
