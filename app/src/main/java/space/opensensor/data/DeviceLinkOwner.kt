@@ -692,7 +692,7 @@ class DeviceLinkOwner @Inject constructor(
 
     /** The board was not reached or the pairing did not finish, so nothing is known about the board itself. */
     private val DisconnectCause.gaveNoAnswer: Boolean
-        get() = retryable || this == DisconnectCause.Auth(AuthKind.BOND_FAILED)
+        get() = retryable || this == DisconnectCause.Auth(AuthKind.BOND_FAILED) || this == DisconnectCause.Auth(AuthKind.BOND_TIMED_OUT)
 
     /** [notReached] is said when nothing more is known than that the link did not open. */
     private fun reportOpenFailure(e: LinkClosedException, notReached: DeviceMessage = DeviceMessage.ConnectFailed) {
@@ -720,6 +720,11 @@ class DeviceLinkOwner @Inject constructor(
                 Log.w(TAG, "connect failed (${cause.describe()})")
                 fail(BleConnectionFailure.PAIRING_REPAIR_MESSAGE)
                 _events.tryEmit(DeviceEvent.Error(DeviceMessage.PairingRepair))
+            }
+            DisconnectCause.Auth(AuthKind.BOND_TIMED_OUT) -> {
+                Log.w(TAG, "connect failed (${cause.describe()})")
+                fail(e.message ?: "pairing timed out", DeviceMessage.PairingTimedOut)
+                _events.tryEmit(DeviceEvent.Error(DeviceMessage.PairingTimedOut))
             }
             else -> {
                 Log.w(TAG, "connect failed (${cause.describe()})")
@@ -1267,7 +1272,8 @@ class DeviceLinkOwner @Inject constructor(
      * session — that is a link lost on its own (LAN socket destroyed by the OS in the background,
      * GATT 133, device reboot), never a [disconnect] (which clears the slot first). Then retry
      * [RECONNECT_ATTEMPTS] times, [RECONNECT_DELAY_MS] apart, with the initial transport preference.
-     * AUTO uses LAN when discovered and Bluetooth otherwise; LAN_ONLY cannot use Bluetooth.
+     * AUTO uses LAN when discovered and Bluetooth otherwise; LAN_ONLY cannot use Bluetooth. BLE_ONLY tries
+     * Bluetooth each time and goes back to LAN after the last one ([wifiAfterBluetooth]).
      * An active collection owns reconnect and resume itself, so its loss is never retried here.
      */
     private fun watchLink(session: DeviceSession, address: String, demo: Boolean, claim: Long, preference: TransportPreference = TransportPreference.AUTO) {
@@ -1320,6 +1326,7 @@ class DeviceLinkOwner @Inject constructor(
     }
 
     private suspend fun reconnectLoop(address: String, demo: Boolean, reason: String, claim: Long, preference: TransportPreference) {
+        var failure: DisconnectCause? = null
         try {
             for (attempt in 1..RECONNECT_ATTEMPTS) {
                 val allowed = stateLock.withLock {
@@ -1340,6 +1347,7 @@ class DeviceLinkOwner @Inject constructor(
                     if (cur != null && cur.isUsable) return@withLock true
                     lastOpenFailure = null
                     val opened = connectLocked(address, name = null, demo, preference, claim, listAfter = true)
+                    failure = lastOpenFailure
                     if (!connectionIntent.owns(claim)) {
                         closeSessionLocked()
                         null
@@ -1361,9 +1369,33 @@ class DeviceLinkOwner @Inject constructor(
                     return
                 }
             }
+            if (preference == TransportPreference.BLE_ONLY && !demo && wifiAfterBluetooth(address, claim, failure)) return
             if (connectionIntent.owns(claim)) _events.tryEmit(DeviceEvent.Error(DeviceMessage.ReconnectFailed(RECONNECT_ATTEMPTS)))
         } finally {
             if (connectionIntent.owns(claim)) _reconnecting.value = null
+        }
+    }
+
+    /**
+     * Bluetooth was chosen and the last try over it ended with [failure]. Without an answer, or with Bluetooth off,
+     * Wi-Fi is opened again as in [wifiToBluetooth]. An old firmware has to be shown and not hidden behind Wi-Fi.
+     */
+    private suspend fun wifiAfterBluetooth(address: String, claim: Long, failure: DisconnectCause?): Boolean {
+        val off = failure is DisconnectCause.Unavailable
+        if (failure == null || !(off || failure.gaveNoAnswer)) return false
+        return connectMutex.withLock {
+            if (!connectionIntent.owns(claim) || collectionActive.value || _session.value?.isUsable == true) return@withLock false
+            val opened = backToWifi(address, claim)
+            if (!connectionIntent.owns(claim)) {
+                closeSessionLocked()
+                return@withLock false
+            }
+            if (opened) {
+                // Each try already said that Bluetooth is off.
+                if (!off) _events.tryEmit(DeviceEvent.Error(DeviceMessage.BluetoothNotReached))
+                refreshManifest()
+            }
+            opened
         }
     }
 

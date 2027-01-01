@@ -390,6 +390,11 @@ final class AppServices {
     func reopenLivePage() {
         guard let page = livePage.page, !autoSync.collectAllHeld else { return }
         if page.overBluetooth {
+            // Wi-Fi opens beside it, as it was before the visit. The page goes on over Wi-Fi when the
+            // sensor is out of Bluetooth reach.
+            if let thing = devices.thingFor(peripheral: page.id), let device = devices.deviceFor(peripheral: page.id) {
+                lan.connectKnown(thing: thing, device: device)
+            }
             openBluetoothSensor(id: page.id)
         } else {
             openSensor(id: page.id, allowBluetooth: page.allowBluetooth)

@@ -73,6 +73,9 @@ enum class TimeoutPhase { OPEN, HANDSHAKE, SEND, FIRST_FRAME, INTER_FRAME }
 enum class AuthKind {
     TOKEN_REJECTED,
     BOND_FAILED,
+
+    /** Nobody typed the PIN before Bluetooth ended the pairing, after 30 seconds. */
+    BOND_TIMED_OUT,
     ENCRYPTION_FAILED,
 
     /** The phone lost its bond keys for the peer (Android `ACTION_KEY_MISSING`). Pair again. */

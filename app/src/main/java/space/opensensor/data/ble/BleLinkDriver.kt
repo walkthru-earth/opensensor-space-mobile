@@ -33,6 +33,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import space.opensensor.data.AndroidLink
+import space.opensensor.data.DeviceMessage
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.DeviceUuids
 import space.opensensor.link.AuthKind
@@ -50,6 +51,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 
 /**
  * One GATT connection as an [AndroidLink].
@@ -391,7 +393,8 @@ class BleLinkDriver(
             }
             if (verdict != BleStaleBondDetector.Verdict.NONE) Log.w(TAG, "bonded link closed again while opening (GATT status ${linkClosed?.gattStatus}, after encryption $encryptionAttempted); stale bond ${verdict.name.lowercase()}")
             Log.w(TAG, "connection failed (GATT status $status): $reason")
-            _state.value = ConnectionState.Failed(reason, status)
+            val timedOut = (e as? BondException)?.timedOut == true
+            _state.value = ConnectionState.Failed(reason, status, message = DeviceMessage.PairingTimedOut.takeIf { timedOut })
             throw TransportException(reason, status, e)
         }
     }
@@ -409,8 +412,11 @@ class BleLinkDriver(
     private fun missing(name: String): Nothing =
         throw TransportException("characteristic `$name` missing from the OpenSensor Sync service")
 
-    /** Pairing could not finish. [missing] when the phone holds no bond and may not ask for one. */
-    class BondException(message: String, val missing: Boolean = false, cause: Throwable? = null) : TransportException(message, cause = cause)
+    /**
+     * Pairing could not finish. [missing] when the phone holds no bond and may not ask for one. [timedOut] when
+     * nobody typed the PIN in time.
+     */
+    class BondException(message: String, val missing: Boolean = false, val timedOut: Boolean = false, cause: Throwable? = null) : TransportException(message, cause = cause)
 
     /** The GATT connect did not answer in time, the sensor is out of range or off. */
     class ConnectTimeoutException : TransportException("timed out while connecting")
@@ -433,13 +439,16 @@ class BleLinkDriver(
 
     /** Wait for the user to type the 6-digit passkey; the system dialog is driven by the stack. */
     private suspend fun awaitBond(beforeRequest: BleBondAwaiter.Snapshot) {
+        val since = TimeSource.Monotonic.markNow()
         val bonded = try {
             bondState.awaitResult(beforeRequest, BOND_TIMEOUT_MS)
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
-            throw BondException("Pairing timed out. Reconnect and enter this sensor's six-digit PIN when Android asks. Keep this app open while pairing.", cause = e)
+            throw BondException("Pairing timed out. Reconnect and enter this sensor's six-digit PIN when Android asks. Keep this app open while pairing.", timedOut = true, cause = e)
         }
         if (!bonded) {
+            // Android reports a pairing that ran out like one that was cancelled, so the time tells them apart.
+            if (BleDisconnectCauses.pairingRanOut(since.elapsedNow())) throw BondException("pairing timed out", timedOut = true)
             throw BondException("pairing was cancelled or the passkey was wrong")
         }
         // Give the stack a moment to raise the link to authenticated before the next ATT request.

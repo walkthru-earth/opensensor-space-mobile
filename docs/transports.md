@@ -39,10 +39,13 @@ A LAN connect refused with EPERM, the Local Network permission refusal, is the s
 reconnect after a companion setup. It replaces an open LAN link of the same sensor
 (`DeviceLinkOwner.wifiToBluetooth`), and a link lost later comes back over Bluetooth, so the app stays there while a
 key is typed and saved. With the radio off or the permission missing the LAN link stays open. When the board gives no answer
-over Bluetooth the app opens LAN again. Both are said on the snackbar. A lost pairing, a refused identity and an old
+over Bluetooth the app opens LAN again. Both are said on the snackbar. A link lost later gets three tries over Bluetooth. When
+the last one ends with no answer or with Bluetooth off, the app goes back to LAN and says it (`DeviceLinkOwner.wifiAfterBluetooth`).
+A lost pairing, a refused identity and an old
 firmware do not go back to LAN, as the page has to show them. On iOS Bluetooth opens beside the LAN session, so
 `IosDeviceConfigSource.reconnectOverBluetooth` watches it (`bluetoothOpen`) and says the same, and
-`LivePage.overBluetooth` opens Bluetooth again after a visit to another app. `GET_TOKEN` works on a Bluetooth link only, so on a
+`LivePage.overBluetooth` opens Bluetooth again after a visit to another app, with the LAN session beside it, so the page goes on
+over LAN when Bluetooth is out of reach. `GET_TOKEN` works on a Bluetooth link only, so on a
 LAN link the Developer card shows Reconnect over Bluetooth in place of *Fetch token*. A LAN connection failure falls
 back to BLE with no message, and the cause goes to the log. The one exception is firmware below
 protocol 3, which BLE would refuse too, so the connect ends there. After connection, INFO must pass

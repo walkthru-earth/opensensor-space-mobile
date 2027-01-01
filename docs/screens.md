@@ -635,7 +635,10 @@ of a known sensor. Both then draw the same cards from `:feature:device`.
   the controls busy, and interactive requests wait for it.
 - Reconnect sits in the top bar only when the thing offers it. It and Reconnect over Bluetooth ask for
   Bluetooth from the tap. Reconnect over Bluetooth leaves an open Wi-Fi link, stays on Bluetooth and says it
-  when Bluetooth cannot be reached (`docs/transports.md`). A storage form that is open starts empty after the change.
+  when Bluetooth cannot be reached (`docs/transports.md`). A storage form that is open
+  keeps the provider and the typed values, such as the bucket and the address, when the link to the same sensor changes
+  (`DeviceUploadController.reset`). The keys are never kept and are typed again. After a Save that had left for the board
+  the form stays closed.
 
 **Cards**
 

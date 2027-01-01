@@ -1467,6 +1467,81 @@ class DeviceFacadeTest {
         assertEquals(2, h.factory.openLanLinks.size)
     }
 
+    /** On Bluetooth by the button, with every later try over it ending with [failure]. Waits for the last one. */
+    private suspend fun Harness.loseBluetooth(failure: DisconnectCause) {
+        openOnWifi()
+        reconnectOverBluetooth()
+        until { onReady(TransportKind.BLE) }
+        factory.bluetoothFailure = failure
+        device.disconnect()
+        until { repo.reconnecting.value != null }
+    }
+
+    private fun Harness.reconnects() = events.count { it is DeviceEvent.Info && it.message is DeviceMessage.Reconnecting }
+
+    @Test
+    fun `a link lost over Bluetooth goes back to Wi-Fi after three failed tries`() = harnessTest { h ->
+        h.loseBluetooth(DisconnectCause.Unreachable)
+        h.until { h.onReady(TransportKind.LAN) }
+        h.until { h.repo.reconnecting.value == null }
+
+        assertEquals("one by the button and three after the loss", 4, h.factory.interactiveConnects)
+        assertEquals(3, h.reconnects())
+        assertEquals(List(3) { DeviceMessage.ConnectFailed } + DeviceMessage.BluetoothNotReached, h.errors())
+        assertEquals(2, h.factory.openLanLinks.size)
+
+        // From here the app is on Wi-Fi, so the next loss comes back over it at once.
+        h.factory.bluetoothFailure = null
+        h.device.disconnect()
+        h.until { h.repo.reconnecting.value != null }
+        h.until { h.repo.reconnecting.value == null && h.onReady(TransportKind.LAN) }
+        assertEquals(4, h.factory.interactiveConnects)
+    }
+
+    @Test
+    fun `a link lost over Bluetooth with no Wi-Fi left says that the tries failed`() = harnessTest { h ->
+        h.loseBluetooth(DisconnectCause.Unreachable)
+        h.lan.devices.value = emptyMap()
+        h.until { h.repo.reconnecting.value == null }
+
+        assertEquals(List(3) { DeviceMessage.ConnectFailed } + DeviceMessage.ReconnectFailed(3), h.errors())
+        assertTrue(h.repo.connectionState.value is ConnectionState.Failed)
+        assertEquals(1, h.factory.openLanLinks.size)
+    }
+
+    @Test
+    fun `a link lost when Bluetooth is turned off goes back to Wi-Fi and says only that it is off`() = harnessTest { h ->
+        h.openOnWifi()
+        h.reconnectOverBluetooth()
+        h.until { h.onReady(TransportKind.BLE) }
+        h.factory.unavailable = UnavailableKind.RADIO_OFF
+        h.device.disconnect()
+        h.until { h.repo.reconnecting.value != null }
+        h.until { h.onReady(TransportKind.LAN) }
+
+        assertEquals(setOf<DeviceMessage>(DeviceMessage.BluetoothUnavailable(UnavailableKind.RADIO_OFF)), h.errors().toSet())
+    }
+
+    @Test
+    fun `an old firmware over Bluetooth stays on the page and does not go back to Wi-Fi`() = harnessTest { h ->
+        h.loseBluetooth(DisconnectCause.UpdateFirmware(2, 3))
+        h.until { h.repo.reconnecting.value == null }
+
+        assertEquals(DeviceMessage.ReconnectFailed(3), h.errors().last())
+        assertEquals(1, h.factory.openLanLinks.size)
+    }
+
+    @Test
+    fun `a pairing that ran out of time says so`() = harnessTest { h ->
+        h.factory.bluetoothFailure = DisconnectCause.Auth(AuthKind.BOND_TIMED_OUT)
+        h.repo.connect(ADDRESS, "OS-6b40")
+        h.until { h.errors().isNotEmpty() }
+        h.advance(1_000)
+
+        assertEquals(listOf<DeviceMessage>(DeviceMessage.PairingTimedOut), h.errors())
+        assertEquals(DeviceMessage.PairingTimedOut, (h.repo.connectionState.value as ConnectionState.Failed).message)
+    }
+
     @Test
     fun `Reconnect over Bluetooth keeps its failure on the page when Wi-Fi is gone too`() = harnessTest { h ->
         h.openOnWifi()

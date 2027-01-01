@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
+import space.opensensor.data.DeviceMessage
 import space.opensensor.data.ble.BleConnectionFailure
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.local.database.KnownDevice
@@ -41,6 +42,13 @@ class SetupLinkTest {
         assertEquals(SetupLink.PairingRefused, setupLink(lost, proto = null, hasInfo = false, bonding = true))
         assertEquals(SetupLink.Ready(3), setupLink(ConnectionState.Ready(247), proto = 3, hasInfo = true, bonding = false))
         assertEquals(SetupLink.Connecting, setupLink(ConnectionState.Ready(247), proto = null, hasInfo = false, bonding = false))
+    }
+
+    @Test
+    fun `a pairing that ran out of time is not one that was refused`() {
+        val late = ConnectionState.Failed("pairing timed out", message = DeviceMessage.PairingTimedOut)
+        assertEquals(SetupLink.PairingTimedOut, setupLink(late, proto = null, hasInfo = false, bonding = true))
+        assertEquals(SetupLink.PairingTimedOut, setupLink(late, proto = null, hasInfo = false, bonding = false))
     }
 
     @Test

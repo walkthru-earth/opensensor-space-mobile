@@ -7,6 +7,7 @@
     <string name="setup_skip">تخطٍّ</string>
     <string name="setup_find_title">البحث</string>
     <string name="setup_find_info">شغّل المستشعر وأبقِ الهاتف قريبًا. يفتح الاقتران في نافذة النظام.</string>
+    <string name="setup_pin_ready">الأحسن تجهيز رمز PIN من 6 أرقام الأول. لو الهاتف طلبه، الوقت المتاح لكتابته 30 ثانية.</string>
     <string name="setup_find_start">ابحث عن المستشعرات</string>
     <string name="setup_find_searching">جارٍ البحث بالقرب</string>
     <string name="setup_find_empty">لم يُعثر على مستشعرات بعد</string>

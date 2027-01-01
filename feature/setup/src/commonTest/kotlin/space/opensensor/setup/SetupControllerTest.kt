@@ -511,6 +511,10 @@ class SetupControllerTest {
         c.choose(port.nearby.value.first())
         port.links.getValue("AA").value = SetupLink.Unreachable
         assertEquals(SetupFailure.UNREACHABLE, c.state.value.failure)
+        c.retry()
+        c.choose(port.nearby.value.first())
+        port.links.getValue("AA").value = SetupLink.PairingTimedOut
+        assertEquals(SetupFailure.PAIRING_TIME, c.state.value.failure, "the PIN came too late, which the person can change")
     }
 
     @Test

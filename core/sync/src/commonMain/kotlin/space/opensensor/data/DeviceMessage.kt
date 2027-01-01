@@ -40,6 +40,9 @@ sealed interface DeviceMessage {
 
     /** The sensor refused this phone's bond keys, for example after a reset. Pair again in Settings. */
     data object PairingRepair : DeviceMessage
+
+    /** The pairing ended after its 30 seconds, as nobody typed the PIN. */
+    data object PairingTimedOut : DeviceMessage
     data class NewerProtocol(val device: Int, val app: Int) : DeviceMessage
 
     /** The sensor reports protocol [device] (null when absent), below the [app] minimum. */
