@@ -2327,6 +2327,39 @@ class DeviceUploadControllerTest {
         }
     }
 
+    /** Another phone changed the target, and the read of page 11 after it failed. */
+    @Test
+    fun aCountIsNotKeptForAnotherTargetWhenItsReadFails() = runTest {
+        val source = hostedSource().apply { target = ownStore.copy(on = true) }
+        source.status = UploadStatus(state = UploadState.IDLE, collection = CollectionState.OK, queued = 7, taken = 2, refused = 5)
+        val kept = MutableStateFlow(RefusedConfirmed())
+        val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
+        val c = DeviceConfigController(scope, source, MutableStateFlow(DetailLevel.SIMPLE), templates = MutableStateFlow(emptyList()), nowEpochS = { NOW_S }, time = testTimeSource, refusals = RefusedConfirmations({ kept }, { _, n -> kept.value = n }))
+        fun turnOff() {
+            c.setUploadOn(false)
+            advanceTimeBy(60_000)
+            assertEquals(DeviceUploadResult.TURNED_OFF, c.state.value.upload.result)
+        }
+        source.statusFails = true
+        turnOff()
+        assertEquals(5, c.state.value.upload.status?.refused, "the same target keeps its count")
+        assertTrue(c.state.value.warnsOfRefused)
+
+        source.commitFromAnotherLink("other")
+        turnOff()
+        val upload = c.state.value.upload
+        assertEquals(source.target?.gen, upload.stored?.gen)
+        assertEquals(listOf(7L, null, null), listOf(upload.status?.queued, upload.status?.taken, upload.status?.refused))
+        c.confirmRefused()
+        assertEquals(RefusedConfirmed(), kept.value, "nothing to confirm")
+
+        source.statusFails = false
+        source.status = source.status.copy(refused = 3)
+        c.refresh()
+        advanceTimeBy(60_000)
+        assertTrue(c.state.value.warnsOfRefused)
+    }
+
     /** The screen still shows the consent when the second tap comes, so nobody saw the notice or its tick. */
     @Test
     fun aSecondTapOnTheConsentIsNoYesToTheTrips() = runTest {

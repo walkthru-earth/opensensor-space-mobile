@@ -182,9 +182,16 @@ internal class DeviceUploadController(
         return job
     }
 
-    /** Writes [change] to the state only while [gen] is the current link. */
-    private inline fun update(gen: Int, change: (DeviceUploadState) -> DeviceUploadState) {
-        if (gen == generation) _state.value = change(_state.value).keepingSourceAsked()
+    /**
+     * Writes [change] to the state only while [gen] is the current link. The counts of taken and refused files belong to
+     * the target they were read with, so a change that brings another one starts without them, and only a new read sets them.
+     */
+    private fun update(gen: Int, change: (DeviceUploadState) -> DeviceUploadState) {
+        if (gen != generation) return
+        val before = _state.value
+        val after = change(before)
+        val sameTarget = after.stored?.gen == before.stored?.gen
+        _state.value = (if (sameTarget) after else change(before.copy(status = before.status?.copy(taken = null, refused = null)))).keepingSourceAsked()
     }
 
     /**
