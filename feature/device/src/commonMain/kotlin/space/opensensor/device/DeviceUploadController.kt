@@ -94,6 +94,21 @@ internal class DeviceUploadController(
     /** A save that still waits for page 11 ([testInTheWay]). Nothing has left, so [close] ends it. */
     private var waitingSave: Job? = null
 
+    /** The job of the last plan that left for the board. */
+    private var sentPlan: Job? = null
+
+    /**
+     * The open form of a link that ended, and its sensor. The change from Wi-Fi to Bluetooth ends one in the middle
+     * of typing. The first good read of the same sensor opens it again ([refresh]). A form holds no key, so the keys
+     * are typed again. In memory only.
+     */
+    private class KeptForm(val of: String, val form: UploadForm)
+
+    private var keptForm: KeptForm? = null
+
+    /** The sensor whose form was opened last, as the link no longer says it when it ends. */
+    private var formOf: String? = null
+
     /** A turn on whose read back has not shown yet that the board uploads to [target], on the sensor [of]. */
     private class Unchecked(val of: String?, val target: UploadTarget, val since: TimeMark)
 
@@ -159,8 +174,16 @@ internal class DeviceUploadController(
         null
     }
 
-    /** A new link, or none. Nothing read from the last one is kept, but for [unchecked]. */
+    /** A new link, or none. Nothing read from the last one is kept, but for [unchecked] and [keptForm]. */
     fun reset() {
+        val s = _state.value
+        // A plan that left may have stored its target already, so its form does not open again.
+        if (sentPlan?.isActive == true) {
+            keptForm = null
+        } else if (s.form != null) {
+            keptForm = formOf?.let { KeptForm(it, s.form.copy(checked = false)) }
+        }
+        sentPlan = null
         generation++
         showedPages = false
         testJob?.cancel()
@@ -222,6 +245,7 @@ internal class DeviceUploadController(
             var target = source.readWhenFree { source.readUploadTarget() }
             if (target == null) {
                 check(!showedPages) { "the upload pages are gone" }
+                if (gen == generation) keptForm = null
                 update(gen) { DeviceUploadState(supported = false) }
                 return false
             }
@@ -229,8 +253,11 @@ internal class DeviceUploadController(
             val settled = settle(gen, target)
             if (settled == DeviceUploadResult.OFF_AGAIN) target = target.copy(on = false)
             val status = source.readWhenFree { source.readUploadStatus() }
+            val kept = keptForm?.takeIf { it.of == sensor() }?.form
+            if (gen == generation) keptForm = null
             update(gen) {
                 it.copy(
+                    form = it.form ?: kept,
                     supported = true,
                     working = false,
                     stale = settled == DeviceUploadResult.MAY_BE_ON,
@@ -259,6 +286,7 @@ internal class DeviceUploadController(
         val stored = s.stored?.takeIf { it.hasTarget }
         val thing = thing()
         val preset = UploadPreset.of(stored, thing)
+        formOf = sensor()
         val draft = when (preset) {
             null -> null
             // Its values are the app's, so a page the owner changed since shows here and goes with Save.
@@ -360,6 +388,7 @@ internal class DeviceUploadController(
                 update(gen) { it.copy(status = it.status.readBack(status), working = stop == null, result = stop) }
                 if (stop != null) return@launchOnLink
             }
+            sentPlan = currentCoroutineContext()[Job]
             update(gen) { it.copy(plansSent = it.plansSent + 1) }
             var byGen = false
             val unanswered = try {

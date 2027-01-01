@@ -302,7 +302,8 @@ phone. The rest is open.
   [#441](https://github.com/walkthru-earth/opensensor-space-mobile/pull/441)).
 - Every PM reading and the battery voltage row on each board, the set bits of a status column in the file
   details, and the History scale of each metric. A native reader checks the Arabic of the GPS line (`gps_found` to
-  `gps_none_hint`) and of `msg_bluetooth_not_reached`, which are machine drafted, and the Arabic uptime units
+  `gps_none_hint`), of `msg_bluetooth_not_reached`, `msg_pairing_timed_out`, `setup_pin_ready` and `files_tap_refresh`, which
+  are machine drafted, and the Arabic uptime units
   ([#426](https://github.com/walkthru-earth/opensensor-space-mobile/pull/426),
   [#431](https://github.com/walkthru-earth/opensensor-space-mobile/pull/431),
   [#432](https://github.com/walkthru-earth/opensensor-space-mobile/pull/432),
@@ -380,7 +381,15 @@ Other checks owed, with no open issue of their own.
      stay on Wi-Fi.
   5. Start again on Wi-Fi, carry the phone out of Bluetooth range but not out of the Wi-Fi, and tap the button. After the
      failed try, up to two minutes on the iPhone, the app must say that Bluetooth was not reached and show Wi-Fi again.
+  6. Start again on Wi-Fi, fill in a storage without the key and tap the button in the form. The bucket and the address must
+     still be there on Bluetooth, and the key field must be empty.
+  7. On Bluetooth, carry the phone out of Bluetooth range but not out of the Wi-Fi. On Android the app must show Wi-Fi again
+     after three tries. On the iPhone leave the app there, come back, and the page must show Wi-Fi.
   Record the date, commit, phone, board and firmware commit, and the result of each step.
+- The time limit of a pairing, not run on any phone since the change of 2027-01-01. One Android phone and a board with a fixed
+  PIN that the phone does not know. Start Add sensor and type nothing. After 30 seconds the page must say that the time
+  ran out. Then type a wrong PIN at once. The page must say that the pairing did not finish. On an iPhone write down what the page says
+  after the same wait.
 - On an iPhone, rotation on Discover and History, and the name of a sensor that is on the Wi-Fi, out of Bluetooth
   range and never connected over Bluetooth (note 15).
 - The GPS line on Today and in the location form ([device-location.md](device-location.md#the-gps-line)), not run on any
@@ -409,6 +418,11 @@ the concern docs can replace what it says.
   out of reach is said (`DeviceFacadeTest`). On the iPhone Bluetooth did open, but a failure was silent and a visit to
   another app went back to Wi-Fi (`IosBluetoothReconnectTest`, `CancellationChecks.swift`). Host tests and the iOS
   simulator only, no phone run of the fix.
+- 2027-01-01, four small things after the phone test. A link lost over Bluetooth goes back to Wi-Fi after three failed tries,
+  an open storage form keeps what was typed when the link changes, but for the keys, and Files asks for a connection only while
+  there is none. A pairing that Bluetooth ended after its 30 seconds says so on Android, and Add sensor asks to have the PIN ready on
+  both phones. iOS does not tell the app why a pairing ended, so an iPhone still says that the sensor was not reached
+  (`DeviceFacadeTest`, `DeviceUploadControllerTest`, `BleDisconnectCausesTest`, `SetupLinkTest`, `FilesHintTest`, `SetupScreenTest`).
 - 2026-12-29, stac-opensensor v0.2.0. The app reads and writes footers, Items and Collections of version 0.2 only.
   A file of another footer version stays in the archive and out of History, with a note in Files and History
   ([history pipeline](history-pipeline.md#a-file-of-another-footer-version)). The templates are a byte copy of

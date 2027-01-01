@@ -224,6 +224,24 @@ class SetupScreenTest {
     }
 
     @Test
+    fun findSaysToHaveThePinReadyAndWhyAPairingEnded() = runComposeUiTest {
+        val ready = "Have the 6 digit PIN ready. If the phone asks for it, there are 30 seconds to type it."
+        val late = "The 30 seconds for the PIN ran out. Have the PIN ready and try again."
+        val port = FakePort()
+        val run = show(port)
+        val c = run.controller!!
+        onNodeWithText(ready).assertExists()
+        c.find()
+        c.choose(port.nearby.value.first())
+        waitForIdle()
+        onNodeWithText(ready).assertExists()
+        port.links.getValue("AA").value = SetupLink.PairingTimedOut
+        waitForIdle()
+        onNodeWithText(late).assertExists()
+        onNodeWithText(ready).assertDoesNotExist()
+    }
+
+    @Test
     fun systemBackBeforePairingClosesAtOnce() = runComposeUiTest {
         val run = show(FakePort())
         back.backCompleted()

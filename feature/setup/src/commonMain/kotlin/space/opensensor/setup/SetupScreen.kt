@@ -106,6 +106,7 @@ import space.opensensor.setup.resources.setup_name_title
 import space.opensensor.setup.resources.setup_name_too_long
 import space.opensensor.setup.resources.setup_next
 import space.opensensor.setup.resources.setup_pairing
+import space.opensensor.setup.resources.setup_pin_ready
 import space.opensensor.setup.resources.setup_site_title
 import space.opensensor.setup.resources.setup_skip
 import space.opensensor.setup.resources.setup_stay
@@ -114,6 +115,7 @@ import space.opensensor.setup.resources.setup_unsupported
 import space.opensensor.setup.resources.setup_waiting
 import space.opensensor.setup.resources.setup_wifi_title
 import space.opensensor.strings.resources.action_try_again
+import space.opensensor.strings.resources.msg_pairing_timed_out
 import space.opensensor.strings.resources.setting_not_saved
 import space.opensensor.strings.resources.word_location
 import space.opensensor.strings.resources.Res as SharedRes
@@ -276,6 +278,8 @@ private fun LazyListScope.findItems(s: SetupUiState, controller: SetupController
         val title = stringResource(Res.string.setup_find_title)
         BrandCard {
             CardHeader(title, info = InfoContent(title, stringResource(Res.string.setup_find_info)))
+            // Before the pairing, as its window covers the page and closes by itself. The failure below says the same.
+            if (s.failure != SetupFailure.PAIRING_TIME) BodyText(stringResource(Res.string.setup_pin_ready))
             when {
                 s.finding && s.candidates.isEmpty() -> BodyText(stringResource(Res.string.setup_find_searching))
                 !s.finding && s.selected == null -> PillButton(
@@ -303,6 +307,7 @@ private fun LazyListScope.findItems(s: SetupUiState, controller: SetupController
 private fun failureText(failure: SetupFailure): StringResource = when (failure) {
     SetupFailure.UPDATE_FIRMWARE -> Res.string.setup_fail_update
     SetupFailure.PAIRING -> Res.string.setup_fail_pairing
+    SetupFailure.PAIRING_TIME -> SharedRes.string.msg_pairing_timed_out
     SetupFailure.UNREACHABLE -> Res.string.setup_fail_unreachable
     SetupFailure.BLUETOOTH -> Res.string.setup_fail_bluetooth
 }

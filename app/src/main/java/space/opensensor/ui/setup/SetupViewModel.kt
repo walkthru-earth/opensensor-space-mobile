@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import space.opensensor.data.DeviceConnectionManager
+import space.opensensor.data.DeviceMessage
 import space.opensensor.data.ble.BleConnectionFailure
 import space.opensensor.data.ble.BleScanner
 import space.opensensor.data.ble.BluetoothStatus
@@ -181,6 +182,7 @@ internal fun setupLink(state: ConnectionState, proto: Int?, hasInfo: Boolean, bo
     is ConnectionState.Ready -> if (!hasInfo) SetupLink.Connecting else SetupLink.Ready(proto)
     is ConnectionState.Failed -> when {
         BleConnectionFailure.needsFirmwareUpdate(state) -> SetupLink.UpdateFirmware
+        state.message == DeviceMessage.PairingTimedOut -> SetupLink.PairingTimedOut
         bonding || BleConnectionFailure.needsPairingRepair(state) -> SetupLink.PairingRefused
         else -> SetupLink.Unreachable
     }

@@ -7,6 +7,7 @@
     <string name="setup_skip">Skip</string>
     <string name="setup_find_title">Find</string>
     <string name="setup_find_info">Turn the sensor on and keep the phone close. Pairing opens in a system dialog.</string>
+    <string name="setup_pin_ready">Have the 6 digit PIN ready. If the phone asks for it, there are 30 seconds to type it.</string>
     <string name="setup_find_start">Look for sensors</string>
     <string name="setup_find_searching">Looking nearby</string>
     <string name="setup_find_empty">No sensors found yet</string>

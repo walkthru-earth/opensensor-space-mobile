@@ -225,6 +225,7 @@
     <string name="msg_no_thing">لم يُبلغ المستشعر عن معرّفه. أعد الاتصال وحاول مرة أخرى.</string>
     <string name="msg_not_enough_space">لا توجد مساحة كافية على هذا الهاتف. حرّر %1$s ثم زامن مرة أخرى.</string>
     <string name="msg_pairing_saved">حُفظت إعدادات الإقران</string>
+    <string name="msg_pairing_timed_out">انتهت الـ 30 ثانية بتاعة رمز PIN. الأحسن تجهيز الرمز الأول وبعدها المحاولة مرة تانية.</string>
     <string name="msg_pin_saved">حُفظ رمز PIN</string>
     <string name="msg_rebooting">يُعاد تشغيل المستشعر. جارٍ إعادة الاتصال…</string>
     <string name="msg_reconnecting">انقطع الاتصال. جارٍ إعادة الاتصال، المحاولة %1$d من %2$d…</string>

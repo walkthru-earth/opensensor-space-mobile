@@ -46,7 +46,7 @@ fun DisconnectCause.endReason(): SyncEndReason = when (this) {
     is DisconnectCause.Auth -> when (kind) {
         AuthKind.TOKEN_ROTATED -> SyncEndReason.TOKEN_ROTATED
         AuthKind.TOKEN_REJECTED -> SyncEndReason.TOKEN_REJECTED
-        AuthKind.BOND_FAILED, AuthKind.ENCRYPTION_FAILED, AuthKind.BOND_MISSING -> SyncEndReason.PAIRING_REPAIR
+        AuthKind.BOND_FAILED, AuthKind.BOND_TIMED_OUT, AuthKind.ENCRYPTION_FAILED, AuthKind.BOND_MISSING -> SyncEndReason.PAIRING_REPAIR
     }
     DisconnectCause.Busy -> SyncEndReason.DEVICE_BUSY
     DisconnectCause.Unreachable -> SyncEndReason.OUT_OF_RANGE
