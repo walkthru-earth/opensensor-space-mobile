@@ -450,6 +450,37 @@ class TripsControllerTest {
         assertEquals(PlaceStep.OTHER_PHONE, app(source, MemoryVault()).step, "a phone that did not set it up")
     }
 
+    /** The board still has the settings of the place, and no file goes up with that key. So the way does not go on as with a good one. */
+    @Test
+    fun aKeyThatHasEndedIsNoPlaceOnTheBoard() = runTest {
+        val source = source()
+        val c = agreed(source)
+        val keys = desk.count("/v1/key")
+        // It ended since the card was read, so only the read at the tap says it.
+        source.status = source.status.copy(state = UploadState.STOPPED, err = UploadError.AUTH, code = "InvalidAccessKeyId")
+        move(c)
+        assertEquals(PlaceStep.ENDED, c.step)
+        assertEquals(emptyList(), source.mobilitySent)
+        assertEquals(false, source.target?.on)
+        assertEquals(keys, desk.count("/v1/key"))
+
+        // A page that is open from before asks for a key, and never for the time alone.
+        vault.texts.clear()
+        val open = source()
+        val second = agreed(open)
+        move(second)
+        desk.yes.clear()
+        says(open, second) { copy(state = UploadState.IDLE, refused = 1) }
+        second.page()
+        desk.noKey = true
+        open.status = open.status.copy(state = UploadState.STOPPED, err = UploadError.AUTH, code = "InvalidAccessKeyId")
+        val again = app(open)
+        again.goOnWithTrips()
+        advanceTimeBy(5_000)
+        assertFalse(again.step in setOf(PlaceStep.TRIPS_ON, PlaceStep.TRIPS_OFF, PlaceStep.TRIPS_AGREED), "${again.step}")
+        assertEquals("/v1/key", desk.asked.last { it != "/v1/state" && it != "/v1/moving" })
+    }
+
     /** The phone can end the app while the browser is open. The second yes is there all the same, and its time can be ahead. */
     @Test
     fun aSecondYesGoesOnAfterARestartAndSaysFromWhenOn() = runTest {

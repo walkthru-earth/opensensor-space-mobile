@@ -409,6 +409,7 @@ class DeviceConfigController(
      */
     private suspend fun moveForTrips(draft: UploadDraft, only: Boolean): ThingMobility? {
         val target = upload.readNow()?.target?.takeIf { it.complete == true && it.holds(draft) } ?: return null
+        if (upload.state.value.status?.keyEnded == true) return null
         val here = rereadLocation() ?: return null
         if (TripRule.of(target, here.gnssReceiver, ticked = true) != TripRule.MAY_GO) return null
         if (here.mobility == ThingMobility.MOVING || only) return here.mobility

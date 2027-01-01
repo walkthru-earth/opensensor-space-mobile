@@ -176,7 +176,7 @@ internal class TripsController(
     /** The board was read in full and is no [candidate]. A link that is gone says nothing about it. */
     private fun given(s: DeviceConfigUiState): Boolean = s.ready && s.stores.loaded && s.snapshot.info?.thing != null && s.upload.stored != null && !s.upload.working && s.location.page != null && candidate(s) == null
 
-    private fun ended(status: UploadStatus?): Boolean = status?.err == UploadError.AUTH && status.code == HostedPlaceController.KEY_ENDED
+    private fun ended(status: UploadStatus?): Boolean = status?.keyEnded == true
 
     /** Shows where this sensor is. It asks the desk only for one that has not started yet. A step that is under way stays. */
     private suspend fun look(want: Want) {
@@ -381,6 +381,8 @@ internal class TripsController(
         val mobility = board.setMoving(PLACE.draft(thing), turnOn)
         // Somebody set it to Fixed meanwhile, and this tap was for the upload alone.
         if (turnOn && mobility == ThingMobility.FIXED) return rest(note, moving = false)
+        // The key can have ended since, and then the board holds no place that this way could go on with.
+        if (ended(upload.state.value.status)) return step(PlaceStep.ENDED)
         if (mobility != ThingMobility.MOVING) return step(PlaceStep.SENSOR_BUSY)
         // Only for a place that this way has just set up, or by the tap that says so. An upload that the person turned off stays off.
         if ((note.turnsOn || turnOn) && !uploadOn()) upload.turnOnTrips(PLACE.draft(thing), ask)

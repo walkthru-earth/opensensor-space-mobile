@@ -181,6 +181,9 @@ internal val PlaceGiven.step: PlaceStep? get() = when (this) {
     PlaceGiven.ON_BOARD, PlaceGiven.ON -> null
 }
 
+/** The gateway says that the key of the board has ended. */
+internal val UploadStatus.keyEnded: Boolean get() = err == UploadError.AUTH && code == HostedPlaceController.KEY_ENDED
+
 internal fun DeviceConfigUiState.carriesTo(thing: String): Boolean = ready && uploadSecretsAllowed && snapshot.info?.thing == thing
 
 /** Asks the desk until it says something. Null when that is not what was asked for, and then [step] got what it is. */
@@ -326,7 +329,7 @@ internal class HostedPlaceController(
     /** The store whose settings for [thing] the board holds. */
     private fun placeOf(thing: String, stored: UploadTarget?): HostedPlace? = HostedPlace.of(stored)?.takeIf { stored?.holds(it.draft(thing)) == true }
 
-    private fun ended(status: UploadStatus?): Boolean = status?.err == UploadError.AUTH && status.code == KEY_ENDED
+    private fun ended(status: UploadStatus?): Boolean = status?.keyEnded == true
 
     /** Asks once whether the desk is open. A step that is under way stays. */
     private suspend fun look(want: Want) {
