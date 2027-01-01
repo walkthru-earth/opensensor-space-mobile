@@ -486,6 +486,15 @@ data class DeviceUploadState(
     fun sasLeftS(nowS: Long): Long? = stored?.azure?.sasExpiry?.let { it - nowS }
 }
 
+/** A time that files wait for still counts this many seconds after it, as the board needs a moment for its next step. */
+private const val WAIT_OVER_S = 300L
+
+/** The board waits at most 3 days and 30 minutes, so a time later than this makes no sense. */
+private const val WAIT_MAX_S = 4L * 86_400L
+
+/** The time that files wait for, when it makes sense at [nowS] on the clock of this phone. */
+internal fun UploadStatus.waitsUntil(nowS: Long): Long? = waitUntil?.takeIf { it - nowS in -WAIT_OVER_S..WAIT_MAX_S }
+
 /** The SAS expiry warning shows from this many seconds before the end, 14 days. */
 const val SAS_WARN_S = 14L * 86_400L
 

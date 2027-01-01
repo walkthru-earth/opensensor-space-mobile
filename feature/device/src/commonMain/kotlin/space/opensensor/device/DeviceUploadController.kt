@@ -173,7 +173,7 @@ internal class DeviceUploadController(
             // An old wait is over by now, so only a status from this round makes the next one.
             if (now?.state == UploadState.BACKOFF && (fresh != null || now !== before)) pause = maxOf(pause, ((now.retrySeconds ?: 0) + 1) * 1_000L)
             // This can take days, so a read of something else that brings another status ends it.
-            val rest = now?.waitUntil?.takeIf { now.state == UploadState.IDLE }?.let { it - nowEpochS() } ?: 0
+            val rest = now?.takeIf { it.state == UploadState.IDLE }?.let { s -> nowEpochS().let { at -> s.waitsUntil(at)?.minus(at) } } ?: 0
             if (rest > 0) withTimeoutOrNull(rest * 1_000) { _state.first { it.status !== now } }
         }
     }

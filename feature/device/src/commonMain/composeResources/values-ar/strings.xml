@@ -389,7 +389,7 @@
     <string name="upload_state_stopped">واقف، وإعدادات التخزين محتاجة مراجعة</string>
     <string name="upload_state_uploading">الرفع شغّال</string>
     <string name="upload_state_idle">مفيش جديد للرفع</string>
-    <string name="upload_waits_until">الملفات دي مستنية لحد %1$s، ومفيش أي مشكلة</string>
+    <string name="upload_waits_until">الملفات الأحدث مستنية لحد %1$s، ومفيش أي مشكلة</string>
     <string name="upload_state_unknown">الحالة مش معروفة</string>
     <string name="upload_err_config">إعدادات التخزين ناقصة</string>
     <string name="upload_err_auth">المفتاح اترفض</string>

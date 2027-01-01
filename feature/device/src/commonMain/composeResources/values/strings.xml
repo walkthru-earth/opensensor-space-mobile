@@ -370,7 +370,7 @@
     <string name="upload_state_uploading">Uploading</string>
     <string name="upload_state_idle">Up to date</string>
     <!-- %1$s is a day and a time -->
-    <string name="upload_waits_until">These files wait until %1$s, nothing is wrong</string>
+    <string name="upload_waits_until">Newer files wait until %1$s, nothing is wrong</string>
     <string name="upload_state_unknown">State not known</string>
     <string name="upload_err_config">The storage settings are not complete</string>
     <string name="upload_err_auth">The key was refused</string>

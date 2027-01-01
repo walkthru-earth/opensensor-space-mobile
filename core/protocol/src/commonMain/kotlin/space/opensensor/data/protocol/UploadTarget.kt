@@ -364,8 +364,9 @@ data class UploadStatus(
             val up = upOf(page11)
             val test = up["test"] as? JsonObject
             val state = UploadState.of(up.text("state"))
-            // Only where the contract has it, so it never stands in front of a problem.
-            val mayWait = (state == UploadState.IDLE || state == UploadState.UPLOADING) && up.text("err") == null
+            val queued = up.unsigned("queued", U32)
+            // Only where the contract has it, so it never stands in front of a problem. With no file left nothing waits.
+            val mayWait = (state == UploadState.IDLE || state == UploadState.UPLOADING) && up.text("err") == null && queued != 0L
             return UploadStatus(
                 state = state,
                 collection = CollectionState.of(up.text("collection")),
@@ -373,7 +374,7 @@ data class UploadStatus(
                 code = up.code(),
                 http = up.unsigned("http", 999)?.toInt(),
                 retrySeconds = up.unsigned("retry_s", RETRY_MAX_S.toLong())?.toInt(),
-                queued = up.unsigned("queued", U32),
+                queued = queued,
                 done = up.unsigned("done", U32),
                 kib = up.unsigned("kib", U32),
                 lastOk = up.unsigned("last_ok", Long.MAX_VALUE),

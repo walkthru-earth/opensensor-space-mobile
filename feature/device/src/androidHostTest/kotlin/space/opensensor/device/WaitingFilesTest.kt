@@ -35,8 +35,8 @@ import kotlin.test.assertTrue
 class WaitingFilesTest {
     private val zone = TimeZone.getDefault()
 
-    /** 2027-01-04 22:14 UTC, which is the next day in Cairo. */
-    private val until = 1_799_100_840L
+    /** The card takes the clock of the computer, so the time is two days from now. */
+    private val until = System.currentTimeMillis() / 1000 + 2 * 86_400
 
     @Before
     fun inCairo() = TimeZone.setDefault(TimeZone.getTimeZone("Africa/Cairo"))
@@ -66,7 +66,8 @@ class WaitingFilesTest {
         return texts
     }
 
-    private fun waitsInWords(words: String, upToDate: String, uploading: String, problem: String) {
+    private fun waitsInWords(start: String, end: String, upToDate: String, uploading: String, problem: String) {
+        val words = start + formatEpoch(until, kotlinx.datetime.TimeZone.of("Africa/Cairo"), "EEE d MMM HH:mm") + end
         val waiting = UploadStatus(state = UploadState.IDLE, queued = 4, http = 429, waitUntil = until)
         val atRest = texts(waiting)
         assertEquals(1, atRest.count { it == words }, "$atRest")
@@ -75,16 +76,29 @@ class WaitingFilesTest {
         val older = texts(waiting.copy(state = UploadState.UPLOADING))
         assertEquals(1, older.count { it == words }, "$older")
         assertTrue(uploading in older, "older files still go up")
-        val before = texts(waiting.copy(waitUntil = null))
-        assertTrue(upToDate in before, "a firmware without the time")
-        assertFalse(before.any { words.take(12) in it })
+        for (none in listOf(null, until - 3 * 86_400, until + 30 * 86_400)) {
+            val without = texts(waiting.copy(waitUntil = none))
+            assertTrue(upToDate in without, "a firmware without the time, or a time that makes no sense")
+            assertFalse(without.any { start in it })
+        }
     }
+
+    /** 2027-01-04 22:14 UTC is the next day in Cairo. */
+    private fun cairo() = formatEpoch(1_799_100_840L, kotlinx.datetime.TimeZone.currentSystemDefault(), "EEE d MMM HH:mm")
 
     @Test
     @Config(qualifiers = "en-rUS-w411dp-h2000dp-xxhdpi")
-    fun inEnglish() = waitsInWords("These files wait until Tue 5 Jan 00:14, nothing is wrong", "Up to date", "Uploading", "Last problem")
+    fun theTimeIsOfThePhone() = assertEquals("Tue 5 Jan 00:14", cairo())
 
     @Test
     @Config(qualifiers = "ar-rEG-w411dp-h2000dp-xxhdpi")
-    fun inArabic() = waitsInWords("الملفات دي مستنية لحد الثلاثاء 5 يناير 00:14، ومفيش أي مشكلة", "مفيش جديد للرفع", "الرفع شغّال", "آخر مشكلة")
+    fun theTimeIsOfThePhoneInArabic() = assertEquals("الثلاثاء 5 يناير 00:14", cairo())
+
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h2000dp-xxhdpi")
+    fun inEnglish() = waitsInWords("Newer files wait until ", ", nothing is wrong", "Up to date", "Uploading", "Last problem")
+
+    @Test
+    @Config(qualifiers = "ar-rEG-w411dp-h2000dp-xxhdpi")
+    fun inArabic() = waitsInWords("الملفات الأحدث مستنية لحد ", "، ومفيش أي مشكلة", "مفيش جديد للرفع", "الرفع شغّال", "آخر مشكلة")
 }

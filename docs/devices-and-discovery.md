@@ -676,9 +676,10 @@ same questions as *Try again now*. The number then falls to 0 and grows with eac
 such a file, and then the card shows the last problem in words.
 
 Page 11 `wait_until` is there while files wait for a day that the store named, with no error (HTTP 429 with the code `ObjectTooEarly`,
-"Files that come too early" in the firmware contract). At `idle` the card then says until when the files wait, in the time zone of the
+"Files that come too early" in the firmware contract). At `idle` the card then says until when the newer files wait, in the time zone of the
 phone, and that nothing is wrong, in place of *Up to date*. At `uploading` older files still go, so it is a note below. It is never a warning. The app reads
-the key only with these two states and no `err`, so it hides no problem. Firmware up to v0.2.0 never sends it, and the card stays as it was.
+the key only with these two states, no `err` and a `queued` that is not 0, so it hides no problem. A time more than 5 minutes over or more
+than 4 days away on the clock of the phone is not shown, as the board never waits that long. The card then goes on reading. Firmware up to v0.2.0 never sends it, and the card stays as it was.
 The store took nothing then, so such a wait ties the sensor to no store (`StoreKeeper`).
 
 **Following an upload.** The board pushes nothing about its uploader, so an open Cloud upload card reads page 11

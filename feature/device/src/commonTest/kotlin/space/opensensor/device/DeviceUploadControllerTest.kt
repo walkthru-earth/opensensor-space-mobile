@@ -1463,8 +1463,8 @@ class DeviceUploadControllerTest {
     }
 
     /** A phone whose clock runs, with files that wait for five hours. */
-    private fun TestScope.waiting(source: UploadSource): DeviceConfigController {
-        source.status = idle.copy(queued = 4, waitUntil = NOW_S + 18_000)
+    private fun TestScope.waiting(source: UploadSource, seconds: Long = 18_000): DeviceConfigController {
+        source.status = idle.copy(queued = 4, waitUntil = NOW_S + seconds)
         val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
         return DeviceConfigController(scope, source, MutableStateFlow(DetailLevel.DETAILED), templates = MutableStateFlow(emptyList()), nowEpochS = { NOW_S + testScheduler.currentTime / 1_000 }, time = testTimeSource)
     }
@@ -1501,6 +1501,25 @@ class DeviceUploadControllerTest {
         val reads = source.peeks
         advanceTimeBy(80_000_000)
         assertEquals(reads, source.peeks)
+    }
+
+    /** A clock that is off or a fault of the board. The card then says what it says without the time, and goes on reading. */
+    @Test
+    fun aTimeThatMakesNoSenseIsNotShownAndNotWaitedFor() = runTest {
+        for ((wait, shown) in listOf(-301L to false, -300L to true, 0L to true, 4 * 86_400L to true, 4 * 86_400L + 1 to false, 2_000_000_000L to false)) {
+            assertEquals((NOW_S + wait).takeIf { shown }, idle.copy(queued = 4, waitUntil = NOW_S + wait).waitsUntil(NOW_S), "$wait")
+        }
+        assertNull(idle.waitsUntil(NOW_S))
+        for (wait in listOf(-86_400L, 30 * 86_400L)) {
+            val source = uploadingSource()
+            val c = waiting(source, wait)
+            c.showUpload(true)
+            advanceTimeBy(1_800_001)
+            assertTrue(source.peeks in 55..62, "${source.peeks} reads in half an hour for $wait")
+            source.status = idle
+            advanceTimeBy(30_001)
+            assertEquals(idle, c.shownStatus)
+        }
     }
 
     /** Else the card says "Uploading" until the time that no longer counts. */
