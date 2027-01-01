@@ -854,6 +854,10 @@ The server side is the desk of walkthru-earth/opensensor-registry, and the part 
   the request of step 3. On an iPhone it stays when the app is deleted, as iOS keeps the Keychain, and the first start of a new install
   takes it away (`VaultOfThisInstall`). Neither is in a state of a screen, a message or an exception, and no class prints one. An
   error of the network or the store is dropped where it happens, since its text can hold one.
+- **When the page comes back.** Each new key ends the one before, so the app offers the page only when the board needs a key (`PlaceVisits`, by
+  "When the app offers the page again" in the contract). A visit begins when the phone could open the page. The same link may open again for an
+  hour, and the next visit is offered 24 hours after the last one began, or at once when the clock of the phone was set back. The app asks the desk
+  for its state first. From the third visit on that brought no file the card also names hi@walkthru.earth. The times and the count lie with the receipt.
 - **Which store.** The one chosen on the card, in every build ([the two stores](#the-two-stores)). Each has a receipt of its own, so a try
   at the store for tests goes on there after the app was killed. The choice waits while a key may be on its way.
 
@@ -861,9 +865,11 @@ The server side is the desk of walkthru-earth/opensensor-registry, and the part 
 | --- | --- |
 | No network, or no answer | It asks again after 5, 15, 45, 120 and 300 seconds, and then by a tap |
 | Too many requests from this network | The same, with a minute at least between two |
-| The page was closed half way | The desk says `refused`. The page can be opened again with the same receipt |
+| The page was closed half way | The desk says `refused`. The same page can be opened again for an hour, and then a day after it was opened first |
 | The answer got lost after the key was made | The same. The next yes gives a new key and the old one ends |
-| Bluetooth was lost before the board had the key | The key stays in memory and goes by a tap once the link is back. When the app is gone too, the page gives a new one |
+| The key ended before the first file | The card says so, and from when on the page can bring the next key. That is a day after the visit that brought the old one |
+| The key ended after the first file | The card offers nothing and names hi@walkthru.earth |
+| Bluetooth was lost before the board had the key | The key stays in memory and goes by a tap once the link is back. When the app is gone too, the page gives a new one, under the same rule |
 | The places of the day are given | The card says so and has no button, and that new ones come after midnight UTC. The page says it to somebody who started, and the same receipt works on the next day |
 | The storage was forgotten after the first file | The receipt says that a file was sent, also after a restart of the board, when page 11 does not say it any more. The desk has no second key then, so the card shows no button and names hi@walkthru.earth |
 | The sensor has a place or is public already | The desk says `refused` and never why, so the sentence covers this too, for both stores |

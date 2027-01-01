@@ -408,6 +408,7 @@ Other checks owed, with no open issue of their own.
   it again. So keep the board off Wi-Fi in steps 1 to 6 and never tap Test upload. Upload then turns on and nothing goes out.
   Tap Forget storage after each of them, and the same phone gets a new key with a new yes. The second phone needs another
   board. With the same one it can do steps 1 to 6 a day after the last key, as long as the store has no file of the sensor.
+  The app offers the same page for one hour and then again a day after it was opened first. So do steps 1 to 6 within one hour.
   1. **A page closed half way.** Open Cloud upload and tap Open the page. Close it without a yes and come back. The app says that
      there is no place yet. Open the page again, say yes and come back. It works.
   2. **A lost link while the browser is open.** Open the page, carry the phone out of Bluetooth range until the link is gone,

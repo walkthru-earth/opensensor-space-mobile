@@ -101,7 +101,7 @@ class PlaceBlockTest {
     @Test
     fun whatAPersonCanChangeHasAButton() {
         val none = PlaceStep.entries.filter { placeWords(it).taps.isEmpty() }.toSet()
-        assertEquals(setOf(PlaceStep.FULL, PlaceStep.TESTS_CLOSED, PlaceStep.ASKING, PlaceStep.SLOW, PlaceStep.FAULT, PlaceStep.SENDING, PlaceStep.NOT_FOR_THIS, PlaceStep.ENDED, PlaceStep.NEEDS_NEW_KEY, PlaceStep.ON), none)
+        assertEquals(setOf(PlaceStep.FULL, PlaceStep.TESTS_CLOSED, PlaceStep.ASKING, PlaceStep.SLOW, PlaceStep.FAULT, PlaceStep.SENDING, PlaceStep.NOT_FOR_THIS, PlaceStep.PAGE_CLOSED, PlaceStep.ENDED, PlaceStep.NEEDS_NEW_KEY, PlaceStep.ON), none)
     }
 
     private fun tap(nodes: List<SemanticsNode>, words: String) {
@@ -120,6 +120,21 @@ class PlaceBlockTest {
         drawn(state(PlaceStep.NEEDS_BLUETOOTH, transport = TransportKind.LAN)) { tap(it, "Reconnect over Bluetooth") }
         assertEquals(listOf<DeviceConfigAction>(DeviceConfigAction.ReconnectOverBluetooth), actions)
         drawn(state(PlaceStep.NEEDS_BLUETOOTH)) { assertFalse("Reconnect over Bluetooth" in it.words()) }
+    }
+
+    /** The hour of a visit can end while the card is open. */
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h1400dp-xhdpi")
+    fun afterAnHourTheCardSaysFromWhenOnThePageComesBack() {
+        val nowS = System.currentTimeMillis() / 1000
+        fun words(visitAt: Long, often: Boolean = false) = drawn(state(null).copy(place = HostedPlaceState(PlaceStep.PAGE, "0c13", visitAt = visitAt, often = often)), "en-LATER-$often".takeIf { visitAt < nowS }) { it.words() }
+        assertTrue("Open the page again" in words(nowS))
+        val later = words(nowS - 7_200)
+        assertFalse("Open the page again" in later)
+        val at = formatEpoch(nowS + 79_200, kotlinx.datetime.TimeZone.currentSystemDefault(), "EEE d MMM HH:mm")
+        assertTrue(later.any { at in it }, "$later")
+        assertFalse(later.any { PLACE_EMAIL in it })
+        assertTrue(words(nowS - 7_200, often = true).any { PLACE_EMAIL in it })
     }
 
     @Test

@@ -383,7 +383,7 @@ class DeviceConfigController(
 
     private val now: DeviceConfigUiState get() = DeviceConfigUiState(source.snapshot.value, state.value.level)
 
-    private val hosted = place?.let { HostedPlaceController(scope, it, state, { now }, upload, stores, ::askUpload, placeState) }
+    private val hosted = place?.let { HostedPlaceController(scope, it, state, { now }, upload, stores, nowEpochS, ::askUpload, placeState) }
 
     /** Takes [place] for the form and the button of this sensor. Nothing for one that sent a file to a store already, or while a key is on its way. */
     fun chooseStore(place: HostedPlace) {

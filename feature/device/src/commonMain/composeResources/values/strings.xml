@@ -468,7 +468,10 @@
     <string name="place_waiting">No answer yet. Check the internet on this phone. The app tries again by itself.</string>
     <string name="place_slow">Too many requests came from your network. The app tries again in a minute.</string>
     <string name="place_no_answer">No answer. Check the internet on this phone, then try again. Nothing was published.</string>
-    <string name="place_refused">There is no place yet. Open the page again and say yes there, that is safe. If you already said yes, this sensor may have a place already, here or in the other store, the public network or the one for tests. Then it gets no new one, and neither does a sensor whose data is already public. Questions go to %1$s.</string>
+    <string name="place_refused">There is no place yet. Open the page again and say yes there, that is safe. If you already said yes, it does not work right now. This sensor may have a place already, here or in the other store, the public network or the one for tests, or its data is already public. Questions go to %1$s.</string>
+    <string name="place_later">This sensor has no key for its place now. Please try again from %2$s on. The sensor keeps its files.</string>
+    <string name="place_page_closed">New keys are not available right now. Look here again later. The sensor keeps its files.</string>
+    <string name="place_often">Something may be wrong. You can also write to %1$s.</string>
     <string name="place_fault">The app made a mistake, so there is no place. Nothing was published. Update the app or write to %1$s.</string>
     <string name="place_full">All places for today are taken. New ones come after midnight UTC.</string>
     <string name="place_tests_closed">The store for tests gives no places now, or it is not set up yet. Nothing was sent to the sensor.</string>
@@ -481,7 +484,8 @@
     <string name="place_not_for_this">This sensor cannot get a place now. It has to be set to Fixed, have a location and have no storage of its own.</string>
     <string name="place_no_store">The phone could not save what it needs for this. Nothing was published. Try again, or restart the phone first.</string>
     <string name="place_no_browser">The phone could not open the page. Check that it has a browser, then try again.</string>
-    <string name="place_ended">The place of this sensor has ended, so nothing goes up any more. The sensor keeps its files. Questions go to %1$s.</string>
-    <string name="place_needs_new_key">This sensor had a place here and sent files there, so it gets no new one from this page. Only Walkthru.Earth can give it a new key. Write to %1$s.</string>
+    <string name="place_ended">The place of this sensor has ended, so nothing goes up any more. The sensor keeps its files. This phone cannot get a new key. Write to %1$s with the id of this sensor.</string>
+    <string name="place_key_ended">The key of this place has ended before a file went up. The sensor keeps its files. Open the page and say yes there to get a new key.</string>
+    <string name="place_needs_new_key">This sensor had a place here and sent files there, so it gets no new one from this page. Only Walkthru.Earth can give it a new key. Write to %1$s with the id of this sensor.</string>
     <string name="place_on">Upload is on now. Files that are already on the sensor go up too. The switch above turns it off.</string>
 </resources>
