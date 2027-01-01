@@ -54,25 +54,66 @@ data class PlaceTry(val receipt: PlaceReceipt, val sent: Sent? = null) {
     data class Sent(val lastOk: Long?, val testAt: Long?)
 }
 
-/** The tries of this phone, over the [vault]. */
+/** What page 11 said once the sensor was set up for [place] and nothing of the target before was on its way any more. What is later went there. */
+data class PlaceMark(val place: HostedPlace, val seen: PlaceTry.Sent)
+
+/**
+ * What this phone keeps of a sensor and the two stores, over the [vault]. One try for each store, and the store that took
+ * a file ([used]), which stays when the try is done. Until there is one, the times of the last file and test from
+ * before the sensor was set up for a store ([marked]) are in its place.
+ */
 class PlaceReceipts(private val vault: PlaceVault, private val random: () -> ByteArray) {
     /** What the store said, [kept] null for no try. */
     class Found(val kept: PlaceTry?)
 
     /** Null when the store cannot be read. That is not the same as no try, as a second receipt gets no key for a day. */
-    suspend fun find(thing: String): Found? = quietly { Found(vault.read(thing)?.let(::parse)) }
+    suspend fun find(thing: String, place: HostedPlace): Found? = quietly { Found(vault.read(nameOf(thing, place))?.let(::parse)) }
 
-    /** The try of [thing], made now when there is none. It is in the store before this returns. Null when the store fails. */
-    suspend fun findOrMake(thing: String): PlaceTry? {
-        val found = find(thing) ?: return null
-        return found.kept ?: quietly { PlaceTry(PlaceReceipt.of(random())).also { vault.write(thing, write(it)) } }
+    /** The try of [thing] at [place], made now when there is none. It is in the store before this returns. Null when the store fails. */
+    suspend fun findOrMake(thing: String, place: HostedPlace): PlaceTry? {
+        val found = find(thing, place) ?: return null
+        return found.kept ?: quietly { PlaceTry(PlaceReceipt.of(random())).also { vault.write(nameOf(thing, place), write(it)) } }
     }
 
     /** False when the store did not take it. */
-    suspend fun keep(thing: String, kept: PlaceTry): Boolean = quietly { vault.write(thing, write(kept)) } != null
+    suspend fun keep(thing: String, place: HostedPlace, kept: PlaceTry): Boolean = quietly { vault.write(nameOf(thing, place), write(kept)) } != null
 
-    /** The first file went up, or the person removed the sensor from the app. */
-    suspend fun remove(thing: String): Boolean = quietly { vault.remove(thing) } != null
+    /** The first file went up at [place]. */
+    suspend fun remove(thing: String, place: HostedPlace): Boolean = quietly { vault.remove(nameOf(thing, place)) } != null
+
+    /** The one store where a try of [thing] is not done yet. Null for none, for both and when the store fails. */
+    suspend fun tried(thing: String): HostedPlace? = HostedPlace.entries.filter { find(thing, it)?.kept != null }.singleOrNull()
+
+    /** The store that [thing] belongs to. Null when none is known and when the store fails. */
+    suspend fun used(thing: String): HostedPlace? = storeIn(quietly { vault.read(usedName(thing)).orEmpty() })
+
+    private fun storeIn(text: String?): HostedPlace? = HostedPlace.entries.firstOrNull { text == "$FORM ${it.product}" }
+
+    /** False when the store did not take it. */
+    suspend fun use(thing: String, place: HostedPlace): Boolean = quietly { vault.write(usedName(thing), "$FORM ${place.product}") } != null
+
+    /**
+     * Keeps [mark] until a store is known. That one stays, so this writes nothing over it. False when the vault did not take it.
+     */
+    suspend fun mark(thing: String, mark: PlaceMark): Boolean = quietly {
+        if (storeIn(vault.read(usedName(thing))) == null) vault.write(usedName(thing), "$FORM ${mark.place.product} ${textOf(mark.seen)}")
+    } != null
+
+    /** The last [mark] of [thing]. Null for none, once a store is known, and when the vault fails. */
+    suspend fun marked(thing: String): PlaceMark? = quietly { vault.read(usedName(thing)).orEmpty() }?.split(' ')?.takeIf { it.size == 4 && it[0] == FORM }
+        ?.let { parts -> HostedPlace.entries.firstOrNull { it.product == parts[1] }?.let { PlaceMark(it, sentOf(parts[2], parts[3])) } }
+
+    /** The target is another one now, so the [mark] of [thing] says nothing more. A known store stays. */
+    suspend fun unmark(thing: String) {
+        if (marked(thing) != null) quietly { vault.remove(usedName(thing)) }
+    }
+
+    /** The person removed the sensor from the app, so nothing of it stays. False when something may be left. */
+    suspend fun forget(thing: String): Boolean = (HostedPlace.entries.map { nameOf(thing, it) } + usedName(thing)).map { quietly { vault.remove(it) } != null }.all { it }
+
+    private fun nameOf(thing: String, place: HostedPlace) = if (place == HostedPlace.PRODUCTION) thing else "$thing ${place.product}"
+
+    private fun usedName(thing: String) = "$thing store"
 
     /** An error of a store can hold what it was given, so none goes on. */
     private suspend fun <T : Any> quietly(block: suspend () -> T): T? = try {
@@ -83,14 +124,18 @@ class PlaceReceipts(private val vault: PlaceVault, private val random: () -> Byt
         null
     }
 
-    private fun write(kept: PlaceTry): String = listOfNotNull(FORM, kept.receipt.text, kept.sent?.let { "${it.lastOk ?: NONE} ${it.testAt ?: NONE}" }).joinToString(" ")
+    private fun write(kept: PlaceTry): String = listOfNotNull(FORM, kept.receipt.text, kept.sent?.let(::textOf)).joinToString(" ")
+
+    private fun textOf(sent: PlaceTry.Sent): String = "${sent.lastOk ?: NONE} ${sent.testAt ?: NONE}"
+
+    private fun sentOf(lastOk: String, testAt: String) = PlaceTry.Sent(lastOk.toLongOrNull(), testAt.toLongOrNull())
 
     /** Null for a text that no version of the app wrote. */
     private fun parse(text: String): PlaceTry? {
         val parts = text.split(' ')
         if (parts.size !in setOf(2, 4) || parts[0] != FORM) return null
         val receipt = PlaceReceipt.parse(parts[1]) ?: return null
-        return PlaceTry(receipt, if (parts.size == 2) null else PlaceTry.Sent(parts[2].toLongOrNull(), parts[3].toLongOrNull()))
+        return PlaceTry(receipt, if (parts.size == 2) null else sentOf(parts[2], parts[3]))
     }
 
     private companion object {

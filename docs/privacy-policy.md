@@ -111,7 +111,11 @@ the phone. This is off until you turn it on for that sensor and confirm. There a
   under its own terms. We do not receive them.
 - **Our place, hosted by source.coop.** If you have no storage, you can ask us for a place. We are Walkthru.Earth,
   the publisher of this app. The files are hosted by source.coop, the site of Source Cooperative, a service of
-  Radiant Earth. We run the place there. It is one shared place for all people, with a folder for each sensor. The
+  Radiant Earth. We run the place there. It is a shared place for all people, with a folder for each sensor. There is a
+  second one for tests, under the same rules. Its files are public too and can be deleted at any time. The app remembers,
+  encrypted on the phone, which of the two a sensor belongs to, and until its first file there the times of its last upload and
+  test from before you set the place up. That stays until you remove the sensor from the app. An iPhone keeps that
+  when you delete the app, and the app deletes it when it starts for the first time after you install it again. The
   sensor sends its files to a service of ours that runs at Cloudflare, which checks them and passes them on. The service and Cloudflare see the IP address of the network that the sensor uploads
   from. Our service does not write it to a log of its own. The rule for this
   place is that everything in it is public under the licence Creative Commons Attribution 4.0, also called CC BY 4.0.
@@ -155,7 +159,8 @@ What is different.
   trips. Ask by email if you do not want that. The list of hosted sensors, by Thing ID, is public on GitHub in both
   cases. Do not write an email address, a street address or a key in the form.
 - **Getting a place in the app.** [Draft for a later version. No app does this yet.] For a sensor set to Fixed you can get a place
-  without the form. When you open the Cloud upload card, the app asks our service at place.opensensor.space whether new
+  without the form. When you open the Cloud upload card, the app asks our service at place.opensensor.space, or for the
+  place for tests at place-dev.opensensor.space, whether new
   sensors can come in, and sends nothing about you or the sensor. When you tap the button, a page of ours opens in your browser. Its
   address holds the last four characters of the Thing ID and a check value made from it and a random number. After
   you say yes there, the app sends the Thing ID and the random number, and gets the key of the place. It holds the key in memory and
@@ -196,7 +201,8 @@ How to stop and how to remove files.
 
 ## Retention and deletion
 
-Forget removes a sensor's saved record, Wi-Fi token, Auto-sync setting and map pin from the app.
+Forget removes a sensor's saved record, Wi-Fi token, Auto-sync setting and map pin from the app, and what the app
+remembers of our two places for it.
 Readings already collected stay on your phone until you clear the app's storage or uninstall the app.
 Settings can also remove old format files and clear the History and map caches. There is no account to
 delete. Files that a sensor uploaded to our place at source.coop stay public until they are taken down. The

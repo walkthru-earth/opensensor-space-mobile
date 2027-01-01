@@ -133,7 +133,27 @@ data class DeviceConfigUiState(
     val gps: GpsSight? = null,
     /** The way to a hosted place with nothing typed. Its step is null while the app offers none. */
     val place: HostedPlaceState = HostedPlaceState(),
+    /** What the phone knows of the two stores of Walkthru.Earth for this sensor. */
+    val stores: StoreChoice = StoreChoice(),
 ) {
+    /** The store that the form fills in and the button asks. */
+    val store: HostedPlace get() = stores.chosen(upload.stored)
+
+    /**
+     * Only once the phone knows that no file went to one of them, so after it read the target and page 11 of the board
+     * and its own notes. Not while a key may be on its way.
+     */
+    val canChooseStore: Boolean get() = stores.loaded && stores.used == null && upload.stored != null && upload.status != null && !upload.stale && place.step?.holdsStore != true && !upload.working
+
+    /** The store the board is set up for and has sent nothing to, while the form is for the other one. */
+    val leavesStore: HostedPlace? get() = HostedPlace.of(upload.stored?.takeIf { it.hasTarget })?.takeIf { it != store && stores.used == null }
+
+    /** The open form leads to the store that this sensor does not belong to, also when its values were typed by hand. */
+    val formAtOtherStore: Boolean get() = upload.form?.draft?.let(HostedPlace::of).let { at -> at != null && stores.used.let { it != null && it != at } }
+
+    /** The store the board is set up for, when this sensor does not belong there. Another phone can have set it up. The app starts nothing there. */
+    val storedAtOtherStore: HostedPlace? get() = HostedPlace.of(upload.stored?.takeIf { it.hasTarget })?.takeIf { at -> stores.used.let { it != null && it != at } }
+
     /** The store refused more files than the person confirmed. Firmware v0.1.0 does not count them. */
     val warnsOfRefused: Boolean get() = (upload.status?.refused ?: 0) > (refusedConfirmed ?: 0)
 

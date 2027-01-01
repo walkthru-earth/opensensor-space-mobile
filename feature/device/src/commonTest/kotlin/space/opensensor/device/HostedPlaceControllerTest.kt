@@ -23,8 +23,11 @@ import space.opensensor.data.protocol.Frame
 import space.opensensor.data.protocol.Opcode
 import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.data.protocol.ProtocolError
+import space.opensensor.data.protocol.S3Flavor
+import space.opensensor.data.protocol.S3Target
 import space.opensensor.data.protocol.ThingMobility
 import space.opensensor.data.protocol.UploadError
+import space.opensensor.data.protocol.UploadKind
 import space.opensensor.data.protocol.UploadState
 import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.data.protocol.UploadTest
@@ -52,7 +55,7 @@ private const val NOW_S = 1_900_000_000L
  * A small stand in for the desk, with the rules of docs/desk.md. A yes on the page is good for one key. The same
  * receipt gets a new key after a new yes, until the board has sent its first file.
  */
-private class StandInDesk : HttpJsonEngine {
+private class StandInDesk(private val host: String = "https://place.opensensor.space") : HttpJsonEngine {
     var state = "open"
     private val yes = mutableSetOf<String>()
 
@@ -78,7 +81,7 @@ private class StandInDesk : HttpJsonEngine {
     }
 
     override suspend fun send(url: String, json: String?): HttpJsonAnswer {
-        asked += url.substringAfter("https://place-dev.opensensor.space", "another host")
+        asked += url.substringAfter(host, "another host")
         if (offline) throw HttpTransportException("offline")
         if (json == null) return HttpJsonAnswer(200, """{"state":"$state"}""")
         onKey()
@@ -110,6 +113,7 @@ class HostedPlaceControllerTest {
     }
 
     private val desk = StandInDesk()
+    private val testsDesk = StandInDesk("https://place-dev.opensensor.space")
     private val vault = MemoryVault()
     private val allowed = MutableStateFlow(true)
     private val links = mutableListOf<String>()
@@ -122,24 +126,28 @@ class HostedPlaceControllerTest {
         cell = CELL
     }
 
+    /** What the vault holds of the tries, and not to which store a sensor belongs. */
+    private val tries get() = vault.texts.filterKeys { !it.endsWith(" store") }
+
     private fun receipts() = PlaceReceipts(vault) { ByteArray(32) { made.toByte() }.also { made++ } }
 
     private var scope: CoroutineScope? = null
 
     /** A fresh start of the app over the same [vault], as after it was killed. */
-    private fun TestScope.app(source: UploadSource, offers: Boolean = true): DeviceConfigController {
+    private fun TestScope.app(source: UploadSource, offers: Boolean = true, level: DetailLevel = DetailLevel.SIMPLE): DeviceConfigController {
         scope?.cancel()
         val scope = CoroutineScope(backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext[Job]) + UnconfinedTestDispatcher(testScheduler))
         this@HostedPlaceControllerTest.scope = scope
-        val ports = HostedPlacePorts(PlaceDesk(HostedPlace.DEVELOPMENT, desk), receipts(), allowed)
+        val ports = HostedPlacePorts(listOf(PlaceDesk(HostedPlace.PRODUCTION, desk), PlaceDesk(HostedPlace.DEVELOPMENT, testsDesk)), receipts(), allowed)
         return DeviceConfigController(
             scope,
             source,
-            MutableStateFlow(DetailLevel.SIMPLE),
+            MutableStateFlow(level),
             templates = MutableStateFlow(emptyList()),
             nowEpochS = { NOW_S },
             time = testTimeSource,
             place = ports.takeIf { offers },
+            receipts = ports.receipts,
         )
     }
 
@@ -160,7 +168,7 @@ class HostedPlaceControllerTest {
     private fun assertPrivate(c: DeviceConfigController) {
         val seen = c.state.value.toString() + c.dialog.value
         assertFalse("of-the-desk" in seen, "the key")
-        vault.texts.values.forEach { text -> assertFalse(text.split(' ')[1] in seen, "the receipt") }
+        tries.values.forEach { text -> assertFalse(text.split(' ')[1] in seen, "the receipt") }
         assertFalse(links.any { it in seen }, "the link")
     }
 
@@ -174,18 +182,18 @@ class HostedPlaceControllerTest {
         advanceTimeBy(60_000)
         assertNull(c.step)
         assertEquals(emptyList(), desk.asked)
-        assertEquals(emptyMap(), vault.texts)
+        assertEquals(emptyMap(), tries)
     }
 
     @Test
     fun theWholeWayWithNothingTyped() = runTest {
         val source = source()
         val c = opened(source)
-        assertEquals(HostedPlaceState(PlaceStep.OFFER, "0c13"), c.state.value.place)
+        assertEquals(HostedPlaceState(PlaceStep.OFFER, "0c13"), c.state.value.place.copy(open = false))
         assertEquals(listOf("/v1/state"), desk.asked)
         c.page()
         assertEquals(PlaceStep.PAGE, c.step)
-        assertTrue(links.single().startsWith("https://place-dev.opensensor.space/#proof=") && links.single().endsWith("&end=0c13&lang=en"))
+        assertTrue(links.single().startsWith("https://place.opensensor.space/#proof=") && links.single().endsWith("&end=0c13&lang=en"))
         c.placeInFront(true)
         advanceTimeBy(1_000)
         assertEquals(PlaceStep.ON, c.step)
@@ -196,15 +204,15 @@ class HostedPlaceControllerTest {
         assertTrue(source.sent.single { ConfigFields.UP_S3_SECRET in it }.let { it[ConfigFields.UP_S3_KEY_ID] == THING && it[ConfigFields.UP_COMMIT] == "1" })
         assertTrue(source.sentOn.all { it == TransportKind.BLE })
         val target = checkNotNull(source.target)
-        assertTrue(target.on == true && target.holds(HostedPlace.DEVELOPMENT.draft(THING)))
+        assertTrue(target.on == true && target.holds(HostedPlace.PRODUCTION.draft(THING)))
         assertPrivate(c)
 
         // The receipt stays until the first file is there.
-        assertEquals(1, vault.texts.size)
+        assertEquals(1, tries.size)
         source.status = source.status.copy(state = UploadState.IDLE, lastOk = NOW_S)
         c.retryUploadRead()
         advanceTimeBy(1_000)
-        assertEquals(emptyMap(), vault.texts)
+        assertEquals(emptyMap(), tries)
         assertEquals(1, desk.keyRequests)
     }
 
@@ -254,7 +262,7 @@ class HostedPlaceControllerTest {
         }
         desk.offline = true
         assertNull(opened(source()).step)
-        assertEquals(emptyMap(), vault.texts, "nobody tapped")
+        assertEquals(emptyMap(), tries, "nobody tapped")
     }
 
     @Test
@@ -451,7 +459,7 @@ class HostedPlaceControllerTest {
         c.page()
         source.loseLink()
         advanceTimeBy(60_000)
-        assertEquals(HostedPlaceState(PlaceStep.PAGE, "0c13"), c.state.value.place)
+        assertEquals(HostedPlaceState(PlaceStep.PAGE, "0c13"), c.state.value.place.copy(open = false))
         c.placeInFront(true)
         advanceTimeBy(5_000)
         source.snapshot.value = ready
@@ -528,7 +536,7 @@ class HostedPlaceControllerTest {
         source.gate = null
         source.snapshot.value = source().snapshot.value.let { it.copy(address = "BB", info = it.info?.copy(thing = OTHER)) }
         advanceTimeBy(1_000)
-        assertEquals(HostedPlaceState(PlaceStep.OFFER, "0c14"), c.state.value.place)
+        assertEquals(HostedPlaceState(PlaceStep.OFFER, "0c14"), c.state.value.place.copy(open = false))
         c.goOnWithPlace()
         advanceTimeBy(1_000)
         assertEquals(emptyList(), source.secrets())
@@ -551,7 +559,7 @@ class HostedPlaceControllerTest {
             advanceTimeBy(60_000)
             assertEquals(emptyList(), source.secrets(), name)
             assertTrue(source.sent.none { it[ConfigFields.UP_ON] == "1" }, name)
-            assertEquals(HostedPlaceState(PlaceStep.OFFER, "0c14"), c.state.value.place, name)
+            assertEquals(HostedPlaceState(PlaceStep.OFFER, "0c14"), c.state.value.place.copy(open = false), name)
             desk.aDayLater()
             desk.keys = 0
             vault.texts.clear()
@@ -722,18 +730,18 @@ class HostedPlaceControllerTest {
             assertEquals(PlaceStep.ON, c.step, name)
             c.retryUploadRead()
             advanceTimeBy(1_000)
-            assertEquals(1, vault.texts.size, "$name was there before")
+            assertEquals(1, tries.size, "$name was there before")
             val here = source.target
             file(source)
             source.commitFromAnotherLink("mine")
             c.retryUploadRead()
             advanceTimeBy(1_000)
-            assertEquals(1, vault.texts.size, "$name went elsewhere")
+            assertEquals(1, tries.size, "$name went elsewhere")
             source.target = here
             // The app was closed in between.
             opened(source)
             advanceTimeBy(1_000)
-            assertEquals(emptyMap(), vault.texts, name)
+            assertEquals(emptyMap(), tries, name)
             desk.aDayLater()
         }
     }
@@ -768,5 +776,161 @@ class HostedPlaceControllerTest {
         advanceTimeBy(60_000)
         assertNull(c.step)
         assertEquals(emptyList(), desk.asked)
+    }
+
+    /** The button takes the same choice as the form, and only the desk of the chosen store hears of the sensor. */
+    @Test
+    fun theWholeWayToTheStoreForTests() = runTest {
+        val source = source()
+        val c = opened(source)
+        desk.asked.clear()
+        c.chooseStore(HostedPlace.DEVELOPMENT)
+        assertEquals(PlaceStep.OFFER, c.step)
+        c.openPlacePage(PlaceLanguage.ENGLISH) { links.add(it) }
+        c.placeInFront(false)
+        assertTrue(links.single().startsWith("https://place-dev.opensensor.space/#proof="))
+        testsDesk.sayYes(links.single())
+        c.placeInFront(true)
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.ON, c.step)
+        assertTrue(checkNotNull(source.target).holds(HostedPlace.DEVELOPMENT.draft(THING)))
+        assertEquals(emptyList(), desk.asked)
+        assertNull(c.state.value.stores.used, "before the first file a person can still change")
+        assertPrivate(c)
+        source.status = source.status.copy(state = UploadState.IDLE, lastOk = NOW_S)
+        c.retryUploadRead()
+        advanceTimeBy(1_000)
+        assertEquals(emptyMap(), tries)
+        assertEquals(HostedPlace.DEVELOPMENT, c.state.value.stores.used)
+        assertEquals(1, vault.texts.size, "the store stays known")
+        c.chooseStore(HostedPlace.PRODUCTION)
+        assertEquals(HostedPlace.DEVELOPMENT, c.state.value.store)
+    }
+
+    /** The sensor sent files to a store of its owner, who forgot it then. The board still counts them. */
+    @Test
+    fun aFileFromBeforeTheButtonDoesNotCountOnANewScreen() = runTest {
+        val source = source()
+        source.status = source.status.copy(lastOk = NOW_S - 10)
+        val c = opened(source)
+        c.openPlacePage(PlaceLanguage.ENGLISH) { links.add(it) }
+        c.placeInFront(false)
+        desk.sayYes(links.single())
+        c.placeInFront(true)
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.ON, c.step)
+        assertNull(c.state.value.stores.used)
+        assertNull(opened(source).state.value.stores.used)
+    }
+
+    /** The desk for tests may be closed or give no answer. That has words, and the public network has none as before. */
+    @Test
+    fun aStoreForTestsThatIsNotThereSaysSo() = runTest {
+        for (state in listOf("closed", "other")) {
+            testsDesk.state = state
+            desk.state = "closed"
+            val c = opened(source())
+            assertNull(c.step)
+            assertTrue(c.state.value.place.open, "the choice shows all the same")
+            c.chooseStore(HostedPlace.DEVELOPMENT)
+            assertEquals(PlaceStep.TESTS_CLOSED, c.step)
+            c.chooseStore(HostedPlace.PRODUCTION)
+            assertNull(c.step)
+            desk.state = "open"
+            c.chooseStore(HostedPlace.DEVELOPMENT)
+            c.chooseStore(HostedPlace.PRODUCTION)
+            assertEquals(PlaceStep.OFFER, c.step)
+        }
+        testsDesk.offline = true
+        val c = opened(source())
+        c.chooseStore(HostedPlace.DEVELOPMENT)
+        assertEquals(PlaceStep.TESTS_CLOSED, c.step)
+        assertEquals(emptyMap(), vault.texts)
+    }
+
+    @Test
+    fun aTryAtTheStoreForTestsGoesOnThereAfterTheAppWasKilled() = runTest {
+        val source = source()
+        val first = opened(source)
+        first.chooseStore(HostedPlace.DEVELOPMENT)
+        first.openPlacePage(PlaceLanguage.ENGLISH) { links.add(it) }
+        testsDesk.sayYes(links.single())
+        val c = opened(source)
+        assertEquals(PlaceStep.PAGE, c.step)
+        assertEquals(HostedPlace.DEVELOPMENT, c.state.value.store)
+        c.goOnWithPlace()
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.ON, c.step)
+        assertEquals(HostedPlace.DEVELOPMENT, HostedPlace.of(source.target))
+        assertEquals(0, desk.keyRequests)
+    }
+
+    /** A key may exist at the store that was asked, so the choice waits until that is known. */
+    @Test
+    fun theStoreStaysWhileAKeyMayBeOnItsWay() = runTest {
+        val source = source()
+        val c = opened(source)
+        c.page()
+        desk.offline = true
+        c.placeInFront(true)
+        for (step in listOf(PlaceStep.WAITING, PlaceStep.NO_ANSWER)) {
+            assertEquals(step, c.step)
+            c.chooseStore(HostedPlace.DEVELOPMENT)
+            assertEquals(HostedPlace.PRODUCTION, c.state.value.store, "$step")
+            advanceTimeBy(600_000)
+        }
+        assertEquals(emptyList(), testsDesk.asked)
+        desk.offline = false
+        c.goOnWithPlace()
+        advanceTimeBy(1_000)
+        assertEquals(HostedPlace.PRODUCTION, HostedPlace.of(source.target))
+    }
+
+    @Test
+    fun aPageWithNoYesLeavesTheChoiceOpen() = runTest {
+        val c = opened(source())
+        c.page(yes = false)
+        c.placeInFront(true)
+        assertEquals(PlaceStep.REFUSED, c.step)
+        c.chooseStore(HostedPlace.DEVELOPMENT)
+        assertEquals(PlaceStep.OFFER, c.step)
+        assertEquals(0, testsDesk.keyRequests)
+    }
+
+    /** A key makes a place, so the app asks for none once the board holds the other store. */
+    @Test
+    fun anotherPhoneThatSetUpTheOtherStoreEndsTheWay() = runTest {
+        val source = source()
+        val c = opened(source)
+        c.page()
+        val draft = HostedPlace.DEVELOPMENT.draft(THING)
+        source.target = UploadTarget(
+            on = false, complete = true, gen = 5, kind = draft.kind, endpoint = draft.endpoint, publicEndpoint = draft.publicEndpoint, prefix = draft.prefix,
+            s3 = S3Target(draft.flavor, region = draft.region, bucket = draft.bucket, style = draft.style, keyIdSet = true, secretSet = true),
+            hostName = draft.hostName, hostUrl = draft.hostUrl, sourceUrl = draft.sourceUrl,
+        )
+        val stored = source.target
+        c.retryUploadRead()
+        advanceTimeBy(1_000)
+        c.goOnWithPlace()
+        advanceTimeBy(1_000)
+        assertEquals(0, desk.keyRequests + testsDesk.keyRequests)
+        assertEquals(stored, source.target)
+        assertEquals(emptyList(), source.sent)
+    }
+
+    /** The same when the board changed after the last read. */
+    @Test
+    fun theOtherStoreOnTheBoardIsNeverOverwritten() = runTest {
+        val source = source()
+        val c = opened(source)
+        c.page()
+        source.target = UploadTarget(on = false, complete = true, gen = 5, kind = UploadKind.S3, endpoint = "https://${HostedPlace.DEVELOPMENT.gateway}", publicEndpoint = "", s3 = S3Target(S3Flavor.GENERIC, bucket = "walkthru-earth"))
+        val stored = source.target
+        c.placeInFront(true)
+        advanceTimeBy(60_000)
+        assertEquals(PlaceStep.NOT_FOR_THIS, c.step)
+        assertEquals(stored, source.target)
+        assertEquals(emptyList(), source.sent)
     }
 }

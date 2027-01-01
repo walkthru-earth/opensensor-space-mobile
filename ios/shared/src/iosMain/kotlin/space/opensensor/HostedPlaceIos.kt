@@ -13,7 +13,6 @@ import space.opensensor.device.VaultOfThisInstall
 import space.opensensor.net.UrlSessionJsonEngine
 import space.opensensor.settings.iosSettingsFilePath
 import space.opensensor.storage.createProtectedDirectory
-import kotlin.experimental.ExperimentalNativeApi
 
 /** The way to a hosted place with nothing typed. [ports] is null while the switch in the code is off. */
 internal object HostedPlaceIos {
@@ -43,11 +42,10 @@ internal object HostedPlaceIos {
 
     val receipts = PlaceReceipts(vault) { KeychainPlaceVault.random(PlaceReceipt.BYTES) }
 
-    /** One desk for the process, so two screens never ask for a key at the same time. A debug build asks the one for tests. */
+    /** One desk of each store for the process, so two screens never ask for a key at the same time. */
     val ports: HostedPlacePorts? by lazy {
         if (!OFFERS_HOSTED_PLACE) return@lazy null
-        @OptIn(ExperimentalNativeApi::class)
-        val place = if (Platform.isDebugBinary) HostedPlace.DEVELOPMENT else HostedPlace.PRODUCTION
-        HostedPlacePorts(PlaceDesk(place, UrlSessionJsonEngine.create()), receipts, settingsRepository.showPublicSensors)
+        val engine = UrlSessionJsonEngine.create()
+        HostedPlacePorts(HostedPlace.entries.map { PlaceDesk(it, engine) }, receipts, settingsRepository.showPublicSensors)
     }
 }

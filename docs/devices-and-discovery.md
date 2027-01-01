@@ -740,12 +740,13 @@ refuses what the board would.
 
 Each preset links to its section of the firmware's `upload-providers.md`, which shows how to make a key
 scoped to one Thing prefix. The preset *Hosted by source.coop via Walkthru.Earth* links to `docs/hosting.md` of
-walkthru-earth/opensensor-registry instead. All hosted Things share one store on source.coop, each with its own
-`thing=<uuid>/` folder, and upload through a gateway that Walkthru.Earth runs. The preset fills in the values that
+walkthru-earth/opensensor-registry instead. All hosted Things share a store on source.coop, each with its own
+`thing=<uuid>/` folder, and upload through a gateway that Walkthru.Earth runs. There are two of them, see
+[the two stores](#the-two-stores). The preset fills in the values that
 `boardSettings` in that repository's `scripts/lib/hosting.mjs` lists (`UploadPreset.hostedDraft`). The address of the
-gateway (`HOST_ENDPOINT`, `https://upload.opensensor.space`) and the folder in the store (`HOST_PREFIX`) stand in one constant each. The
-host is Source Cooperative with the page of the product there, since it holds the files. Both must equal `boardSettings`. The
-source URL is the page of the owner, or the row of the Thing in the registry.
+gateway, the folder in the store and the address of the desk stand in `HostedPlace`, once for each store. The
+host is Source Cooperative with the page of the product there, since it holds the files. The
+source URL is the page of the owner, or the row of the Thing in the registry. The store for tests has no such rows, so there it is the page about it.
 
 - **Needs `up.public_endpoint`.** The gateway only takes uploads. People read at source.coop, and the Collection must name
   that address. Firmware that does not know the key has no `public_endpoint` on page 9, and then the preset is off and says
@@ -761,6 +762,49 @@ source URL is the page of the owner, or the row of the Thing in the registry.
   A key opens the folder of one Thing only. So a change to or from this preset always asks for the key again, also at the
   same endpoint (`DeviceUploadState.storedForForm`).
 - **Never overwrite** stays on. The gateway takes no data file without that header.
+
+#### The two stores
+
+| | Public network | For tests |
+| --- | --- | --- |
+| In the code | `HostedPlace.PRODUCTION` | `HostedPlace.DEVELOPMENT` |
+| Product at source.coop | [`opensensor-space`](https://source.coop/walkthru-earth/opensensor-space) | [`opensensor-space-dev`](https://source.coop/walkthru-earth/opensensor-space-dev) |
+| Folder | `dev/` | `dev/` |
+| Takes the uploads | `upload.opensensor.space` | `upload-dev.opensensor.space` |
+| Page for a place | `place.opensensor.space` | `place-dev.opensensor.space` |
+
+The values are those of the table "The places" in `docs/desk.md` of walkthru-earth/opensensor-registry, and `PlacesPinTest` compares them
+with a copy of it. Never mix the two columns. When the registry changes one, change the copy and `HostedPlace` together. The folder of the public network
+becomes `things/` later, and that needs a release of the app.
+
+- **One choice.** At the Developer level the form and [the button](#a-place-with-nothing-typed) have a list with both stores, in every build.
+  The public network is preselected, and everything else follows from the choice. Other levels are not asked. Each level sees a note while the
+  store for tests is the one, that its files are public too and can go at any time.
+- **Never both.** A sensor ID is never in both stores, as
+  [`docs/environments.md`](https://github.com/walkthru-earth/opensensor-registry/blob/main/docs/environments.md) says. So the list opens only after the target and page 11 were
+  read, and a sensor that sent a file to a store stays there (`StoreChoice.used`). The list is off then and the card says why. Only a
+  [factory reset](https://github.com/walkthru-earth/opensensor-space-firmware/blob/main/docs/shared/security-hardening.md#factory-reset) over
+  the USB port helps, which gives a new ID. Values of the other store typed by hand are not saved either, and nothing switches by itself. Before its
+  first file a sensor can still change, on purpose. The card says that Save moves it, and Save reads page 11 once more.
+- **What the phone remembers.** The store that a sensor belongs to, in the encrypted store beside the receipts (`PlaceReceipts.used`). It is
+  written when page 11 shows a file or a good test, which writes files too, that surely went to that store. Removing the sensor from the app deletes it.
+- **What counts as sent** (`StoreKeeper.watch`). The way out is a factory reset, so in doubt nothing counts and a file can go unseen.
+
+  | On page 11 | It counts | It does not count |
+  | --- | --- | --- |
+  | `last_ok` | When it is later than it was once `state` said `off` after the commit | What was there at the first look or before the commit. A file that was on its way at the commit, which the board ends first and shows only then. On a phone that saw no `off` after the commit, the first later file |
+  | `test` | A good one with a later time, as no commit for a store goes out while a test runs | One that was there at the first look, and a failed one |
+  | `taken` above 0 | While upload is on and `state` is not `off`, after the `off` above. It stays after a restart of the board, when `last_ok` is empty | Right after a turn on, when page 11 still has the number of the target before |
+
+  The phone keeps `last_ok` and the time of the last good test from that `off` in the same place (`PlaceReceipts.mark`), so this also holds after the screen or the app was closed.
+- **Said before.** The questions before a test, a turn on and a retry say that the sensor then belongs to that store and that only a factory reset changes it.
+- **A target of the other store.** Another phone, which does not know where a sensor belongs, can still set it up for the other store. This phone then starts no
+  upload, no test and no retry there, and the card says so and how to go back (`DeviceConfigUiState.storedAtOtherStore`). Turning upload off always works.
+- **Leaving the store for tests below Developer.** There is no list there. *Forget storage* and a new setup give the public network, as long as no file went up, and the card says it.
+- **What nobody checks.** Another phone does not know what this one saw, and neither does this one after the app was installed anew. The page and the state of a desk do not know it either. Only the request for
+  the key does, once both desks look at both sides, and its 403 never says why. So after a 403 the card says that the sensor may have a place already, here or in the other store.
+- **Not reached.** When the board says `dns` at the store for tests, the card names that store and says that the files stay on the sensor. While its desk is closed or gives no answer, the button says so
+  (`PlaceStep.TESTS_CLOSED`). For the public network it stays silent.
 
 #### A place with nothing typed
 
@@ -783,7 +827,7 @@ The server side is the desk of walkthru-earth/opensensor-registry, and the part 
 - **When it shows.** Page 1 says Fixed and has a cell, page 9 has `public_endpoint`, and the board has no target, or this phone has
   an unfinished try there. A store of the owner that lost its keys is still theirs, so it gets no button. The card asks
   `GET /v1/state` once when it opens for such a sensor, with nothing in the request, and only while "Show public sensors" is on.
-  While the desk is closed, or gives no answer, the card stays as it is. Somebody who started goes on whatever the desk says
+  While the desk is closed, or gives no answer, the card stays as it is, but for the store for tests it says so. Somebody who started goes on whatever the desk says
   about itself, so then it is not asked.
 - **The yes.** The desk gives the key only after a yes on its page, whose notice says what the question of the app says. So the
   key counts as the yes, for exactly the target that was just set. When the board reads back as another one, upload stays
@@ -798,8 +842,8 @@ The server side is the desk of walkthru-earth/opensensor-registry, and the part 
   the request of step 3. On an iPhone it stays when the app is deleted, as iOS keeps the Keychain, and the first start of a new install
   takes it away (`VaultOfThisInstall`). Neither is in a state of a screen, a message or an exception, and no class prints one. An
   error of the network or the store is dropped where it happens, since its text can hold one.
-- **A debug build** uses the places for tests (`HostedPlace.DEVELOPMENT`) and a release the real ones. The typed key goes to the
-  real place in each build.
+- **Which store.** The one chosen on the card, in every build ([the two stores](#the-two-stores)). Each has a receipt of its own, so a try
+  at the store for tests goes on there after the app was killed. The choice waits while a key may be on its way.
 
 | What breaks | What the app does |
 | --- | --- |
@@ -809,7 +853,7 @@ The server side is the desk of walkthru-earth/opensensor-registry, and the part 
 | The answer got lost after the key was made | The same. The next yes gives a new key and the old one ends |
 | Bluetooth was lost before the board had the key | The key stays in memory and goes by a tap once the link is back. When the app is gone too, the page gives a new one |
 | The places of the day are given | The card says so and has no button, and that new ones come after midnight UTC. The page says it to somebody who started, and the same receipt works on the next day |
-| The sensor has a place or is public already | The desk says `refused` and never why, so the sentence covers this too |
+| The sensor has a place or is public already | The desk says `refused` and never why, so the sentence covers this too, for both stores |
 | The app was killed | The next time the card opens it goes on with the same receipt |
 
 ### Reading the feed on the phone

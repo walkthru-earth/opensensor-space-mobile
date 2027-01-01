@@ -70,6 +70,10 @@ internal class DeviceUploadController(
     /** The page of the owner from the site, empty for none, null while the site is not read. */
     private val ownerPage: () -> String?,
     private val location: () -> DeviceLocationState,
+    /** What the phone knows of the two stores for the sensor of this link. */
+    private val stores: () -> StoreChoice,
+    /** Notes the store that took a file, from what was just read ([StoreKeeper.watch]). */
+    private val watch: suspend (DeviceUploadState) -> Unit,
     /** Reads page 1 now, for [begin]. Null when it cannot be read. */
     private val freshLocation: suspend () -> DeviceLocationState?,
     private val nowEpochS: () -> Long,
@@ -319,7 +323,7 @@ internal class DeviceUploadController(
         val draft = when (preset) {
             null -> null
             // Its values are the app's, so a page the owner changed since shows here and goes with Save.
-            UploadPreset.HOSTED -> preset.applyTo(null, stored, thing, ownerPage())
+            UploadPreset.HOSTED -> preset.applyTo(null, stored, thing, ownerPage(), stores().chosen(stored))
             else -> stored?.let(UploadDraft::of)
         }
         _state.value = s.copy(form = UploadForm(preset, draft), result = null, rejected = null, ownerProvider = ownerProvider(), thing = thing, nowEpochS = nowEpochS()).keepingSourceAsked()
@@ -330,9 +334,19 @@ internal class DeviceUploadController(
         val form = s.form ?: return
         if (s.working || preset == form.preset) return
         if (preset == UploadPreset.HOSTED && HostedRefusal.of(s.stored, location()) != null) return
-        var draft = preset.applyTo(form.draft, s.stored, s.thing, ownerPage()) ?: return
+        var draft = preset.applyTo(form.draft, s.stored, s.thing, ownerPage(), stores().chosen(s.stored)) ?: return
         if (preset == UploadPreset.AWS && '.' in draft.bucket) draft = draft.copy(style = S3Style.PATH)
         _state.value = s.copy(form = form.copy(preset = preset, draft = draft), rejected = null)
+    }
+
+    /** The form of [UploadPreset.HOSTED] takes the values of the store that is chosen now. Nothing is sent. */
+    fun followStore() {
+        val s = _state.value
+        val form = s.form?.takeIf { it.preset == UploadPreset.HOSTED } ?: return
+        val place = stores().chosen(s.stored)
+        if (s.working || form.draft?.let(HostedPlace::of) == place) return
+        val draft = UploadPreset.HOSTED.applyTo(form.draft, s.stored, s.thing, ownerPage(), place) ?: return
+        _state.value = s.copy(form = form.copy(draft = draft, checked = false), rejected = null)
     }
 
     /**
@@ -393,6 +407,14 @@ internal class DeviceUploadController(
         }
         // Also for the values of the gateway typed by hand. The card says why and has no Save then.
         if (UploadPreset.atGateway(base) && HostedRefusal.of(s.stored, location()) != null) return false
+        // A sensor ID is never in both stores. The card says why here too.
+        val place = HostedPlace.of(base)
+        if (place != null && s.thing != null && !stores().loaded) {
+            // The phone has not read its own notes yet, which takes a moment.
+            notify(DeviceConfigNotice.Device(DeviceMessage.Busy))
+            return false
+        }
+        if (atOtherStore(place)) return false
         val sent = s.draftWith(secrets) ?: return false
         val now = nowEpochS()
         val provider = ownerProvider()
@@ -414,8 +436,11 @@ internal class DeviceUploadController(
                 waitingSave = null
                 // The pairing can have changed while it waited.
                 val stop = testInTheWay(status) ?: keysStopped(plan)
-                update(gen) { it.copy(status = it.status.readBack(status), working = stop == null, result = stop) }
-                if (stop != null) return@launchOnLink
+                // The board can have sent its first file since the card was read.
+                watch(_state.value.copy(status = status))
+                val other = atOtherStore(place)
+                update(gen) { it.copy(status = it.status.readBack(status), working = stop == null && !other, result = stop) }
+                if (stop != null || other) return@launchOnLink
             }
             sentUnsettled = true
             update(gen) { it.copy(plansSent = it.plansSent + 1) }
@@ -455,6 +480,8 @@ internal class DeviceUploadController(
                 sentUnsettled = false
             }
             val status = readStatusQuietly()
+            // This commit turned upload off, so what went up while it was on its way went to the target before.
+            if (place != null && target?.on == false && status != null && gen == generation) _state.value.let { watch(it.copy(stored = it.stored?.copy(on = false), status = status)) }
             update(gen) {
                 it.copy(
                     working = false,
@@ -474,6 +501,9 @@ internal class DeviceUploadController(
         }
         return true
     }
+
+    /** A file of this sensor went to one of the two stores, and [place] is the other one. */
+    private fun atOtherStore(place: HostedPlace?): Boolean = place != null && stores().used.let { it != null && it != place }
 
     /**
      * Gives the board the place of [draft], which has its key, and turns upload on there. The key came from the desk
@@ -508,6 +538,11 @@ internal class DeviceUploadController(
         val here = freshLocation() ?: return PlaceGiven.NOT_NOW
         val stored = freshTarget() ?: return PlaceGiven.NOT_NOW
         if (!here.fixedInPlace || stored.publicEndpoint == null || (stored.hasTarget && !UploadPreset.atWalkthru(stored))) return PlaceGiven.NOT_FOR_THIS
+        // A sensor ID is never in both stores, and another phone may have set up the other one.
+        val other = HostedPlace.of(stored.takeIf { it.hasTarget })?.takeIf { it != HostedPlace.of(draft) }
+        if (other != null && (stored.complete == true || status.lastOk != null)) return PlaceGiven.NOT_FOR_THIS
+        watch(_state.value.copy(stored = stored, status = status))
+        if (atOtherStore(HostedPlace.of(draft))) return PlaceGiven.NOT_FOR_THIS
         // The board keeps a certificate between two generic targets, and would trust only that one here.
         val sent = if (stored.caSet == true) draft.copy(ca = CaChange.Clear) else draft
         val plan = planOf(sent, stored.copy(s3 = stored.s3?.copy(keyIdSet = false, secretSet = false)), ownerProvider(), nowEpochS()) as? UploadPlan.Ready ?: return PlaceGiven.REFUSED
@@ -702,6 +737,7 @@ internal class DeviceUploadController(
      * At a place of Walkthru.Earth, or one that could be, a start that sends files reads page 1 too, as another phone may
      * have set the sensor to Moving. Then [TripRule] holds, and [tripsAgreed] is the tick of the notice for [agreed].
      * With no GNSS receiver nothing starts at the gateway, and the card says why ([DeviceConfigUiState.unplacedAtGateway]).
+     * Nothing starts either at the store that this sensor does not belong to ([DeviceConfigUiState.storedAtOtherStore]).
      */
     fun begin(start: UploadStart, agreed: UploadTarget? = null, tripsAgreed: Boolean = false, ask: (UploadQuestion) -> Unit) {
         val s = _state.value
@@ -724,6 +760,11 @@ internal class DeviceUploadController(
             val on = settled == DeviceUploadResult.MAY_BE_ON
             val status = readStatusQuietly()
             update(gen) { it.copy(working = false, stored = target.copy(on = on), status = it.status.readBack(status), stale = on, result = settled) }
+            return null
+        }
+        // Another phone, which does not know where this sensor belongs, can have set up the other store. A test writes files there too.
+        if (atOtherStore(HostedPlace.of(target))) {
+            update(gen) { it.copy(working = false, stored = target) }
             return null
         }
         val place = if (start != UploadStart.TEST && target.mayBeWalkthru) {

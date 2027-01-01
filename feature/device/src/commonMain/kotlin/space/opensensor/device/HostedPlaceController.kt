@@ -14,15 +14,21 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import space.opensensor.data.protocol.UploadError
 import space.opensensor.data.protocol.UploadStatus
+import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.data.protocol.UploadTestResult
 
 /** What [HostedPlaceController] needs of the phone. Without it the app has no button and asks the desk nothing. */
 class HostedPlacePorts(
-    val desk: PlaceDesk,
+    /** One for each store. Only the one of the chosen store is asked. */
+    desks: List<PlaceDesk>,
     val receipts: PlaceReceipts,
     /** "Show public sensors", which turns off every request of the app to the internet, so these too. */
     val allowed: Flow<Boolean>,
-)
+) {
+    private val desks = desks.associateBy { it.place }
+
+    fun desk(place: HostedPlace): PlaceDesk = desks.getValue(place)
+}
 
 /** Where a person is on the way to a place. Each one that waits for the person has one next tap. */
 enum class PlaceStep {
@@ -31,6 +37,9 @@ enum class PlaceStep {
 
     /** The places of today are given. */
     FULL,
+
+    /** The store for tests is chosen, and its desk is closed or not set up. At the public network the card says nothing then. */
+    TESTS_CLOSED,
 
     /** The page was opened. The app asks for the key when the person comes back, or by [HostedPlaceController.goOn]. */
     PAGE,
@@ -85,10 +94,17 @@ enum class PlaceStep {
 
     /** The sensor has its place and its upload is on. */
     ON,
+    ;
+
+    /** A key may be on its way, or is here and not on the board yet. The store stays the same until that is known. */
+    val holdsStore: Boolean get() = this in setOf(ASKING, WAITING, SLOW, NO_ANSWER, SENDING, NEEDS_BLUETOOTH, NEEDS_PAIRING, SENSOR_BUSY, TEST_WAITS)
 }
 
-/** What the card shows of [step]. [end] are the characters that the page shows too. It holds no receipt, link or key. */
-data class HostedPlaceState(val step: PlaceStep? = null, val end: String = "")
+/**
+ * What the card shows of [step]. [end] are the characters that the page shows too. [open] says that this sensor could have a
+ * place, also while there is no step. It holds no receipt, link or key.
+ */
+data class HostedPlaceState(val step: PlaceStep? = null, val end: String = "", val open: Boolean = false)
 
 /** How [DeviceUploadController.givePlace] ended. */
 internal enum class PlaceGiven {
@@ -120,6 +136,7 @@ internal class HostedPlaceController(
     private val drawn: Flow<DeviceConfigUiState>,
     private val now: () -> DeviceConfigUiState,
     private val upload: DeviceUploadController,
+    private val stores: StoreKeeper,
     /** Opens the normal question of the upload card. */
     private val ask: (UploadQuestion) -> Unit,
     /** Where the steps go. Only this class writes it. */
@@ -128,18 +145,24 @@ internal class HostedPlaceController(
 
     private class Held(val thing: String, val key: PlaceKey)
 
+    /** A sensor that could have a place, and the store it is for. */
+    private data class Want(val thing: String, val place: HostedPlace)
+
     private var held: Held? = null
 
     /** The sensor that [state] and [held] are about. It stays while the link is gone. */
     private var of: String? = null
+
+    /** The store of the way that is under way. It changes only between two ways. */
+    private var at = HostedPlace.PRODUCTION
 
     /** The one request or write that runs, or the pause before the next. */
     private var job: Job? = null
 
     private val shown = MutableStateFlow(false)
 
-    /** The sensor whose first file needs no watch, as this phone has no try of it that reached the board. */
-    private var unwatched: String? = null
+    /** The sensor and store whose first file need no watch, as this phone has no try there that reached the board. */
+    private var unwatched: Want? = null
 
     /** The app left the front while the page was open. */
     private var pageLeft = false
@@ -149,8 +172,11 @@ internal class HostedPlaceController(
             drawn.map { it.snapshot.info?.thing }.distinctUntilChanged().collect { thing -> if (thing != null && thing != of) start(thing) }
         }
         scope.launch {
-            combine(shown, drawn.map(::candidate).distinctUntilChanged(), ports.allowed) { shown, thing, allowed -> thing.takeIf { shown && allowed } }
-                .distinctUntilChanged().collectLatest { thing -> if (thing != null) look(thing) }
+            combine(shown, drawn.map(::candidate).distinctUntilChanged(), ports.allowed) { shown, want, allowed -> want.takeIf { shown && allowed } }
+                .distinctUntilChanged().collectLatest { want ->
+                    state.value = state.value.copy(open = want != null)
+                    if (want != null) look(want)
+                }
         }
         scope.launch { drawn.map(::given).distinctUntilChanged().collect { if (it) leave() } }
         scope.launch { ports.allowed.distinctUntilChanged().collect { if (!it) stop() } }
@@ -172,7 +198,16 @@ internal class HostedPlaceController(
         held = null
         pageLeft = false
         of = thing
-        state.value = HostedPlaceState(end = HostedPlace.endOf(thing))
+        state.value = state.value.copy(step = null, end = HostedPlace.endOf(thing))
+    }
+
+    /** The person chose the other store. What was under way at the last one is over, and the card asks the desk of the new one. */
+    fun storeChanges() {
+        job?.cancel()
+        job = null
+        held = null
+        pageLeft = false
+        step(null)
     }
 
     /** The person turned the requests to the internet off. A key that is here already needs none. */
@@ -195,40 +230,42 @@ internal class HostedPlaceController(
     }
 
     /** The sensor that could have a place now, or null. An own store that lost its keys is still an own store. */
-    private fun candidate(s: DeviceConfigUiState): String? {
+    private fun candidate(s: DeviceConfigUiState): Want? {
         val target = s.upload.stored ?: return null
         if (s.upload.supported != true || !s.location.fixedInPlace || target.publicEndpoint == null) return null
         val free = !target.hasTarget || (ours(s) && (target.complete != true || ended(s.upload.status)))
-        return s.snapshot.info?.thing?.takeIf { free && UUID.matches(it) }
+        return s.snapshot.info?.thing?.takeIf { free && UUID.matches(it) && s.stores.loaded && s.stores.thing == it }?.let { Want(it, s.store) }
     }
 
     /** The board was read in full and is no [candidate]. A link that is gone says nothing about it. */
-    private fun given(s: DeviceConfigUiState): Boolean = s.ready && s.snapshot.info?.thing != null && s.upload.stored != null && !s.upload.working && s.location.page != null && candidate(s) == null
+    private fun given(s: DeviceConfigUiState): Boolean = s.ready && s.stores.loaded && s.snapshot.info?.thing != null && s.upload.stored != null && !s.upload.working && s.location.page != null && candidate(s) == null
 
-    /** The board holds the settings of this place. */
-    private fun ours(s: DeviceConfigUiState): Boolean {
-        val thing = s.snapshot.info?.thing ?: return false
-        return s.upload.stored?.holds(ports.desk.place.draft(thing)) == true
-    }
+    /** The board holds the settings of a place. */
+    private fun ours(s: DeviceConfigUiState): Boolean = s.snapshot.info?.thing?.let { placeOf(it, s.upload.stored) } != null
+
+    /** The store whose settings for [thing] the board holds. */
+    private fun placeOf(thing: String, stored: UploadTarget?): HostedPlace? = HostedPlace.of(stored)?.takeIf { stored?.holds(it.draft(thing)) == true }
 
     private fun ended(status: UploadStatus?): Boolean = status?.err == UploadError.AUTH && status.code == KEY_ENDED
 
     /** Asks once whether the desk is open. A step that is under way stays. */
-    private suspend fun look(thing: String) {
+    private suspend fun look(want: Want) {
         if (job?.isActive == true || state.value.step !in LOOKS) return
+        val (thing, place) = want
+        at = place
         // Without its receipt a try cannot go on, and a new receipt gets no key for a day.
-        val started = (ports.receipts.find(thing) ?: return).kept != null
+        val started = (ports.receipts.find(thing, place) ?: return).kept != null
         // The key ended after the first file, so the receipt is gone too and the desk has no new key.
         if (ended(upload.state.value.status) && !started) return step(PlaceStep.ENDED)
         // Somebody who said yes already gets the key whatever the desk says about itself, and the yes ends after an hour.
         if (started) return step(PlaceStep.PAGE)
-        val desk = ports.desk.state()
+        val desk = ports.desk(place).state()
         if (of != thing || job?.isActive == true || state.value.step !in LOOKS) return
         step(
             when (desk) {
                 DeskState.OPEN -> PlaceStep.OFFER
                 DeskState.FULL -> PlaceStep.FULL
-                DeskState.CLOSED, DeskState.UNKNOWN -> null
+                DeskState.CLOSED, DeskState.UNKNOWN -> PlaceStep.TESTS_CLOSED.takeIf { place == HostedPlace.DEVELOPMENT }
             },
         )
     }
@@ -239,15 +276,16 @@ internal class HostedPlaceController(
      */
     fun openPage(language: PlaceLanguage, open: (link: String) -> Boolean) {
         val thing = of ?: return
+        val place = at
         if (job?.isActive == true && state.value.step !in PAUSES) return
         job?.cancel()
         // A key that the board did not take ends with the next yes.
         held = null
         job = scope.launch {
-            val kept = ports.receipts.findOrMake(thing) ?: return@launch step(PlaceStep.NO_STORE)
+            val kept = ports.receipts.findOrMake(thing, place) ?: return@launch step(PlaceStep.NO_STORE)
             step(PlaceStep.PAGE)
             val opened = try {
-                open(ports.desk.place.page(thing, kept.receipt, language))
+                open(place.page(thing, kept.receipt, language))
             } catch (_: Exception) {
                 // The message of the phone can hold the link.
                 false
@@ -269,6 +307,7 @@ internal class HostedPlaceController(
     /** Asks for the key, or gives the board the one that is here. Never two at a time. */
     fun goOn() {
         val thing = of ?: return
+        val place = at
         if (job?.isActive == true && state.value.step !in PAUSES) return
         job?.cancel()
         pageLeft = false
@@ -276,23 +315,26 @@ internal class HostedPlaceController(
             step(PlaceStep.ASKING)
             // First, as the desk gives the key once and the board takes it over paired Bluetooth only. A phone that was in
             // the browser may need a moment for its link.
-            withTimeoutOrNull(LINK_WAIT_MS) { drawn.first { it.carriesTo(thing) } }
+            withTimeoutOrNull(LINK_WAIT_MS) { drawn.first { it.carriesTo(thing) && it.upload.stored != null } }
             val link = now()
             if (!link.carriesTo(thing)) return@launch step(if (link.ready && link.overBle && link.snapshot.config != null) PlaceStep.NEEDS_PAIRING else PlaceStep.NEEDS_BLUETOOTH)
-            val key = held?.takeIf { it.thing == thing } ?: keyOf(thing) ?: return@launch
-            give(key)
+            // Another phone can have set up the other store meanwhile, and a key would make a place in this one.
+            val other = stores.of(thing).used ?: HostedPlace.of(upload.state.value.stored?.takeIf { it.complete == true })
+            if (other != null && other != place) return@launch step(PlaceStep.NOT_FOR_THIS)
+            val key = held?.takeIf { it.thing == thing } ?: keyOf(thing, place) ?: return@launch
+            give(key, place)
         }
     }
 
     private fun DeviceConfigUiState.carriesTo(thing: String): Boolean = ready && uploadSecretsAllowed && snapshot.info?.thing == thing
 
     /** Asks the desk until it says something. Null when that is no key, and then [state] says what. */
-    private suspend fun keyOf(thing: String): Held? {
+    private suspend fun keyOf(thing: String, place: HostedPlace): Held? {
         if (!ports.allowed.first()) {
             step(null)
             return null
         }
-        val found = ports.receipts.find(thing)
+        val found = ports.receipts.find(thing, place)
         val kept = found?.kept
         if (found == null) {
             step(PlaceStep.NO_STORE)
@@ -304,7 +346,7 @@ internal class HostedPlaceController(
         }
         for (pause in PAUSES_S + null) {
             step(PlaceStep.ASKING)
-            val (next, wait) = when (val answer = ports.desk.key(thing, kept.receipt)) {
+            val (next, wait) = when (val answer = ports.desk(place).key(thing, kept.receipt)) {
                 is KeyAnswer.Given -> return Held(thing, answer.key).also { held = it }
                 KeyAnswer.Refused -> PlaceStep.REFUSED to null
                 KeyAnswer.Wrong -> PlaceStep.FAULT to null
@@ -317,11 +359,11 @@ internal class HostedPlaceController(
         return null
     }
 
-    private suspend fun give(key: Held) {
+    private suspend fun give(key: Held, place: HostedPlace) {
         step(PlaceStep.SENDING)
         // The key is a part of the draft for this call only.
-        val draft = ports.desk.place.draft(key.thing).copy(keyId = key.thing, secret = key.key.text)
-        val given = upload.givePlace(draft, before = { status -> keepSent(key.thing, status) }, took = { held = null }, ask = ask)
+        val draft = place.draft(key.thing).copy(keyId = key.thing, secret = key.key.text)
+        val given = upload.givePlace(draft, before = { status -> keepSent(key.thing, place, status) }, took = { held = null }, ask = ask)
         step(
             when (given) {
                 PlaceGiven.NOT_NOW -> PlaceStep.SENSOR_BUSY
@@ -339,30 +381,27 @@ internal class HostedPlaceController(
         if (given == PlaceGiven.REFUSED || given == PlaceGiven.NOT_FOR_THIS) held = null
     }
 
-    private suspend fun keepSent(thing: String, status: UploadStatus): Boolean {
-        val kept = ports.receipts.find(thing)?.kept ?: return false
+    private suspend fun keepSent(thing: String, place: HostedPlace, status: UploadStatus): Boolean {
+        val kept = ports.receipts.find(thing, place)?.kept ?: return false
         unwatched = null
-        return ports.receipts.keep(thing, kept.copy(sent = PlaceTry.Sent(status.lastOk, status.test?.at)))
+        return ports.receipts.keep(thing, place, kept.copy(sent = PlaceTry.Sent(status.lastOk, status.test?.at)))
     }
 
     /** Deletes the receipt once page 11 shows the first file at this place after the key went there. */
     private suspend fun settle(thing: String, upload: DeviceUploadState) {
         val status = upload.status ?: return
-        if (unwatched == thing) return
         if (status.lastOk == null && status.test?.result != UploadTestResult.OK) return
-        if (upload.stored?.holds(ports.desk.place.draft(thing)) != true) return
-        val found = ports.receipts.find(thing) ?: return
+        val place = placeOf(thing, upload.stored) ?: return
+        if (unwatched == Want(thing, place)) return
+        val found = ports.receipts.find(thing, place) ?: return
         val sent = found.kept?.sent
         if (sent == null) {
-            unwatched = thing
+            unwatched = Want(thing, place)
             return
         }
-        val file = later(status.lastOk, sent.lastOk)
-        val test = status.test?.takeIf { it.result == UploadTestResult.OK }?.at
-        if (file || later(test, sent.testAt)) ports.receipts.remove(thing)
+        val now = PlaceTry.Sent(status.lastOk, status.test?.takeIf { it.result == UploadTestResult.OK }?.at)
+        if (now.isAfter(sent)) ports.receipts.remove(thing, place)
     }
-
-    private fun later(now: Long?, then: Long?): Boolean = now != null && (then == null || now > then)
 
     companion object {
         /** The word of the gateway for a key that has ended. */
@@ -380,7 +419,7 @@ internal class HostedPlaceController(
         private val ENDS = setOf(PlaceStep.ON, PlaceStep.NOT_FOR_THIS)
 
         /** The steps in which a card that opens asks the desk again. In all others something is under way. */
-        private val LOOKS = setOf(null, PlaceStep.OFFER, PlaceStep.FULL, PlaceStep.ENDED)
+        private val LOOKS = setOf(null, PlaceStep.OFFER, PlaceStep.FULL, PlaceStep.TESTS_CLOSED, PlaceStep.ENDED)
         private val UUID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
     }
 }

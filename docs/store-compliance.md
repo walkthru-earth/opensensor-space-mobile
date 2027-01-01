@@ -362,8 +362,8 @@ compares. Apple asks for the types [in the manifest too](https://developer.apple
 **Not confirmed**
 
 - The gateway with a real sensor. It is deployed since 2026-12-28
-  ([registry pull request 46](https://github.com/walkthru-earth/opensensor-registry/pull/46)), and no sensor has a place yet. All
-  hosted sensors share one store, one folder each. The gateway can end one key and lets the files of one sensor be taken down
+  ([registry pull request 46](https://github.com/walkthru-earth/opensensor-registry/pull/46)), and no sensor has a place yet.
+  The one for tests is deployed since 2027-01-01. Each hosted sensor has a folder of its own in one of two shared stores, the public network or the one for tests. The gateway can end one key and lets the files of one sensor be taken down
   alone. The board needs a firmware with `up.public_endpoint`
   ([firmware pull request 339](https://github.com/walkthru-earth/opensensor-space-firmware/pull/339)).
 - What Cloudflare, which runs the gateway, keeps about a sensor that uploads. It sees the IP address of the sensor's
