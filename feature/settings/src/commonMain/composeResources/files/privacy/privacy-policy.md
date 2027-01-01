@@ -169,16 +169,21 @@ What is different.
   use. The files carry the same Thing ID, so the form ties your GitHub name to them, and for a moving sensor to its
   trips. Ask by email if you do not want that. The list of hosted sensors, by Thing ID, is public on GitHub in both
   cases. Do not write an email address, a street address or a key in the form.
-- **Getting a place in the app.** For a sensor set to Fixed you can get a place without the form. When you open the Cloud
-  upload card, the app asks our service at place.opensensor.space, or for the place for tests at place-dev.opensensor.space, whether
-  new sensors can come in, and sends nothing about you or the sensor. When you tap the button, a page of ours opens in your browser. Its address holds the last four
-  characters of the Thing ID and a check value made from it and a random number. When you come back to the app, it sends the
-  Thing ID and the random number to our service, also when you did not say yes, as the app cannot know that. Only after a
-  yes does it get the key of the place and turn the upload on. It holds the key in memory and sends it to your sensor over
-  paired Bluetooth. It keeps the random number encrypted on the phone, also after the first file went up, as only that number
-  shows later that this phone got the place. It deletes the number when you remove the sensor from the app or when it sees
-  that the sensor has a new Thing ID. An iPhone keeps it when you delete the app, and the app deletes it when it starts for the
-  first time after you install it again.
+- **Getting a place in the app.** For a sensor set to Fixed you can get a place without the form. When you
+  open the Cloud upload card, the app asks our service at place.opensensor.space, or for the place for tests
+  at place-dev.opensensor.space, whether new sensors can come in, and sends nothing about you or the sensor.
+  While the card stays open, the app asks our server once more, when the page can be opened again, if it gives
+  places. This request has no ID and no number in it. When you tap the button, a page of ours opens in your
+  browser. Its address holds the last four characters of the Thing ID and a check value made from it and a
+  random number. When you come back to the app, it sends the Thing ID and the random number to our service,
+  also when you did not say yes, as the app cannot know that. Only after a yes does it get the key of the
+  place and turn the upload on. It holds the key in memory and sends it to your sensor over paired Bluetooth.
+  It keeps the random number encrypted on the phone, also after the first file went up, as only that number
+  shows later that this phone got the place. With the number it also keeps when the last visit to each of our
+  two pages for the sensor began, and how many visits there were. That count starts again at zero with the
+  first file. It deletes the number when you remove the sensor from the app or when it sees that the sensor
+  has a new Thing ID. An iPhone keeps it when you delete the app, and the app deletes it when it starts for
+  the first time after you install it again.
 - **Public trips.** At our place for tests you can say yes to public trips in the app. The button opens a page
   of ours in your browser, with an address as above. When you come back to the app, it sends the Thing ID and
   the random number to our service, also when you did not say yes. After a yes our service says from when on

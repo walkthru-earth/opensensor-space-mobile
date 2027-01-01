@@ -81,6 +81,7 @@ import space.opensensor.designsystem.rememberNowMillis
 import space.opensensor.device.resources.Res
 import space.opensensor.device.resources.lan_reconnect_ble
 import space.opensensor.device.resources.rotate_button
+import space.opensensor.device.resources.trips_not_taken
 import space.opensensor.device.resources.upload_ca_remove
 import space.opensensor.device.resources.upload_ca_removed
 import space.opensensor.device.resources.upload_ca_stored
@@ -368,7 +369,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             }
             st.refused?.takeIf { it > 0 }?.let { refused ->
                 val count = refused.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                val words = pluralStringResource(Res.plurals.upload_refused, count, count)
+                val words = if (state.trips.agreed) stringResource(Res.string.trips_not_taken) else pluralStringResource(Res.plurals.upload_refused, count, count)
                 if (state.warnsOfRefused) WarningNote(words) else InfoNote(words)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (state.warnsOfRefused && state.refusedConfirmed != null) {

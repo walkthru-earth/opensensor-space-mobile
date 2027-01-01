@@ -81,6 +81,9 @@ data class TripsNote(
  * before the sensor was set up for a store ([marked]) are in its place.
  */
 class PlaceReceipts(private val vault: PlaceVault, private val random: () -> ByteArray) {
+    /** One change of a try at a time, so that none takes back another. */
+    private val changes = Mutex()
+
     /** What the store said, [kept] null for no try. */
     class Found(val kept: PlaceTry?)
 
@@ -91,19 +94,33 @@ class PlaceReceipts(private val vault: PlaceVault, private val random: () -> Byt
      * The open try of [thing] at [place], made now when there is none. One that is done opens again with its receipt, never with
      * a new one. It is in the store before this returns. Null when the store fails.
      */
-    suspend fun findOrMake(thing: String, place: HostedPlace): PlaceTry? {
+    suspend fun findOrMake(thing: String, place: HostedPlace): PlaceTry? = changes.withLock {
         val found = find(thing, place) ?: return null
         found.kept?.takeIf { !it.done }?.let { return it }
-        return quietly { PlaceTry(found.kept?.receipt ?: PlaceReceipt.of(random()), visits = found.kept?.visits ?: PlaceVisits()).also { vault.write(nameOf(thing, place), write(it)) } }
+        quietly { PlaceTry(found.kept?.receipt ?: PlaceReceipt.of(random()), visits = found.kept?.visits ?: PlaceVisits()).also { vault.write(nameOf(thing, place), write(it)) } }
     }
 
     /** False when the store did not take it. */
-    suspend fun keep(thing: String, place: HostedPlace, kept: PlaceTry): Boolean = quietly { vault.write(nameOf(thing, place), write(kept)) } != null
+    suspend fun keep(thing: String, place: HostedPlace, kept: PlaceTry): Boolean = changes.withLock { quietly { vault.write(nameOf(thing, place), write(kept)) } } != null
+
+    /**
+     * Changes the try of [thing] at [place] from what the store has right now, as a page and a first file can come at the same moment.
+     * What it is then, and null when there is none or the store fails.
+     */
+    suspend fun change(thing: String, place: HostedPlace, with: (PlaceTry) -> PlaceTry): PlaceTry? = changes.withLock {
+        val kept = find(thing, place)?.kept ?: return null
+        val next = with(kept)
+        if (next == kept) kept else quietly { next.also { vault.write(nameOf(thing, place), write(it)) } }
+    }
+
+    /** The first file went up, so the try is done and the visits count anew. */
+    suspend fun sentFile(thing: String, place: HostedPlace) = change(thing, place) { it.copy(done = true, visits = it.visits.copy(count = 0)) }
+
+    /** Takes back the visit that [kept] had not yet, as nobody saw its page. */
+    suspend fun noVisit(thing: String, place: HostedPlace, kept: PlaceTry) = change(thing, place) { it.copy(visits = if (it.done == kept.done) kept.visits else kept.visits.copy(count = 0)) }
 
     /** The board has the key of the last visit ([PlaceVisits.got]). */
-    suspend fun arrived(thing: String, place: HostedPlace) {
-        find(thing, place)?.kept?.let { keep(thing, place, it.copy(visits = it.visits.copy(got = true))) }
-    }
+    suspend fun arrived(thing: String, place: HostedPlace) = change(thing, place) { it.copy(visits = it.visits.copy(got = true)) }
 
     /** The one store where a try of [thing] is not done yet. Null for none, for both and when the store fails. */
     suspend fun tried(thing: String): HostedPlace? = HostedPlace.entries.filter { find(thing, it)?.kept?.done == false }.singleOrNull()
@@ -159,7 +176,7 @@ class PlaceReceipts(private val vault: PlaceVault, private val random: () -> Byt
     suspend fun dropTrips(thing: String): Boolean = quietly { vault.remove(tripsName(thing)) } != null
 
     /** The person removed the sensor from the app, or the board has a new ID, so nothing of it stays. False when something may be left. */
-    suspend fun forget(thing: String): Boolean = (HostedPlace.entries.map { nameOf(thing, it) } + usedName(thing) + tripsName(thing)).map { quietly { vault.remove(it) } != null }.all { it }
+    suspend fun forget(thing: String): Boolean = changes.withLock { (HostedPlace.entries.map { nameOf(thing, it) } + usedName(thing) + tripsName(thing)).map { quietly { vault.remove(it) } != null }.all { it } }
 
     private fun nameOf(thing: String, place: HostedPlace) = if (place == HostedPlace.PRODUCTION) thing else "$thing ${place.product}"
 

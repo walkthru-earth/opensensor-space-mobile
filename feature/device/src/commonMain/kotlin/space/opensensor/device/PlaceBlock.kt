@@ -66,6 +66,7 @@ import space.opensensor.device.resources.trips_block_title
 import space.opensensor.device.resources.trips_clock_wrong
 import space.opensensor.device.resources.trips_count_from
 import space.opensensor.device.resources.trips_ended
+import space.opensensor.device.resources.trips_ended_later
 import space.opensensor.device.resources.trips_fault
 import space.opensensor.device.resources.trips_fixed
 import space.opensensor.device.resources.trips_fixed_off
@@ -138,7 +139,9 @@ internal fun tripsWords(step: PlaceStep): PlaceWords = when (step) {
     PlaceStep.ASKING -> PlaceWords(Res.string.trips_asking, runs = true)
     PlaceStep.NO_ANSWER -> PlaceWords(Res.string.trips_no_answer, warns = true, taps = listOf(PlaceTap.GO_ON to SharedRes.string.action_try_again, PlaceTap.OPEN_PAGE to Res.string.place_open_again, NOT_NOW))
     PlaceStep.LATER -> PlaceWords(Res.string.trips_later, warns = true, taps = listOf(PlaceTap.GO_ON to Res.string.place_said_yes, NOT_NOW))
-    PlaceStep.PAGE_CLOSED -> PlaceWords(Res.string.trips_page_closed, warns = true)
+    // The button is there for a person whose yes may have a time already.
+    PlaceStep.FULL -> PlaceWords(Res.string.place_full, taps = listOf(PlaceTap.GO_ON to Res.string.place_said_yes, NOT_NOW))
+    PlaceStep.PAGE_CLOSED -> PlaceWords(Res.string.trips_page_closed, warns = true, taps = listOf(PlaceTap.GO_ON to Res.string.place_said_yes, NOT_NOW))
     PlaceStep.REFUSED -> PlaceWords(Res.string.trips_refused, warns = true, taps = listOf(PlaceTap.OPEN_PAGE to Res.string.place_open_again, PlaceTap.GO_ON to Res.string.place_said_yes, NOT_NOW))
     PlaceStep.NOT_TAKEN -> PlaceWords(Res.string.place_not_taken, warns = true, taps = listOf(PlaceTap.OPEN_PAGE to Res.string.place_open_again, NOT_NOW))
     PlaceStep.NO_BROWSER -> PlaceWords(Res.string.place_no_browser, warns = true, taps = listOf(PlaceTap.OPEN_PAGE to SharedRes.string.action_try_again, NOT_NOW))
@@ -202,7 +205,7 @@ internal fun TripsBlock(state: DeviceConfigUiState, onAction: (DeviceConfigActio
     val step = trips.stepAt(nowS) ?: return
     if (state.upload.form != null || state.place.step?.underWay == true) return
     // The other block has said it already.
-    if (step == state.place.step && step in SAID_ONCE) return
+    if (step == state.place.step && step in SAID_ONCE && !trips.asks) return
     val uriHandler = LocalUriHandler.current
     val times = listOf(trips.from, trips.readyAt, trips.laterAt).map(::timeOf)
     val ready = trips.readyAt?.let { nowS >= it } == true
@@ -214,12 +217,20 @@ internal fun TripsBlock(state: DeviceConfigUiState, onAction: (DeviceConfigActio
                 ready && step == PlaceStep.TRIPS_AGREED -> Res.string.trips_ready
                 ready && step == PlaceStep.TRIPS_OFF -> Res.string.trips_off_ready
                 !trips.on && step == PlaceStep.TRIPS_FIXED -> Res.string.trips_fixed_off
+                trips.over && step == PlaceStep.LATER -> Res.string.trips_ended_later
                 else -> return@let words
             }
             PlaceWords(other, taps = words.taps)
         }
         // With a time there is no need for the page, and Not now changes nothing for one who was on this way before.
-        val taps = words.taps.filter { (tap, _) -> if (tap == PlaceTap.OPEN_PAGE) step != PlaceStep.NO_ANSWER || trips.from == null else tap != PlaceTap.LEAVE || step != PlaceStep.LATER || trips.leaves }
+        val taps = words.taps.filter { (tap, _) ->
+            when (tap) {
+                PlaceTap.OPEN_PAGE -> step != PlaceStep.NO_ANSWER || trips.from == null
+                PlaceTap.LEAVE -> step !in RESTS || trips.leaves
+                PlaceTap.GO_ON -> step !in NO_PAGE || trips.asks
+                else -> true
+            }
+        }
         StepOnTheWay(state, PlaceWords(words.text, words.warns, words.runs, taps), trips.end.takeIf { step in SHOWS_END || step == PlaceStep.TRIPS_ENDED }, times, canMove = ready && state.canEdit, often = trips.often) { tap, language, open ->
             onAction(
                 when (tap) {
@@ -241,7 +252,13 @@ internal fun TripsBlock(state: DeviceConfigUiState, onAction: (DeviceConfigActio
 }
 
 /** The sentences that say when the page comes back. */
-private val LATER = setOf(Res.string.place_later, Res.string.trips_later)
+private val LATER = setOf(Res.string.place_later, Res.string.trips_later, Res.string.trips_ended_later)
+
+/** The desk offers no page for trips now. */
+private val NO_PAGE = setOf(PlaceStep.FULL, PlaceStep.PAGE_CLOSED)
+
+/** The steps in which nobody has to be on the way to trips. */
+private val RESTS = NO_PAGE + PlaceStep.LATER
 
 /** The same sentence on both ways. */
 private val SAID_ONCE = setOf(PlaceStep.FULL, PlaceStep.ENDED, PlaceStep.NEEDS_NEW_KEY)

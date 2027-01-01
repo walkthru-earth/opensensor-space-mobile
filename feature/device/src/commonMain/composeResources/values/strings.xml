@@ -512,6 +512,8 @@
     <string name="trips_turn_on">Turn upload on</string>
     <string name="trips_count_from">Trips count from %1$s. Files made while Moving before that never go up, but the phone can copy them.</string>
     <string name="trips_ended">There is no yes for trips any more, so new trips do not go up. Open the page again if you want to say yes once more. Questions go to %1$s.</string>
+    <string name="trips_ended_later">There is no yes for trips any more, so new trips do not go up. From %4$s on you can open the page again to say yes once more.</string>
+    <string name="trips_not_taken">Some files did not go up. They were made while Moving before trips count, or the store does not take them. The sensor goes on without them, and they stay on the card.</string>
     <string name="trips_ready">Trips count since %2$s. Set the sensor to Moving here when you want to start. Files made while Moving before that never go up, but the phone can copy them.</string>
     <string name="trips_held">The place of this sensor is on hold for now, so its files wait on the sensor. It goes on by itself, and there is nothing to do here.</string>
 </resources>

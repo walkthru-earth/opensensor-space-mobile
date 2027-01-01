@@ -156,8 +156,11 @@ data class DeviceConfigUiState(
     /** The store the board is set up for, when this sensor does not belong there. Another phone can have set it up. The app starts nothing there. */
     val storedAtOtherStore: HostedPlace? get() = HostedPlace.of(upload.stored?.takeIf { it.hasTarget })?.takeIf { at -> stores.used.let { it != null && it != at } }
 
-    /** The store refused more files than the person confirmed. Firmware v0.1.0 does not count them. */
-    val warnsOfRefused: Boolean get() = (upload.status?.refused ?: 0) > (refusedConfirmed ?: 0)
+    /**
+     * The store refused more files than the person confirmed. Firmware v0.1.0 does not count them. With a yes for trips that is no
+     * fault, as files made while Moving before its time are among them.
+     */
+    val warnsOfRefused: Boolean get() = !trips.agreed && (upload.status?.refused ?: 0) > (refusedConfirmed ?: 0)
 
     /** The setup steps of this Thing, from [manifest] and the last page 1 read. Null before page 1 is read. */
     val setupPlan: SetupPlan? get() = location.page?.let { SetupPlan.of(manifest, it) }
