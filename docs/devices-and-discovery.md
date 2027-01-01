@@ -770,7 +770,7 @@ The words and buttons of each state are in `PlaceBlock`, see [the card](screens.
 
 A person with a sensor set to Fixed and no store of their own gets a place at the store of Walkthru.Earth from the app alone.
 The server side is the desk of walkthru-earth/opensensor-registry, and the part "What the app does" of its
-[`docs/desk.md`](https://github.com/walkthru-earth/opensensor-registry/blob/main/docs/desk.md) is the contract. The typed key stays for people who have one.
+[`docs/desk.md`](https://github.com/walkthru-earth/opensensor-registry/blob/main/docs/desk.md) is the contract. The typed key stays for people who have one, also while "Show public sensors" is off, as the form asks the internet for nothing.
 
 | Step | What the app does | Where |
 | --- | --- | --- |
