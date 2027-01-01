@@ -1018,6 +1018,35 @@ class DeviceUploadControllerTest {
         assertNull(c.state.value.upload.form, "a closed form stays closed")
     }
 
+    /** The board may hold the new target already, so the form comes back only when the phone knows how that Save ended. */
+    @Test
+    fun theFormOfASaveThatWasNotConfirmedStaysClosedOnANewLink() = runTest {
+        for ((then, comesBack) in listOf("link" to false, "failed read" to false, "good read" to true, "refused" to true)) {
+            val source = UploadSource().apply { snapshot.value = snapshot.value.copy(info = snapshot.value.info?.copy(thing = THING)) }
+            val c = controller(source)
+            c.openUploadForm()
+            c.awsForm()
+            if (then == "refused") {
+                source.failOn = ConfigFields.UP_COMMIT to error(ProtocolError.INVALID_CONFIG, ConfigFields.UP_S3_BUCKET)
+            } else {
+                source.afterWrite = { if (ConfigFields.UP_COMMIT in it) source.readsBeforeFailure = 0 }
+            }
+            assertTrue(c.saveUpload(keys), then)
+            advanceTimeBy(60_000)
+            assertEquals(if (then == "refused") DeviceUploadResult.REJECTED else DeviceUploadResult.NOT_CONFIRMED, c.state.value.upload.result, then)
+            if (then != "failed read") source.readsBeforeFailure = null
+            if (then.endsWith("read")) c.refresh()
+            advanceTimeBy(60_000)
+            assertNotNull(c.state.value.upload.form, then)
+
+            source.readsBeforeFailure = null
+            source.changeLink()
+            advanceTimeBy(60_000)
+            assertEquals(true, c.state.value.upload.supported, then)
+            assertEquals(comesBack, c.state.value.upload.form != null, then)
+        }
+    }
+
     @Test
     fun theOpenFormWaitsForAGoodRead() = runTest {
         val source = wifiSource()
