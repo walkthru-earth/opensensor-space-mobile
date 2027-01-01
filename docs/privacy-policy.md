@@ -88,7 +88,8 @@ then also sees your IP address and which map pieces were asked for.
 
 The app also asks a service of ours, place.opensensor.space, which runs at Cloudflare. For our place for tests it asks
 place-dev.opensensor.space there instead. It does so only for a sensor that is
-set to Fixed, has a location and has no storage yet. It asks when you open the Cloud upload card of that sensor, and when you
+set to Fixed, has a location, and has no storage yet or has lost the key of our place. It asks when you open the Cloud
+upload card of that sensor, and when you
 come back to the app from our page for a place. We and Cloudflare then see your IP address. The section Uploads from your sensor says what the app
 sends.
 
