@@ -133,7 +133,7 @@ internal class StoreKeeper(
      *
      * Page 11 does not say which target it is about, and another phone can set up the other store while a card is open here.
      * So before a sensor is tied to a store, page 8 is read once more, after page 11. `gen` only ever rises, so the one of [upload]
-     * proves that it held all the time. [commits] is how many commits this phone itself sent since it read the target of [upload].
+     * proves that it held all the time. [commits] is how many commits of this phone itself are confirmed since it read the target of [upload].
      */
     suspend fun watch(upload: DeviceUploadState, commits: Int = 0) = looks.withLock {
         if (!_state.value.loaded) return@withLock

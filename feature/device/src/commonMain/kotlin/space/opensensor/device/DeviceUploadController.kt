@@ -482,8 +482,11 @@ internal class DeviceUploadController(
                 sentUnsettled = false
             }
             val status = readStatusQuietly()
-            // This commit turned upload off, so what went up while it was on its way went to the target before.
-            if (place != null && target?.on == false && status != null && gen == generation) _state.value.let { watch(it.copy(stored = it.stored?.copy(on = false), status = status), 1) }
+            // This commit turned upload off, so what went up while it was on its way went to the target before. One that is
+            // not confirmed may be the commit of another phone alone, so then no commit is expected and a higher `gen` counts nothing.
+            if (place != null && target?.on == false && status != null && gen == generation) {
+                _state.value.let { watch(it.copy(stored = it.stored?.copy(on = false), status = status), if (confirmed) 1 else 0) }
+            }
             update(gen) {
                 it.copy(
                     working = false,

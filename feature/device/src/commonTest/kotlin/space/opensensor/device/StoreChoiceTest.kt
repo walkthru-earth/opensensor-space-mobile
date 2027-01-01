@@ -454,6 +454,31 @@ class StoreChoiceTest {
         }
     }
 
+    /** The save never reached the board, and the one commit that did was of the other phone. */
+    @Test
+    fun theCommitOfAnotherPhoneIsNotTakenForASaveWithNoAnswer() = runTest {
+        val source = source()
+        val c = app(source)
+        c.chooseStore(TESTS)
+        c.hostedForm()
+        c.saveUpload(secret)
+        advanceTimeBy(1_000)
+        page11(c, source) { copy(state = UploadState.OFF) }
+        val ours = checkNotNull(source.target)
+        source.droppedOn = ConfigFields.UP_COMMIT
+        source.onDrop = {
+            source.target = PUBLIC.draft(THING).let { ours.copy(gen = checkNotNull(ours.gen) + 1, endpoint = it.endpoint, publicEndpoint = it.publicEndpoint, s3 = ours.s3?.copy(bucket = it.bucket)) }
+            source.status = source.status.copy(test = UploadTest(UploadTestState.DONE, UploadTestResult.OK, at = NOW_S))
+        }
+        c.openUploadForm()
+        c.saveUpload(secret)
+        advanceTimeBy(60_000)
+        assertEquals(PUBLIC, HostedPlace.of(source.target))
+        assertEquals(DeviceUploadResult.NOT_CONFIRMED, c.state.value.upload.result)
+        assertNull(c.state.value.stores.used)
+        assertNull(app(source).state.value.stores.used, "on a new screen")
+    }
+
     /** In doubt nothing counts, and the next file asks again. */
     @Test
     fun aFileCountsOnlyOncePage8WasReadAfterIt() = runTest {
