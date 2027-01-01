@@ -160,7 +160,7 @@ enum class PlaceStep {
  */
 data class HostedPlaceState(val step: PlaceStep? = null, val end: String = "", val open: Boolean = false, val visitAt: Long? = null, val often: Boolean = false) {
     /** [step] as it is at [nowS]. The same page is offered for an hour only. */
-    fun stepAt(nowS: Long): PlaceStep? = step?.at(nowS, visitAt)
+    fun stepAt(nowS: Long): PlaceStep? = step?.shownAt(nowS, visitAt)
 
     /** From when on the page is offered again. */
     val laterAt: Long? get() = visitAt?.plus(PlaceVisits.DAY_S)
@@ -168,6 +168,9 @@ data class HostedPlaceState(val step: PlaceStep? = null, val end: String = "", v
 
 /** The steps that offer the page of the visit that runs. */
 private val SAME_VISIT = setOf(PlaceStep.PAGE, PlaceStep.REFUSED, PlaceStep.NOT_TAKEN, PlaceStep.NO_ANSWER)
+
+/** As [at], for the card. With no answer after the next visit is due it stays at that, as the time that it would name is over. */
+internal fun PlaceStep.shownAt(nowS: Long, visitAt: Long?): PlaceStep = if (this == PlaceStep.NO_ANSWER && visitAt != null && nowS - visitAt >= PlaceVisits.DAY_S) this else at(nowS, visitAt)
 
 internal fun PlaceStep.at(nowS: Long, visitAt: Long?): PlaceStep = if (this in SAME_VISIT && visitAt != null && nowS - visitAt >= PlaceVisits.HOUR_S) PlaceStep.LATER else this
 
@@ -261,6 +264,9 @@ internal class HostedPlaceController(
 
     private val shown = MutableStateFlow(false)
 
+    /** What the desk of a store said about itself. It holds until the card closes or the next visit is due, also when the link is lost meanwhile. */
+    private var said: Pair<HostedPlace, DeskState>? = null
+
     /** The sensor and store whose first file need no watch, as this phone has no try there that reached the board. */
     private var unwatched: Want? = null
 
@@ -280,6 +286,7 @@ internal class HostedPlaceController(
                     // While the card stays open the page comes back by itself when it is due, also for a visit that began since.
                     state.map { it.visitAt }.atEachTurn(nowEpochS) {
                         job?.join()
+                        said = null
                         look(want)
                     }
                 }
@@ -293,6 +300,7 @@ internal class HostedPlaceController(
 
     /** The upload card came on the screen or left it. */
     fun show(shown: Boolean) {
+        if (!shown) said = null
         this.shown.value = shown
         if (!shown && state.value.step in ENDS) step(null)
     }
@@ -303,6 +311,7 @@ internal class HostedPlaceController(
         job = null
         held = null
         pageLeft = false
+        said = null
         of = thing
         state.value = HostedPlaceState(end = HostedPlace.endOf(thing), open = state.value.open)
     }
@@ -339,7 +348,7 @@ internal class HostedPlaceController(
         state.value = state.value.copy(step = step, visitAt = visits.at, often = visits.often)
     }
 
-    private fun waits(): Boolean = job?.isActive == true || state.value.stepAt(nowEpochS()) !in LOOKS
+    private fun waits(): Boolean = job?.isActive == true || state.value.let { it.step?.at(nowEpochS(), it.visitAt) } !in LOOKS
 
     /** The sensor that could have a place now, or null. An own store that lost its keys is still an own store. */
     private fun candidate(s: DeviceConfigUiState): Want? {
@@ -384,7 +393,7 @@ internal class HostedPlaceController(
     private suspend fun page(place: HostedPlace, visits: PlaceVisits, refused: Boolean): PlaceStep? = when (visits.now(nowEpochS(), ended())) {
         PageTime.OPEN -> if (refused) PlaceStep.REFUSED else PlaceStep.PAGE
         PageTime.WAITS -> PlaceStep.LATER
-        PageTime.DUE -> when (look.of(place).state) {
+        PageTime.DUE -> when (said?.takeIf { it.first == place }?.second ?: look.of(place).state.also { said = place to it }) {
             DeskState.OPEN -> if (ended()) PlaceStep.KEY_ENDED else PlaceStep.OFFER
             DeskState.FULL -> PlaceStep.FULL
             DeskState.CLOSED, DeskState.UNKNOWN -> if (ended() || visits.at != null) PlaceStep.PAGE_CLOSED else PlaceStep.TESTS_CLOSED.takeIf { place == HostedPlace.DEVELOPMENT }

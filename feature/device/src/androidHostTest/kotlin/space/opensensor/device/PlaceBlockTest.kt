@@ -223,6 +223,22 @@ class PlaceBlockTest {
         assertTrue(drawn(trips(PlaceStep.NO_ANSWER, from = null).let { it.copy(trips = it.trips.copy(visitAt = System.currentTimeMillis() / 1000)) }) { page in it.words() })
     }
 
+    /** With no answer the card names the time of the next page only while that is ahead. */
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h1400dp-xhdpi")
+    fun noAnswerNamesNoTimeThatIsOver() {
+        val nowS = System.currentTimeMillis() / 1000
+        fun words(visitAt: Long) = drawn(state(null).copy(place = HostedPlaceState(PlaceStep.NO_ANSWER, "0c13", visitAt = visitAt))) { it.words() }
+        assertTrue("Try again" in words(nowS) && "Open the page again" in words(nowS))
+        assertTrue(words(nowS - 7_200).any { "Please try again from" in it })
+        val over = words(nowS - 90_000)
+        assertFalse(over.any { "Please try again from" in it } || "Open the page again" in over, "$over")
+        assertTrue("Try again" in over)
+        val trips = drawn(trips(PlaceStep.NO_ANSWER, from = null).let { it.copy(trips = it.trips.copy(visitAt = nowS - 90_000, asks = true, leaves = true)) }) { it.words() }
+        assertFalse(trips.any { "Please try again from" in it } || "Open the page again" in trips, "$trips")
+        assertTrue("Try again" in trips && "Not now" in trips)
+    }
+
     @Test
     @Config(qualifiers = "ar-rEG-w411dp-h1400dp-xhdpi")
     fun theArabicAppOpensTheArabicPage() {

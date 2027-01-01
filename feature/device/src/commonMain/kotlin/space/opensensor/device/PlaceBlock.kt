@@ -101,6 +101,12 @@ internal enum class PlaceTap { OPEN_PAGE, GO_ON, RECONNECT, MOVE, LEAVE }
 /** The sentence of each step and the ways on from it. Steps with no way on end by themselves or need nobody. */
 internal class PlaceWords(val text: StringResource, val warns: Boolean = false, val runs: Boolean = false, val taps: List<Pair<PlaceTap, StringResource>> = emptyList())
 
+/** Without the way to the page when it is not [offered]. */
+internal fun PlaceWords.offering(offered: Boolean): PlaceWords = if (offered) this else PlaceWords(text, warns, runs, taps.filter { (tap, _) -> tap != PlaceTap.OPEN_PAGE })
+
+/** The next visit could begin, and after no answer nobody knows whether the desk has places for it. */
+internal fun isDue(laterAt: Long?, nowS: Long): Boolean = laterAt != null && nowS >= laterAt
+
 internal fun placeWords(step: PlaceStep): PlaceWords = when (step) {
     PlaceStep.OFFER -> PlaceWords(Res.string.place_offer, taps = listOf(PlaceTap.OPEN_PAGE to Res.string.place_open))
     PlaceStep.FULL -> PlaceWords(Res.string.place_full)
@@ -174,7 +180,8 @@ private const val TICK_MS = 10_000L
 @Composable
 internal fun PlaceBlock(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -> Unit, modifier: Modifier = Modifier) {
     if (state.upload.form != null) return
-    val step = state.place.stepAt(rememberNowMillis(periodMs = TICK_MS) / 1000)
+    val nowS = rememberNowMillis(periodMs = TICK_MS) / 1000
+    val step = state.place.stepAt(nowS)
     if (step == null) {
         if (state.place.open && state.level.developer) StorePicker(state, onAction, modifier.padding(top = 12.dp))
         return
@@ -182,7 +189,7 @@ internal fun PlaceBlock(state: DeviceConfigUiState, onAction: (DeviceConfigActio
     Column(modifier.fillMaxWidth().padding(top = 12.dp).testTag("place-block"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(Res.string.place_offer_title), style = MaterialTheme.typography.titleSmall)
         StorePicker(state, onAction)
-        StepOnTheWay(state, placeWords(step), state.place.end.takeIf { step in SHOWS_END }, times = listOf(timeOf(state.place.laterAt)), often = state.place.often) { tap, language, open ->
+        StepOnTheWay(state, placeWords(step).offering(step != PlaceStep.NO_ANSWER || !isDue(state.place.laterAt, nowS)), state.place.end.takeIf { step in SHOWS_END }, times = listOf(timeOf(state.place.laterAt)), often = state.place.often) { tap, language, open ->
             onAction(
                 when (tap) {
                     PlaceTap.OPEN_PAGE -> DeviceConfigAction.PlaceOpenPage(language, open)
@@ -225,7 +232,7 @@ internal fun TripsBlock(state: DeviceConfigUiState, onAction: (DeviceConfigActio
         // With a time there is no need for the page, and Not now changes nothing for one who was on this way before.
         val taps = words.taps.filter { (tap, _) ->
             when (tap) {
-                PlaceTap.OPEN_PAGE -> step != PlaceStep.NO_ANSWER || trips.from == null
+                PlaceTap.OPEN_PAGE -> step != PlaceStep.NO_ANSWER || (trips.from == null && !isDue(trips.laterAt, nowS))
                 PlaceTap.LEAVE -> step !in RESTS || trips.leaves
                 PlaceTap.GO_ON -> step !in NO_PAGE || trips.asks
                 else -> true
