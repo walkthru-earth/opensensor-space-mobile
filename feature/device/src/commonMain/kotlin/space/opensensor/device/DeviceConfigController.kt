@@ -960,7 +960,14 @@ class DeviceConfigController(
         DeviceConfigDialog.RotateToken -> source.rotateToken()
         DeviceConfigDialog.ForgetBonds -> source.clearBonds()
         DeviceConfigDialog.PairingNone -> apply(ConfigChange.PAIRING) { blePair(PairMode.NONE) }
-        DeviceConfigDialog.ForgetUpload -> upload.forget()
+        DeviceConfigDialog.ForgetUpload -> upload.forget(::leaveTests)
+    }
+
+    /** Below Developer there is no list of the stores, and the card says that this way leads to the public network. */
+    private fun leaveTests() {
+        if (state.value.level.developer) return
+        hosted?.storeChanges()
+        stores.pick(HostedPlace.PRODUCTION)
     }
 
     /** Cancel, or a tap outside. Nothing is sent. */

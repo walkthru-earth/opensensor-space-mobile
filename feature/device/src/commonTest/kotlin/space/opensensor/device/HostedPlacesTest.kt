@@ -208,15 +208,15 @@ class HostedPlacesTest {
         assertNull(receipts.marked(THING))
         for (place in HostedPlace.entries) {
             for (seen in listOf(PlaceTry.Sent(null, null), PlaceTry.Sent(5, null), PlaceTry.Sent(7, 6))) {
-                assertTrue(receipts.mark(THING, PlaceMark(place, seen)))
-                assertEquals(PlaceMark(place, seen), receipts.marked(THING))
+                assertTrue(receipts.mark(THING, PlaceMark(place, 3, seen)))
+                assertEquals(PlaceMark(place, 3, seen), receipts.marked(THING))
                 assertNull(receipts.used(THING))
             }
         }
         receipts.unmark(THING)
         assertEquals(emptyMap(), vault.texts)
         vault.fails = true
-        val mark = PlaceMark(HostedPlace.PRODUCTION, PlaceTry.Sent(8, 8))
+        val mark = PlaceMark(HostedPlace.PRODUCTION, 3, PlaceTry.Sent(8, 8))
         assertFalse(receipts.mark(THING, mark))
         assertNull(receipts.marked(THING))
         vault.fails = false

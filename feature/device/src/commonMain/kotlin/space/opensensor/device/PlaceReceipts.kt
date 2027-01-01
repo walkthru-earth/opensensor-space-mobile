@@ -55,8 +55,11 @@ data class PlaceTry(val receipt: PlaceReceipt, val sent: Sent? = null, val done:
     data class Sent(val lastOk: Long?, val testAt: Long?)
 }
 
-/** What page 11 said once the sensor was set up for [place] and nothing of the target before was on its way any more. What is later went there. */
-data class PlaceMark(val place: HostedPlace, val seen: PlaceTry.Sent)
+/**
+ * What page 11 said once the sensor was set up for [place] and nothing of the target before was on its way any more. What is later
+ * went there, as long as page 8 has the same [gen]. Another phone can set up another store and this one again, and each time `gen` rises.
+ */
+data class PlaceMark(val place: HostedPlace, val gen: Long, val seen: PlaceTry.Sent)
 
 /**
  * What this phone keeps of a sensor and the two stores, over the [vault]. One try for each store, and the store that took
@@ -98,12 +101,14 @@ class PlaceReceipts(private val vault: PlaceVault, private val random: () -> Byt
      * Keeps [mark] until a store is known. That one stays, so this writes nothing over it. False when the vault did not take it.
      */
     suspend fun mark(thing: String, mark: PlaceMark): Boolean = quietly {
-        if (storeIn(vault.read(usedName(thing))) == null) vault.write(usedName(thing), "$FORM ${mark.place.product} ${textOf(mark.seen)}")
+        if (storeIn(vault.read(usedName(thing))) == null) vault.write(usedName(thing), "$FORM ${mark.place.product} ${textOf(mark.seen)} ${mark.gen}")
     } != null
 
     /** The last [mark] of [thing]. Null for none, once a store is known, and when the vault fails. */
-    suspend fun marked(thing: String): PlaceMark? = quietly { vault.read(usedName(thing)).orEmpty() }?.split(' ')?.takeIf { it.size == 4 && it[0] == FORM }
-        ?.let { parts -> HostedPlace.entries.firstOrNull { it.product == parts[1] }?.let { PlaceMark(it, sentOf(parts[2], parts[3])) } }
+    suspend fun marked(thing: String): PlaceMark? = quietly { vault.read(usedName(thing)).orEmpty() }?.split(' ')?.takeIf { it.size == 5 && it[0] == FORM }?.let { parts ->
+        val gen = parts[4].toLongOrNull() ?: return@let null
+        HostedPlace.entries.firstOrNull { it.product == parts[1] }?.let { PlaceMark(it, gen, sentOf(parts[2], parts[3])) }
+    }
 
     /** The target is another one now, so the [mark] of [thing] says nothing more. A known store stays. */
     suspend fun unmark(thing: String) {

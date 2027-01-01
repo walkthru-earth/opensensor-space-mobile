@@ -54,14 +54,14 @@ class StoreChoiceTest {
     }
 
     /** A fresh start of the app over the same [vault]. */
-    private fun TestScope.app(source: UploadSource, vault: PlaceVault = this@StoreChoiceTest.vault): DeviceConfigController {
+    private fun TestScope.app(source: UploadSource, vault: PlaceVault = this@StoreChoiceTest.vault, level: MutableStateFlow<DetailLevel> = MutableStateFlow(DetailLevel.DEVELOPER)): DeviceConfigController {
         scope?.cancel()
         val scope = CoroutineScope(backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext[Job]) + UnconfinedTestDispatcher(testScheduler))
         this@StoreChoiceTest.scope = scope
         return DeviceConfigController(
             scope,
             source,
-            MutableStateFlow(DetailLevel.DEVELOPER),
+            level,
             templates = MutableStateFlow(emptyList()),
             nowEpochS = { NOW_S },
             time = testTimeSource,
@@ -366,6 +366,87 @@ class StoreChoiceTest {
         assertNull(c.state.value.stores.used)
         page11(c, source) { copy(lastOk = NOW_S + 2) }
         assertEquals(TESTS, c.state.value.stores.used)
+    }
+
+    /** Another phone sent a file to the other store meanwhile and came back to this one, and `last_ok` does not say where it went. */
+    @Test
+    fun whatThePhoneKeptEndsWithACommitOfAnotherPhone() = runTest {
+        for (commits in listOf(0, 2)) {
+            vault.texts.clear()
+            val source = source()
+            val c = app(source)
+            c.chooseStore(TESTS)
+            c.hostedForm()
+            c.saveUpload(secret)
+            advanceTimeBy(1_000)
+            page11(c, source) { copy(state = UploadState.OFF) }
+            source.target = source.target?.let { it.copy(on = true, gen = checkNotNull(it.gen) + commits) }
+            source.status = source.status.copy(state = UploadState.IDLE, lastOk = NOW_S)
+            val again = app(source)
+            advanceTimeBy(1_000)
+            assertEquals(TESTS.takeIf { commits == 0 }, again.state.value.stores.used, "$commits commits")
+        }
+    }
+
+    /** Below Developer there is no list, so the way that the card names has to lead to the public network. */
+    @Test
+    fun forgettingTheStorageLeavesTheStoreForTestsBelowDeveloper() = runTest {
+        for (way in listOf(DetailLevel.SIMPLE to PUBLIC, DetailLevel.DEVELOPER to TESTS)) {
+            vault.texts.clear()
+            val source = source()
+            val level = MutableStateFlow(DetailLevel.DEVELOPER)
+            val c = app(source, level = level)
+            c.chooseStore(TESTS)
+            c.hostedForm()
+            c.saveUpload(secret)
+            advanceTimeBy(1_000)
+            level.value = way.first
+            forget(c, source)
+            assertEquals(way.second.draft(THING), c.hostedForm().draft, "${way.first}")
+        }
+    }
+
+    /** A test writes files too, so it waits for the notes of the phone as a save does. */
+    @Test
+    fun nothingStartsAtAStoreBeforeThePhoneReadItsNotes() = runTest {
+        val source = source()
+        app(source, MemoryVault()).run {
+            chooseStore(TESTS)
+            hostedForm()
+            saveUpload(secret)
+        }
+        advanceTimeBy(1_000)
+        source.sent.clear()
+        PlaceReceipts(vault) { ByteArray(32) }.use(THING, PUBLIC)
+        val slow = CompletableDeferred<Unit>()
+        val c = app(
+            source,
+            object : PlaceVault by vault {
+                override suspend fun read(thing: String): String? = slow.await().let { vault.read(thing) }
+            }
+        )
+        for (known in listOf(false, true)) {
+            if (known) slow.complete(Unit)
+            advanceTimeBy(1_000)
+            assertEquals(known, c.state.value.stores.loaded)
+            for (start in listOf({ c.setUploadOn(true) }, { c.testUpload() }, { c.retryUpload() })) {
+                start()
+                advanceTimeBy(1_000)
+                assertNull(c.dialog.value)
+                assertFalse(c.state.value.upload.working || c.state.value.upload.testing)
+            }
+        }
+        assertEquals(emptyList(), source.sent)
+        // Off needs no notes.
+        source.target = source.target?.copy(on = true)
+        app(
+            source,
+            object : PlaceVault by vault {
+                override suspend fun read(thing: String): String? = kotlinx.coroutines.awaitCancellation()
+            }
+        ).setUploadOn(false)
+        advanceTimeBy(1_000)
+        assertEquals(false, source.target?.on)
     }
 
     /** A test has a time of its own, and the board starts none at another target. */
