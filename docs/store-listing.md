@@ -5,13 +5,12 @@
 > [What the owner decides](#what-the-owner-decides).
 
 **Scope:** the words for Google Play, the App Store and Huawei AppGallery in English and Arabic, their
-length limits, and the screenshots to make later.
+length limits, the drafts of the icon and the feature graphic, and the screenshots to make later.
 **Related:** [store-compliance.md](store-compliance.md) (forms and permissions),
 [privacy-policy.md](privacy-policy.md) (what the texts must agree with), [status.md](status.md) (phone evidence).
 
-The texts say what the app on `main` does at `dec2306c`, 2026-12-29. Open pull requests are left out, also
-[#507](https://github.com/walkthru-earth/opensensor-space-mobile/pull/507), the hosted upload. Read the texts
-again when one of them is merged.
+The texts say what the app does with [#532](https://github.com/walkthru-earth/opensensor-space-mobile/pull/532), the notice
+before a moving sensor becomes public, 2027-01-01. Read the texts again when a screen changes.
 
 ## Limits
 
@@ -52,8 +51,33 @@ Read on the pages of each store on 2026-12-29.
 
 ## Texts
 
-The Arabic follows the English sentence by sentence, in the formal Arabic and with the words of the app on
-`main`. It was drafted by a machine.
+The Arabic follows the English sentence by sentence, in formal Arabic. It was drafted by a machine.
+
+### Marked parts
+
+No phone run has shown the parts between `⟦` and `⟧` yet. The letter names the run that is missing. **Do not copy a text from
+this page.** The command in [Check the counts](#check-the-counts) prints it without the marks, and without the parts that
+must go.
+
+| Letter | What no phone run has shown ([status.md](status.md)) | Where it matters |
+| --- | --- | --- |
+| A | The setup wizard with a real sensor, on an iPhone. The Android phone did the whole setup (note 22) | App Store only |
+| B | Saving an area to a real sensor, on an iPhone. The Android phone did it in that setup | App Store only |
+| C | A moving sensor with its own GPS, in the app. A board has found its position, but no phone run shows it | All stores |
+| D | A full Auto-sync cycle. One run started by hand in the background worked | All stores |
+| E | A new pairing with a code, and a file sync over Bluetooth, on an iPhone. Both ran on the Android phone | App Store only |
+| F | Turning on the upload of a real sensor from the app. Sensors have uploaded, but no record names the steps in the app | All stores |
+| G | The same at the place of Walkthru.Earth | All stores |
+| H | A moving sensor at that place, with its notice | All stores |
+| I | The zip of all files. The daily files ran up to the share sheet | All stores |
+| J | The 7 day averages on the public map. Only the choice between Day and 7 days was seen open (note 22) | All stores |
+| K | History by month | All stores |
+| L | History by year on an iPhone. It ran on the Android phone (note 22) | App Store only |
+| M | The switch for public sensors turned off, and the tap for the approximate location, on an iPhone. The switch ran on the Android phone (note 11) | App Store only |
+
+F stands for the whole part about uploads, so taking F out takes G and H out too, and taking G out takes H out.
+As of 2026-12-31 the text that only says what a phone has shown leaves out `CDFGHIJK` for Google Play and AppGallery, and
+`ABCDEFGHIJKLM` for the App Store.
 
 ### Name, all three stores
 
@@ -118,72 +142,78 @@ Sensor data on your phone
 **`promo.en`** 120 of 170 characters
 
 ```text
-See public air readings on a map, without a sensor. With your own sensor, set it up and keep its readings on your phone.
+See public air readings on a map, without a sensor. With your own sensor, ⟦A set it up and⟧ keep its readings on your phone.
 ```
 
 **`promo.ar`** 92 of 170 characters
 
 ```text
-شاهد قراءات الهواء العامة على خريطة، دون مستشعر. ومع مستشعرك، أعدّه واحفظ قراءاته على هاتفك.
+شاهد قراءات الهواء العامة على خريطة، دون مستشعر. ومع مستشعرك، ⟦A أعدّه و⟧احفظ قراءاته على هاتفك.
 ```
 
 ### Long text, all three stores
 
-**`long.en`** 2,757 of 4,000 characters
+**`long.en`** 3,427 of 4,000 characters
 
 ```text
 opensensor.space copies the readings of your own sensor to your phone, and shows them in plain words and charts. It also has a map of public air readings.
 
 What you need
-A sensor is needed for setup and sync. It must run a recent version of the opensensor.space firmware and have Bluetooth. Public readings work without a sensor.
+A sensor is needed for ⟦A setup and⟧ sync. It must run a recent version of the opensensor.space firmware and have Bluetooth. Public readings work without a sensor.
 
 Public map
-The app opens on a map of public air readings. The map shows averages for areas, never exact points. Tap an area to see its values. You can look at the averages of the latest day of data or of 7 days. The map names the day its data runs to. Some places have no public data yet. New map data needs internet.
+The app opens on a map of public air readings. The map shows averages for areas, never exact points. Tap an area to see its values. You can look at the averages of the latest day of data⟦J  or of 7 days⟧. The map names the day its data runs to. Some places have no public data yet. New map data needs internet.
 
-Set up your sensor
-Add your sensor over Bluetooth. Your phone may ask for a pairing code. The app then leads you through the steps your sensor asks for, such as its name, its area and its Wi-Fi. You pick the area on a map, and each area is about 0.74 km². A moving sensor with its own GPS can use that instead.
+Connect your sensor
+Connect your sensor over Bluetooth. ⟦E Your phone may ask for a pairing code.⟧ ⟦A The app then leads you through the steps your sensor asks for, such as its name, its area and its Wi-Fi.⟧ ⟦B You pick the area on a map, and each area is about 0.74 km².⟧ ⟦C A moving sensor with its own GPS finds its area by itself.⟧
 
 Copy its readings
-The app copies the files of your sensor over Bluetooth or your own Wi-Fi. It checks every file, and a file counts as synced only after it passes. The app deletes no files on the sensor. Auto-sync is off until you turn it on for a sensor. The app then copies new files in the background when your phone allows it.
+The app copies the files of your sensor over ⟦E Bluetooth or⟧ your own Wi-Fi. It checks every file, and a file counts as synced only after it passes. The app deletes no files on the sensor. ⟦D Auto-sync is off until you turn it on for a sensor. The app then copies new files in the background when your phone allows it.⟧
 
 See the readings
-See live readings while a sensor is connected. What you see depends on what the sensor measures, such as particles, temperature and humidity. History shows charts for a day, a week, a month or a year. Readings saved on your phone open without internet and without the sensor nearby. The levels Simple, Detailed and Developer set how much the app shows.
+See live readings while a sensor is connected. What you see depends on what the sensor measures, such as particles, temperature and humidity. History shows charts for a day or a week⟦L , and for a year⟧. ⟦K You can also look at a month.⟧ Readings saved on your phone open without internet and without the sensor nearby. The levels Simple, Detailed and Developer set how much the app shows.
 
 Share your files
-Share or save all files as one zip, or share daily files. The files are in the open Parquet format. The app asks first when the files may show where a moving sensor was.
+Share the readings as daily files. ⟦I You can also share or save all files as one zip.⟧ The files are in the open Parquet format. ⟦C The app asks first when the files may show where a moving sensor was.⟧
+
+⟦F Upload by your sensor⟧
+⟦F A sensor that supports it can upload its own files to online storage you own. This is off until you turn it on for that sensor and confirm.⟧ ⟦G Without storage of your own, you can ask Walkthru.Earth for a place, which source.coop hosts. Everything there is public, and anyone may copy and use it, also for business.⟧ ⟦H A moving sensor with its own GPS can use that place only after Walkthru.Earth has said yes. Its files show its trips to everyone, and people can work out where you live. The app shows a notice about this first, and starts no upload there from a moving sensor until you agree.⟧ ⟦F Uploaded files hold every reading, the area, IDs and serial number of the sensor, and the owner details you typed. The sensor publishes them under the licence CC BY 4.0. Readings from inside can show when people are home. You can turn upload off again. Public files cannot be taken back, since others may have copied them.⟧
 
 Your data
-The app has no account and no ads. It does not upload your readings. They leave your phone only when you share or save them, or, on some phones, when you move the app to a new phone. A sensor that supports it can upload its own files to online storage you own. This is off until you turn it on for that sensor and confirm. The files hold every reading, the area, IDs and serial number of the sensor, and the owner details you typed. Files made by a moving sensor can show where a person was and when. All these files are labelled CC BY 4.0. Files in public storage cannot be taken back. The app asks for approximate location only when you tap to use it, and never for your exact location. You can turn off public sensors in Settings, and the map then uses no internet.
+The app has no account and no ads. It does not upload your readings itself. They leave your phone only when you share or save them, or, on some phones, when you move the app to a new phone. Files made by a moving sensor can show where a person was and when. ⟦M The app asks for approximate location only when you tap to use it, and never for your exact location. You can turn off public sensors in Settings, and the map then uses no internet.⟧
 
 Language and help
 The app is in English and Arabic. It is published by Walkthru.Earth. For help, write to hi@walkthru.earth.
 ```
 
-**`long.ar`** 2,496 of 4,000 characters
+**`long.ar`** 3,067 of 4,000 characters
 
 ```text
 ينسخ opensensor.space قراءات مستشعرك إلى هاتفك، ويعرضها بكلمات بسيطة ورسوم بيانية. وفيه أيضًا خريطة لقراءات الهواء العامة.
 
 ما تحتاج إليه
-يلزم مستشعر للإعداد والمزامنة. يجب أن يعمل بإصدار حديث من البرنامج الثابت من opensensor.space وأن يكون فيه Bluetooth. تعمل القراءات العامة دون مستشعر.
+يلزم مستشعر ⟦A للإعداد و⟧للمزامنة. يجب أن يعمل بإصدار حديث من البرنامج الثابت من opensensor.space وأن يكون فيه Bluetooth. تعمل القراءات العامة دون مستشعر.
 
 الخريطة العامة
-يفتح التطبيق على خريطة لقراءات الهواء العامة. تظهر على الخريطة متوسطات للمناطق، ولا تظهر نقاط دقيقة أبدًا. اضغط على منطقة لترى قيمها. يمكنك عرض متوسطات آخر يوم من البيانات أو متوسطات 7 أيام. يظهر على الخريطة اليوم الذي تصل إليه بياناتها. بعض الأماكن ليس لها بيانات عامة بعد. تحتاج بيانات الخريطة الجديدة إلى الإنترنت.
+يفتح التطبيق على خريطة لقراءات الهواء العامة. تظهر على الخريطة متوسطات للمناطق، ولا تظهر نقاط دقيقة أبدًا. اضغط على منطقة لترى قيمها. يمكنك عرض متوسطات آخر يوم من البيانات⟦J  أو متوسطات 7 أيام⟧. يظهر على الخريطة اليوم الذي تصل إليه بياناتها. بعض الأماكن ليس لها بيانات عامة بعد. تحتاج بيانات الخريطة الجديدة إلى الإنترنت.
 
-إعداد مستشعرك
-أضف مستشعرك عبر Bluetooth. قد يطلب هاتفك رمز الإقران. ثم يرشدك التطبيق في الخطوات التي يطلبها مستشعرك، مثل اسمه ومنطقته وشبكة Wi-Fi الخاصة به. تختار المنطقة على خريطة، ومساحة كل منطقة نحو 0.74 كم². يمكن لمستشعر متنقل له GPS خاص به أن يستخدمه بدلًا من ذلك.
+الاتصال بمستشعرك
+اتصل بمستشعرك عبر Bluetooth. ⟦E قد يطلب هاتفك رمز الإقران.⟧ ⟦A ثم يرشدك التطبيق في الخطوات التي يطلبها مستشعرك، مثل اسمه ومنطقته وشبكة Wi-Fi الخاصة به.⟧ ⟦B تختار المنطقة على خريطة، ومساحة كل منطقة نحو 0.74 كم².⟧ ⟦C المستشعر المتنقل الذي له GPS خاص به يحدد منطقته بنفسه.⟧
 
 نسخ قراءاته
-ينسخ التطبيق ملفات مستشعرك عبر Bluetooth أو شبكة Wi-Fi لديك. ويفحص كل ملف، ولا يُعدّ الملف متزامنًا إلا بعد اجتياز الفحص. لا يحذف التطبيق أي ملفات من المستشعر. تبقى المزامنة التلقائية متوقفة حتى تشغّلها لمستشعر. وعندها ينسخ التطبيق الملفات الجديدة في الخلفية عندما يسمح هاتفك بذلك.
+ينسخ التطبيق ملفات مستشعرك عبر ⟦E Bluetooth أو⟧ شبكة Wi-Fi لديك. ويفحص كل ملف، ولا يُعدّ الملف متزامنًا إلا بعد اجتياز الفحص. لا يحذف التطبيق أي ملفات من المستشعر. ⟦D تبقى المزامنة التلقائية متوقفة حتى تشغّلها لمستشعر. وعندها ينسخ التطبيق الملفات الجديدة في الخلفية عندما يسمح هاتفك بذلك.⟧
 
 عرض القراءات
-شاهد القراءات المباشرة أثناء اتصال المستشعر. يعتمد ما تراه على ما يقيسه المستشعر، مثل الجسيمات ودرجة الحرارة والرطوبة. يعرض السجل رسومًا بيانية ليوم أو أسبوع أو شهر أو سنة. تُفتح القراءات المحفوظة على هاتفك دون إنترنت ودون أن يكون المستشعر قريبًا. تحدد المستويات «بسيط» و«مفصّل» و«للمطوّرين» مقدار ما يعرضه التطبيق.
+شاهد القراءات المباشرة أثناء اتصال المستشعر. يعتمد ما تراه على ما يقيسه المستشعر، مثل الجسيمات ودرجة الحرارة والرطوبة. يعرض السجل رسومًا بيانية ليوم أو أسبوع⟦L ، ولسنة أيضًا⟧. ⟦K ويمكنك أيضًا عرض شهر.⟧ تُفتح القراءات المحفوظة على هاتفك دون إنترنت ودون أن يكون المستشعر قريبًا. تحدد المستويات «بسيط» و«مفصّل» و«للمطوّرين» مقدار ما يعرضه التطبيق.
 
 مشاركة ملفاتك
-شارك كل الملفات أو احفظها كملف zip واحد، أو شارك الملفات اليومية. الملفات بتنسيق Parquet المفتوح. يسألك التطبيق أولًا عندما قد تُظهر الملفات أين كان مستشعر متنقل.
+شارك القراءات كملفات يومية. ⟦I ويمكنك أيضًا مشاركة كل الملفات أو حفظها كملف zip واحد.⟧ الملفات بتنسيق Parquet المفتوح. ⟦C يسألك التطبيق أولًا عندما قد تُظهر الملفات أين كان مستشعر متنقل.⟧
+
+⟦F الرفع من مستشعرك⟧
+⟦F يستطيع المستشعر الذي يدعم ذلك رفع ملفاته إلى تخزين على الإنترنت تملكه. يبقى هذا متوقفًا حتى تشغّله لذلك المستشعر وتؤكد.⟧ ⟦G وإن لم يكن لديك تخزين، يمكنك أن تطلب من Walkthru.Earth مكانًا تستضيفه source.coop. كل ما فيه متاح للجميع، ويمكن لأي شخص نسخه واستخدامه، حتى في الأعمال التجارية.⟧ ⟦H لا يمكن لمستشعر متنقل له GPS خاص به استخدام ذلك المكان إلا بعد موافقة Walkthru.Earth. تُظهر ملفاته تنقلاته للجميع، ويمكن أن يستنتج الناس منها أين تسكن. يعرض التطبيق أولًا تنبيهًا بذلك، ولا يبدأ الرفع إلى هناك من مستشعر متنقل حتى توافق.⟧ ⟦F في الملفات المرفوعة كل قراءة، ومنطقة المستشعر ومعرّفاته ورقمه التسلسلي، وبيانات المالك التي كتبتها. ينشرها المستشعر بموجب الرخصة CC BY 4.0. يمكن أن تُظهر القراءات من داخل المنزل متى يكون الناس فيه. يمكنك إيقاف الرفع مرة أخرى. لا يمكن استرجاع الملفات العامة، فقد يكون آخرون نسخوها.⟧
 
 بياناتك
-لا حساب في التطبيق ولا إعلانات. وهو لا يرفع قراءاتك. لا تغادر القراءات هاتفك إلا عندما تشاركها أو تحفظها، أو، في بعض الهواتف، عندما تنقل التطبيق إلى هاتف جديد. يستطيع المستشعر الذي يدعم ذلك رفع ملفاته إلى تخزين على الإنترنت تملكه. يبقى هذا متوقفًا حتى تشغّله لذلك المستشعر وتؤكد. في الملفات كل قراءة، ومنطقة المستشعر ومعرّفاته ورقمه التسلسلي، وبيانات المالك التي كتبتها. يمكن أن تُظهر الملفات التي سجّلها مستشعر متنقل أين كان شخص ما ومتى. كل هذه الملفات تحمل وسم الرخصة CC BY 4.0. لا يمكن استرجاع الملفات من تخزين عام. يطلب التطبيق الموقع التقريبي فقط عندما تضغط لاستخدامه، ولا يطلب موقعك الدقيق أبدًا. يمكنك إيقاف المستشعرات العامة في الإعدادات، وعندها لا تستخدم الخريطة الإنترنت.
+لا حساب في التطبيق ولا إعلانات. وهو لا يرفع قراءاتك بنفسه. لا تغادر القراءات هاتفك إلا عندما تشاركها أو تحفظها، أو، في بعض الهواتف، عندما تنقل التطبيق إلى هاتف جديد. يمكن أن تُظهر الملفات التي سجّلها مستشعر متنقل أين كان شخص ما ومتى. ⟦M يطلب التطبيق الموقع التقريبي فقط عندما تضغط لاستخدامه، ولا يطلب موقعك الدقيق أبدًا. يمكنك إيقاف المستشعرات العامة في الإعدادات، وعندها لا تستخدم الخريطة الإنترنت.⟧
 
 اللغة والمساعدة
 التطبيق بالإنجليزية والعربية. تنشره Walkthru.Earth. للمساعدة، راسلنا على hi@walkthru.earth.
@@ -238,13 +268,13 @@ Not part of the long text. Google asks for this notice from health and medical a
 answer in [store-compliance.md](store-compliance.md#google-play) is that this app has no health feature. The limit
 here is the room left in the long text of 4,000 characters, after one empty line.
 
-**`disclaimer.en`** 176 of 1,241 characters
+**`disclaimer.en`** 176 of 571 characters
 
 ```text
 This app is not a medical device and does not diagnose, treat, cure, or prevent any medical condition. Ask a healthcare professional for medical advice, diagnosis or treatment.
 ```
 
-**`disclaimer.ar`** 160 of 1,241 characters
+**`disclaimer.ar`** 160 of 571 characters
 
 ```text
 هذا التطبيق ليس جهازًا طبيًا، ولا يشخّص أي حالة طبية ولا يعالجها ولا يشفيها ولا يقي منها. اسأل متخصصًا في الرعاية الصحية عن المشورة الطبية أو التشخيص أو العلاج.
@@ -261,6 +291,22 @@ A proposal. The main job of the app is to set up a sensor and copy its files.
 | Huawei AppGallery | Tools, then Tools | From the [list][h-category]. The console may show a newer one | Lifestyle, then Weather & calendars |
 
 Health and medical categories are left out, since the texts make no health claim.
+
+## Icon and feature graphic
+
+Drafts in [design/store](design/store), drawn from the peacock, the fonts and the colours of the app. `uv run
+tools/store-graphics/make_store_graphics.py` writes them again.
+
+| File | For | Checked against |
+| --- | --- | --- |
+| [icon-512.png](design/store/icon-512.png) | Google Play and AppGallery | [Google][g-pictures] asks for a 32-bit PNG of 512 x 512 and at most 1,024 KB |
+| [icon-216.png](design/store/icon-216.png) | AppGallery | The size in the table of [Screenshots to make later](#screenshots-to-make-later) |
+| [feature-graphic-en.png](design/store/feature-graphic-en.png), [feature-graphic-ar.png](design/store/feature-graphic-ar.png) | Google Play, one for each language | The same page of Google asks for 1024 x 500 without transparency, and for the words and the main picture away from the edges |
+
+- The icon has the same layout as the icon on the iPhone. The App Store takes its icon from the app itself.
+- Google advises against a graphic that looks much like the icon, since the two can stand side by side. This draft shows the
+  same peacock, and another picture is the owner's choice.
+- Google's page was read on 2027-01-01. Of Huawei's rules for the icon only the size was read.
 
 ## Screenshots to make later
 
@@ -290,30 +336,24 @@ None exists yet. Make each one in English and in Arabic, from the release that i
 
 ## Where each claim comes from
 
-| Part of the long text | Source |
+| Part of the texts | Source |
 | --- | --- |
 | Plain words, charts, public map, what you need | [README](../README.md) (sync protocol 3 or later), [screens.md](screens.md) |
 | Averages for areas and never points, latest day or 7 days, the day of the data, places with no data | [devices-and-discovery.md](devices-and-discovery.md) (`DailyCellFold`), `discover_real_info`, `discover_data_to`, `discover_no_areas` in `feature/discover` |
 | Pairing code, setup steps, area of 0.74 km², moving sensor with GPS | [screens.md](screens.md), [device-location.md](device-location.md), `location_info`, `location_mobility_info` in `feature/device` |
 | Copy over Bluetooth or Wi-Fi, checks, no delete on the sensor | [sync-engine.md](sync-engine.md), [AGENTS.md](../AGENTS.md), Contract and archive |
 | Auto-sync off at first, in the background when the phone allows | `KnownDevice.autoSync`, [background-sync.md](background-sync.md) |
-| Live readings, History ranges, saved readings, detail levels | [screens.md](screens.md), `station_more_info` in `feature/today` |
+| Live readings, History by day, week, month and year, saved readings, detail levels | [screens.md](screens.md), `station_more_info` in `feature/today` |
 | Zip, daily files, the question before a track is shared | [screens.md](screens.md#export) |
 | No account, no ads, no upload by the phone, location, the switch | [privacy-policy.md](privacy-policy.md) |
 | Moving to a new phone, on some phones | [privacy-policy.md](privacy-policy.md). Only the transfer between Android phones copies the files and the sensor records (`data_extraction_rules.xml`). An iPhone leaves both out of its backup (`IosFiles.kt`, `IosAppDatabase.kt`) |
 | Upload by the sensor, off at first, what the files hold, CC BY 4.0 | [privacy-policy.md](privacy-policy.md), `upload_explain`, `upload_on_consent` in `feature/device` |
+| The place of Walkthru.Earth at source.coop, public for everyone | [devices-and-discovery.md](devices-and-discovery.md#cloud-upload-from-the-board), `upload_on_consent_hosted` in `feature/device` |
+| A moving sensor there, after the yes of Walkthru.Earth and the notice | [device-location.md](device-location.md), [privacy-policy.md](privacy-policy.md), `trips_what` to `trips_tick` in `feature/device` |
 
-**Built is not the same as checked on a phone.** The texts name all of these, and [status.md](status.md) has no phone run
-of them yet.
-
-- The setup wizard with a real sensor.
-- Saving an area to a real sensor. The one run used the demo sensor.
-- A moving sensor with its own GPS.
-- A full Auto-sync cycle.
-- Pairing and a file sync over Bluetooth on an iPhone. The one recorded try of a sync, on an iPad, failed after a reflash
-  of the board had reset the pairing (note 1).
-- The upload by a real sensor.
-- The zip of all files. The recorded exports are daily files, up to the share sheet.
+**Built is not the same as checked on a phone.** [Marked parts](#marked-parts) lists what [status.md](status.md) has no phone
+run of. For letter E, the one recorded try of a file sync over Bluetooth, on an iPad, failed after a reflash of the board had
+reset the pairing (note 1).
 
 The app has also not run on a Huawei phone yet ([store-compliance.md](store-compliance.md#huawei-appgallery)).
 
@@ -323,10 +363,10 @@ The app has also not run on a Huawei phone yet ([store-compliance.md](store-comp
    the registered company.
 2. **Name.** `opensensor.space` is the name in the app. Huawei allows no special characters in a name and does not
    name the full stop in its examples ([rule 1.4][h-rules]). Whether the name is free in each store was not checked.
-3. **One word for the sensor.** The app on `main` says only المستشعر. The word الحساس comes with the new texts of #507. If الحساس wins,
-   change these texts and the app together.
-4. **Formal or Egyptian Arabic.** The app on `main` is formal, so this draft is too. The plan is Egyptian Arabic, and #507 brings the first
-   Egyptian texts. The store text and the app should change in the same release.
+3. **One word for the sensor.** The app says المستشعر in most places and الحساس in Device settings and in one text of Today. Both stay as they
+   are until the owner picks one. These texts say المستشعر. If الحساس wins, change these texts and the app together.
+4. **Formal or Egyptian Arabic.** The older texts of the app and this draft are formal. The newer texts of the app, about uploads, moving
+   sensors and the GPS, are Egyptian. The store text and the app should speak the same way in one release.
 5. **Two more word pairs in the app.** Pairing is both الإقران and الاقتران, and Bluetooth is both Bluetooth and بلوتوث. This draft
    takes the more frequent one of each, الإقران and Bluetooth.
 6. **Category**, from the table above.
@@ -339,21 +379,28 @@ The app has also not run on a Huawei phone yet ([store-compliance.md](store-comp
    texts promise no fresh data. Decide if the feed must be newer before a release.
 10. **Technical names.** Bluetooth, Wi-Fi, GPS, Parquet and CC BY stay, since the texts cannot say what the app needs without them.
 11. **Where to get a sensor.** The texts say that one is needed and not where to find it. A link needs a page first.
-12. **Upload paragraph.** Keep it, or leave it out until the first real upload is done.
+12. **Marked parts.** Which of them wait for a phone run, and which go out anyway. The proposal is to take out every part whose run is still
+    missing on the day of the release. The place of Walkthru.Earth (G) and moving sensors there (H) also wait for the lawyer.
 13. **Pictures.** A real sensor or the demo sensor, and which phones and iPad.
 14. **Addresses for the forms.** The App Store needs a support page with contact details, and each store needs the address of the
-    privacy policy. The policy is in English only.
-15. **What must run on a phone first.** The proposal is that the App Store text waits for a file sync over Bluetooth on an iPhone,
-    and that all texts wait for the setup wizard with a real sensor and one full Auto-sync cycle. If a text must go out earlier, take
-    copying over Bluetooth out of the App Store text, and leave the Auto-sync sentences out of all texts.
+    privacy policy. The app shows the policy in English only. [privacy-policy-ar.md](privacy-policy-ar.md) is a draft in Arabic for
+    the lawyer and the native reader.
+15. **What must run on a phone first.** The proposal is that the App Store text waits for the setup (A) and a file sync over Bluetooth
+    (E) on an iPhone, and that all texts wait for one full Auto-sync cycle (D). If a text must go out earlier, print it without
+    those letters.
 16. **Google's scanner on Android.** The sticker scan uses a Google library that can send usage data to Google
     ([privacy-policy.md](privacy-policy.md#googles-scanner-on-android)). The texts do not mention it. Decide with the lawyer if the
     Google Play text should. That text then differs from the other two, since the iPhone app has no such library and the scan needs Google services.
+17. **Icon and feature graphic.** Take the drafts, or ask for others.
 
 ## Check the counts
 
-Run this after every change. It reads the texts from this file, compares each count with the number written next to it
-and with the limit, and checks that the Arabic has as many lines and sentences as the English.
+Run this after every change. It reads the texts from this file without their marks, compares each count with the number
+written next to it and with the limit, and checks that the Arabic has as many lines and sentences as the English, also
+without each of the marked parts.
+
+To get a text for a store, add its name and the letters to take out after the file name, for example `long.ar CDFGHIJK`. With
+the name alone it prints the whole text.
 
 ```sh
 python3 - docs/store-listing.md <<'PY'
@@ -361,18 +408,34 @@ import re, sys
 doc = open(sys.argv[1], encoding="utf-8").read()
 number = lambda s: int(s.replace(",", ""))
 entry = r"^\*\*`(\w+)\.(en|ar)`\*\* ([\d,]+) of ([\d,]+) characters(?:, (\d+) of (\d+) bytes)?\n\n```text\n(.*?)\n```$"
+found = re.findall(entry, doc, re.M | re.S)
+
+def plain(text, out=""):
+    """The text without its marks and without the parts of the letters in [out]. F takes G and H out too, and G takes H."""
+    out += "GH" if "F" in out else "H" if "G" in out else ""
+    text = re.sub(r"⟦([A-M]) ([^⟦⟧]*)⟧", lambda m: "" if m[1] in out else m[2], text)
+    assert not re.search("[⟦⟧]", text), "a mark is not closed or has no letter"
+    text = "\n".join(line.strip() for line in re.sub(" {2,}", " ", text).split("\n"))
+    return re.sub(r"\n{3,}", "\n\n", text)
+
+if len(sys.argv) > 2:
+    print(*[plain(t[-1], "".join(sys.argv[3:])) for t in found if f"{t[0]}.{t[1]}" == sys.argv[2]])
+    sys.exit()
 texts, bad = {}, 0
-for name, lang, said, limit, said_b, limit_b, text in re.findall(entry, doc, re.M | re.S):
+for name, lang, said, limit, said_b, limit_b, marked in found:
+    text = plain(marked)
     ok = len(text) == number(said) <= number(limit)
     if said_b:
         ok = ok and len(text.encode()) == int(said_b) <= int(limit_b)
-    texts.setdefault(name, {})[lang] = [len(re.findall(r"[.!?؟](?=\s|$)", line)) for line in text.split("\n")]
+    count = lambda t: [len(re.findall(r"[.!?؟](?=\s|$)", line)) for line in t.split("\n")]
+    texts.setdefault(name, {})[lang] = {out: count(plain(marked, out)) for out in ["", *"ABCDEFGHIJKLM", "CDFGHIJK", "ABCDEFGHIJKLM"]}
     bad += not ok
     print("ok " if ok else "BAD", f"{name}.{lang}", len(text), "of", limit, f"({len(text.encode())} bytes)")
 for name, both in texts.items():
-    if both["en"] != both["ar"]:
-        bad += 1
-        print("BAD", name, "lines or sentences differ", both)
+    for out in both["en"]:
+        if both["en"][out] != both["ar"][out]:
+            bad += 1
+            print("BAD", name, "lines or sentences differ without", out or "nothing", both["en"][out], both["ar"][out])
 print(len(texts), "texts in two languages,", bad, "problems")
 sys.exit(bad > 0 or len(texts) != 9)
 PY
