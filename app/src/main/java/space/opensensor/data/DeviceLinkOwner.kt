@@ -1847,10 +1847,14 @@ class DeviceLinkOwner @Inject constructor(
      * Page 11 for a card left open, null while a command, a collection or a lend holds the link. It takes no command
      * slot and sends no event, so whatever starts meanwhile is not refused and its request goes right after this one.
      */
-    suspend fun peekUploadStatus(): space.opensensor.data.protocol.UploadStatus? {
-        val session = stateLock.withLock { _session.value.takeUnless { _busy.value || _collectionActive.value || lending || lends.get() != 0 } }
-        return session?.takeIf { it.isUsable }?.getUploadStatus()
-    }
+    suspend fun peekUploadStatus(): space.opensensor.data.protocol.UploadStatus? = idleSession()?.getUploadStatus()
+
+    /** `gen` of page 8, in the way of [peekUploadStatus]. */
+    suspend fun peekUploadGen(): Long? = idleSession()?.getUploadGen()
+
+    /** The session open now, null while something uses the link. */
+    private suspend fun idleSession(): DeviceSession? =
+        stateLock.withLock { _session.value.takeUnless { _busy.value || _collectionActive.value || lending || lends.get() != 0 } }?.takeIf { it.isUsable }
 
     /**
      * Page 1 for a GPS line left open, in the way of [peekUploadStatus]. An empty answer means the board has no page 1.
@@ -1858,8 +1862,7 @@ class DeviceLinkOwner @Inject constructor(
      * tells the setup watch nothing, so it never makes the wizard open.
      */
     suspend fun peekLocation(): space.opensensor.data.protocol.DeviceConfig? {
-        val session = stateLock.withLock { _session.value.takeUnless { _busy.value || _collectionActive.value || lending || lends.get() != 0 } }
-        if (session == null || !session.isUsable) return null
+        val session = idleSession() ?: return null
         val page = session.getLocationPage() ?: return space.opensensor.data.protocol.DeviceConfig()
         if (_session.value !== session) return null
         recordSight(page, clock.nowEpochMs())

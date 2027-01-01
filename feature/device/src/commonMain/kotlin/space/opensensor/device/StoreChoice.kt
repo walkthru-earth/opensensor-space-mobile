@@ -53,6 +53,8 @@ internal class StoreKeeper(
     private val receipts: PlaceReceipts?,
     snapshot: Flow<DeviceConfigSnapshot>,
     upload: Flow<DeviceUploadState>,
+    /** Reads `gen` of page 8 of this sensor now. Null when it cannot be read or another sensor is connected. */
+    private val freshGen: suspend (thing: String) -> Long?,
 ) {
     private val _state = MutableStateFlow(StoreChoice())
     val state: StateFlow<StoreChoice> = _state.asStateFlow()
@@ -70,6 +72,9 @@ internal class StoreKeeper(
 
         /** The target before was [starting], so `off` says nothing yet. */
         var doubtful = false
+
+        /** Another phone set up another target, so nothing more counts for this one. */
+        var gone = false
     }
 
     private var watched: Watched? = null
@@ -125,8 +130,12 @@ internal class StoreKeeper(
      *
      * `taken` comes back after a restart of the board, unlike `last_ok`. Above 0 the store has files of this sensor. It is
      * the number of the target before until the task of the new one took its first step, and page 11 says `off` until then.
+     *
+     * Page 11 does not say which target it is about, and another phone can set up the other store while a card is open here.
+     * So before a sensor is tied to a store, page 8 is read once more, after page 11. `gen` only ever rises, so the one of [upload]
+     * proves that it held all the time. [commits] is how many commits of this phone itself are confirmed since it read the target of [upload].
      */
-    suspend fun watch(upload: DeviceUploadState) = looks.withLock {
+    suspend fun watch(upload: DeviceUploadState, commits: Int = 0) = looks.withLock {
         if (!_state.value.loaded) return@withLock
         val thing = upload.thing ?: return@withLock
         val stored = upload.stored ?: return@withLock
@@ -146,10 +155,16 @@ internal class StoreKeeper(
             if (unkept) use(thing, used)
             return@withLock
         }
-        if (place == null) return@withLock
+        if (place == null || at.gone) return@withLock
         val file = (at.settled || at.passed) && later(now.lastOk, at.base.lastOk)
         val had = at.settled && stored.on == true && !off && (status.taken ?: 0) > 0
-        if (file || had || later(now.testAt, at.base.testAt)) return@withLock use(thing, place)
+        if (file || had || later(now.testAt, at.base.testAt)) {
+            // One that cannot be read proves nothing. The next look asks again, as at the next file, another read of the card or a save.
+            val then = at.gen ?: return@withLock
+            val gen = freshGen(thing) ?: return@withLock
+            if (gen in then..then + commits) use(thing, place) else at.gone = true
+            return@withLock
+        }
         if (!at.settled && off && !at.doubtful) {
             at.settled = true
             at.base = now
