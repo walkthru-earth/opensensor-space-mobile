@@ -142,7 +142,7 @@ class TripsControllerTest {
         c.page()
         assertTrue(links.single().startsWith("https://place-dev.opensensor.space/moving/#proof=") && links.single().endsWith("&end=0c13&lang=en"))
         back(c)
-        assertEquals(TripsState(PlaceStep.TRIPS_AGREED, "0c13", stays = true, from = FROM_S), c.state.value.trips)
+        assertEquals(TripsState(PlaceStep.TRIPS_AGREED, "0c13", stays = true, from = FROM_S, visitAt = START_S), c.state.value.trips)
         assertEquals(FROM_S + 900, c.state.value.trips.readyAt)
         assertEquals(1, source.clockSets)
         assertTrue(checkNotNull(source.target).let { it.holds(TESTS.draft(THING)) && it.complete == true && it.on == false })
@@ -282,7 +282,7 @@ class TripsControllerTest {
         }
         desk.offline = true
         val c = app(source)
-        assertEquals(TripsState(PlaceStep.TRIPS_AGREED, "0c13", stays = true, from = FROM_S), c.state.value.trips)
+        assertEquals(TripsState(PlaceStep.TRIPS_AGREED, "0c13", stays = true, from = FROM_S, visitAt = START_S), c.state.value.trips)
         now = FROM_S + 900
         c.startTrips()
         advanceTimeBy(600_000)
@@ -345,30 +345,107 @@ class TripsControllerTest {
         assertEquals(PlaceStep.TRIPS_FIXED, app(source).step)
     }
 
-    /** The answer with the key got lost. The time says that there was one, and a new yes brings the next key. */
+    /** The answer with the key got lost, or there was no yes. The desk never says which, so the same page opens for an hour and the next one a day later. */
     @Test
-    fun aTimeWithNoKeyBringsThePageOnceMore() = runTest {
-        for (again in listOf(true, false)) {
-            vault.texts.clear()
-            desk.yes.clear()
-            desk.noKey = true
-            val source = source()
-            val c = app(source)
-            c.page()
-            back(c)
-            assertEquals(PlaceStep.KEY_LOST, c.step)
-            c.goOnWithTrips()
-            advanceTimeBy(1_000)
-            assertEquals(PlaceStep.KEY_LOST, c.step, "the page comes first")
-            // Somebody who closes the page with no yes hears the same, and no file was ever sent.
-            c.page(yes = false)
-            back(c)
-            assertEquals(PlaceStep.KEY_LOST, c.step)
-            desk.noKey = !again
-            c.goOnWithTrips()
-            advanceTimeBy(5_000)
-            assertEquals(if (again) PlaceStep.TRIPS_AGREED else PlaceStep.NEEDS_NEW_KEY, c.step)
-            assertEquals(again, source.target?.complete)
+    fun aKeyThatIsRefusedBringsTheSamePageForAnHourAndThenOnceADay() = runTest {
+        desk.noKey = true
+        val source = source()
+        val c = app(source)
+        c.page()
+        back(c)
+        assertEquals(PlaceStep.REFUSED, c.step)
+        now = START_S + 3_599
+        c.page(yes = false)
+        back(c)
+        assertEquals(PlaceStep.REFUSED, c.step)
+        assertEquals(1, links.toSet().size)
+        assertEquals(START_S, c.state.value.trips.visitAt, "the same visit")
+        now = START_S + 3_600
+        assertEquals(PlaceStep.LATER, c.state.value.trips.stepAt(now))
+        val pages = links.size
+        val later = app(source)
+        assertEquals(PlaceStep.LATER, later.step)
+        assertEquals(START_S + 86_400, later.state.value.trips.laterAt)
+        later.openTripsPage(PlaceLanguage.ENGLISH) { links.add(it) }
+        assertEquals(pages, links.size, "no page before its day")
+        now = START_S + 86_399
+        assertEquals(PlaceStep.LATER, app(source).step)
+        now = START_S + 86_400
+        desk.noKey = false
+        val due = app(source)
+        assertEquals(PlaceStep.OFFER, due.step)
+        due.page()
+        assertEquals(1, links.toSet().size, "always the same receipt")
+        back(due)
+        assertEquals(PlaceStep.TRIPS_AGREED, due.step)
+        assertEquals(START_S + 86_400, due.state.value.trips.visitAt)
+        assertEquals(false, source.target?.on)
+    }
+
+    /** One count for both pages. It decides about the sentence with the address, and the first file ends it. */
+    @Test
+    fun bothPagesCountTogetherAndEachHasItsOwnDay() = runTest {
+        val source = source().apply { cell = "883f5a98b7fffff" }
+        val c = app(source)
+        c.openPlacePage(PlaceLanguage.ENGLISH) { true }
+        now = START_S + 10_000
+        val second = app(source)
+        assertEquals(PlaceStep.LATER, second.state.value.place.step)
+        assertEquals(PlaceStep.OFFER, second.step, "the other page was not open yet")
+        second.page(yes = false)
+        assertFalse(second.state.value.trips.often)
+        now = START_S + 86_400
+        val third = app(source)
+        assertEquals(PlaceStep.LATER, third.step, "its visit began later")
+        third.leaveTrips()
+        advanceTimeBy(5_000)
+        assertEquals(PlaceStep.OFFER, third.state.value.place.step)
+        third.openPlacePage(PlaceLanguage.ENGLISH) { true }
+        assertTrue(third.state.value.place.often)
+        now = START_S + 96_400
+        val fourth = app(source)
+        assertEquals(PlaceStep.OFFER, fourth.step)
+        fourth.page()
+        assertTrue(fourth.state.value.trips.often)
+        back(fourth)
+        assertEquals(PlaceStep.TRIPS_AGREED, fourth.step)
+        says(source, fourth) { copy(state = UploadState.IDLE, lastOk = now) }
+        assertFalse(app(source).state.value.trips.often, "a file went up")
+    }
+
+    @Test
+    fun aPageThatCouldNotOpenIsNoVisit() = runTest {
+        val c = app(source())
+        c.openTripsPage(PlaceLanguage.ENGLISH) { false }
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.NO_BROWSER, c.step)
+        assertNull(c.state.value.trips.visitAt)
+        now = START_S + 7_200
+        c.page()
+        assertEquals(now, c.state.value.trips.visitAt)
+    }
+
+    @Test
+    fun aClockThatWasSetBackBringsThePageAtOnce() = runTest {
+        desk.noKey = true
+        val source = source()
+        app(source).run {
+            page()
+            back(this)
+        }
+        now = START_S - 1
+        assertEquals(PlaceStep.OFFER, app(source).step)
+    }
+
+    /** A due page needs an open desk, and the card says so to somebody who was there before. */
+    @Test
+    fun aDuePageWaitsForTheDesk() = runTest {
+        val source = source()
+        app(source).page(yes = false)
+        now = START_S + 86_400
+        for ((said, step) in listOf("closed" to PlaceStep.PAGE_CLOSED, null to PlaceStep.PAGE_CLOSED, "full" to PlaceStep.FULL, "open" to PlaceStep.OFFER)) {
+            desk.moving = said
+            assertEquals(step, app(source).step, "$said")
         }
     }
 
@@ -439,15 +516,46 @@ class TripsControllerTest {
         assertFalse(vault.texts.getValue("$THING trips").substringAfterLast(' ').contains('u'), "the app does not turn it on again")
     }
 
+    /** The next key comes by the page for trips a day after the visit, upload stays off, and the tap turns it on, also after a restart. */
     @Test
-    fun aKeyThatEndedBeforeTheFirstFileSaysSo() = runTest {
+    fun aKeyThatEndedBeforeTheFirstFileBringsThePageForTripsADayLater() = runTest {
         val source = source()
         val c = agreed(source)
         move(c)
-        says(source, c) { copy(state = UploadState.STOPPED, err = UploadError.AUTH, code = "InvalidAccessKeyId") }
-        assertEquals(PlaceStep.ENDED, c.step)
-        assertEquals(PlaceStep.ENDED, app(source).step)
+        source.keyEnds()
+        says(source, c) { this }
+        assertEquals(PlaceStep.LATER, c.step, "the yes of this hour is used")
+        assertEquals(PlaceStep.LATER, app(source).step)
         assertEquals(PlaceStep.OTHER_PHONE, app(source, MemoryVault()).step, "a phone that did not set it up")
+        now = START_S + 86_400
+        val due = app(source)
+        assertEquals(PlaceStep.KEY_ENDED, due.step)
+        assertNull(due.state.value.place.step)
+        due.page()
+        assertTrue("/moving/#" in links.last())
+        back(due)
+        assertEquals(2, desk.count("/v1/key"))
+        assertEquals(PlaceStep.TRIPS_OFF, due.step)
+        assertEquals(false, source.target?.on)
+        assertEquals("mu", marks().toSet().sorted().joinToString(""))
+        val again = app(source)
+        move(again)
+        assertEquals(PlaceStep.TRIPS_ON, again.step)
+        assertEquals(true, source.target?.on)
+    }
+
+    /** After a file only a maintainer has the next key, so no page comes back. */
+    @Test
+    fun aKeyThatEndedAfterAFileNeverBringsAPage() = runTest {
+        val source = source()
+        val c = agreed(source)
+        move(c)
+        says(source, c) { copy(state = UploadState.IDLE, lastOk = now) }
+        says(source, c) { copy(state = UploadState.STOPPED, err = UploadError.AUTH, code = "InvalidAccessKeyId") }
+        for (at in listOf(now, START_S + 86_400, START_S + 900_000)) {
+            now = at
+            assertEquals(PlaceStep.ENDED, app(source).step)
+        }
     }
 
     /** The board still has the settings of the place, and no file goes up with that key. So the way does not go on as with a good one. */
@@ -459,7 +567,7 @@ class TripsControllerTest {
         // It ended since the card was read, so only the read at the tap says it.
         source.status = source.status.copy(state = UploadState.STOPPED, err = UploadError.AUTH, code = "InvalidAccessKeyId")
         move(c)
-        assertEquals(PlaceStep.ENDED, c.step)
+        assertEquals(PlaceStep.LATER, c.step)
         assertEquals(emptyList(), source.mobilitySent)
         assertEquals(false, source.target?.on)
         assertEquals(keys, desk.count("/v1/key"))
@@ -500,7 +608,7 @@ class TripsControllerTest {
         now = START_S
         again.goOnWithTrips()
         advanceTimeBy(5_000)
-        assertEquals(TripsState(PlaceStep.TRIPS_ON, "0c13", stays = true, from = FROM_S, on = true), again.state.value.trips)
+        assertEquals(TripsState(PlaceStep.TRIPS_ON, "0c13", stays = true, from = FROM_S, on = true, visitAt = START_S), again.state.value.trips)
     }
 
     /** Nothing sets it to Moving again, and the tap is for the upload alone. */
@@ -623,7 +731,7 @@ class TripsControllerTest {
         assertEquals(PlaceStep.PAGE, again.step)
         again.goOnWithTrips()
         advanceTimeBy(5_000)
-        assertEquals(PlaceStep.KEY_LOST, again.step)
+        assertEquals(PlaceStep.REFUSED, again.step)
         desk.noKey = false
         again.page()
         back(again)
@@ -751,25 +859,39 @@ class TripsControllerTest {
         assertEquals(PlaceStep.TRIPS_ON, c.step)
     }
 
+    /** A maintainer gave it a new key, so this phone hears no for good. The desk does not say so, and the card goes on by the same rule. */
     @Test
-    fun aPhoneThatGetsNoYesAlsoAfterASecondPageIsToldSo() = runTest {
+    fun aTimeThatIsRefusedFollowsTheSameRule() = runTest {
         desk.noTime = true
-        desk.noKey = true
-        val c = app(source())
+        val source = source()
+        val c = app(source)
         c.page()
         back(c)
         assertEquals(PlaceStep.REFUSED, c.step)
         c.goOnWithTrips()
         advanceTimeBy(1_000)
-        assertEquals(PlaceStep.REFUSED, c.step, "the page comes first")
+        assertEquals(PlaceStep.REFUSED, c.step)
+        assertEquals(1, desk.count("/v1/key"), "the board has its key")
+        now = START_S + 3_600
+        assertEquals(PlaceStep.LATER, app(source).step)
+        now = START_S + 86_400
+        assertEquals(PlaceStep.OFFER, app(source).step)
+    }
+
+    /** The key is still good while the gateway has an error of its own, so there is no page for it. */
+    @Test
+    fun anErrorOfTheGatewayBringsNoPage() = runTest {
+        desk.noTime = true
+        val source = source()
+        val c = app(source)
         c.page()
         back(c)
-        assertEquals(PlaceStep.REFUSED, c.step, "nobody said yet that there was a yes")
-        c.goOnWithTrips()
-        advanceTimeBy(1_000)
-        assertEquals(PlaceStep.TRIPS_NOT_HERE, c.step)
+        now = START_S + 86_400
+        source.status = source.status.copy(state = UploadState.BACKOFF, err = UploadError.SERVER)
+        val held = app(source)
+        assertEquals(PlaceStep.TRIPS_HELD, held.step)
         val pages = links.size
-        c.page(yes = false)
+        held.openTripsPage(PlaceLanguage.ENGLISH) { links.add(it) }
         assertEquals(pages, links.size)
     }
 

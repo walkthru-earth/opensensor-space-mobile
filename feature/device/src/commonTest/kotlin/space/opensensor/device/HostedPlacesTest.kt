@@ -183,6 +183,12 @@ class HostedPlacesTest {
             assertTrue(receipts.keep(THING, HostedPlace.PRODUCTION, kept))
             assertEquals(kept, receipts.find(THING, HostedPlace.PRODUCTION)?.kept)
         }
+        for (visits in listOf(PlaceVisits(7), PlaceVisits(7, 3, got = true), PlaceVisits(7, 2, tripsAt = 9), PlaceVisits(null, 1, got = true, tripsAt = 9), PlaceVisits(null, 1))) {
+            for (kept in listOf(checkNotNull(first).copy(visits = visits), first.copy(sent = PlaceTry.Sent(5, null), visits = visits), first.copy(sent = PlaceTry.Sent(5, 6), done = true, visits = visits))) {
+                assertTrue(receipts.keep(THING, HostedPlace.PRODUCTION, kept))
+                assertEquals(kept, receipts.find(THING, HostedPlace.PRODUCTION)?.kept)
+            }
+        }
         val done = checkNotNull(first).copy(sent = PlaceTry.Sent(5, null), done = true)
         assertTrue(receipts.keep(THING, HostedPlace.PRODUCTION, done))
         assertEquals(done, receipts.find(THING, HostedPlace.PRODUCTION)?.kept)

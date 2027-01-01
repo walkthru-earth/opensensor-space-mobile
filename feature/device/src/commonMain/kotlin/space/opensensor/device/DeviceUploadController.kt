@@ -217,14 +217,14 @@ internal class DeviceUploadController(
 
     /**
      * Writes [change] to the state only while [gen] is the current link. The counts of taken and refused files and the time
-     * that files wait for belong to the target they were read with, so a change that brings another one starts without them, and only a new read sets them.
+     * that files wait for belong to the target they were read with, and so does the last error. So a change that brings another one starts without them, and only a new read sets them.
      */
     private fun update(gen: Int, change: (DeviceUploadState) -> DeviceUploadState) {
         if (gen != generation) return
         val before = _state.value
         val after = change(before)
         val sameTarget = after.stored?.gen == before.stored?.gen
-        _state.value = (if (sameTarget) after else change(before.copy(status = before.status?.copy(taken = null, refused = null, waitUntil = null)))).keepingSourceAsked()
+        _state.value = (if (sameTarget) after else change(before.copy(status = before.status?.copy(taken = null, refused = null, waitUntil = null, err = null, code = null)))).keepingSourceAsked()
     }
 
     /**
