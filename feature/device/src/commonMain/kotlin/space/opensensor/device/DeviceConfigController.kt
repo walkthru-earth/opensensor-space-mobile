@@ -869,7 +869,7 @@ class DeviceConfigController(
     }
 
     /**
-     * The only way to Moving. Each tap and each yes reads the target first, as another phone may have moved it, and
+     * The way to Moving for the control of the card, [moveForTrips] is the other one. Each tap and each yes reads the target first, as another phone may have moved it, and
      * then [TripRule] decides. A target that could not be read sends nothing, and the card says so. [agreed] tells
      * whether the owner said yes to the target just read, the one the question was about. Another place asks
      * with [DeviceConfigDialog.MovingWhileUploading] unless the board says that upload is off. With

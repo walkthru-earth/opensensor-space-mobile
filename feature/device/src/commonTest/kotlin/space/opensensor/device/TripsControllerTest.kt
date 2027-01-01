@@ -23,6 +23,9 @@ import space.opensensor.data.protocol.UploadError
 import space.opensensor.data.protocol.UploadState
 import space.opensensor.data.protocol.UploadStatus
 import space.opensensor.data.protocol.UploadTarget
+import space.opensensor.data.protocol.UploadTest
+import space.opensensor.data.protocol.UploadTestResult
+import space.opensensor.data.protocol.UploadTestState
 import space.opensensor.data.protocol.sha256Hex
 import space.opensensor.net.HttpJsonAnswer
 import space.opensensor.net.HttpJsonEngine
@@ -187,7 +190,7 @@ class TripsControllerTest {
         assertEquals(PlaceStep.TRIPS_AGREED, again.step)
         now = FROM_S + 900
         move(again)
-        assertEquals(PlaceStep.TRIPS_ON, again.step)
+        assertEquals(PlaceStep.TRIPS_OFF, again.step)
         assertEquals(1, desk.count("/v1/key"), "the one of the fixed way")
         assertEquals(links.map { it.substringAfter('#') }.toSet().size, 1, "the same receipt")
         assertEquals(false, source.target?.on, "the person turned it off")
@@ -351,13 +354,174 @@ class TripsControllerTest {
             val c = app(source)
             c.page()
             back(c)
-            assertEquals(PlaceStep.NOT_TAKEN, c.step)
-            desk.noKey = !again
-            c.page()
+            assertEquals(PlaceStep.KEY_LOST, c.step)
+            c.goOnWithTrips()
+            advanceTimeBy(1_000)
+            assertEquals(PlaceStep.KEY_LOST, c.step, "the page comes first")
+            // Somebody who closes the page with no yes hears the same, and no file was ever sent.
+            c.page(yes = false)
             back(c)
+            assertEquals(PlaceStep.KEY_LOST, c.step)
+            desk.noKey = !again
+            c.goOnWithTrips()
+            advanceTimeBy(5_000)
             assertEquals(if (again) PlaceStep.TRIPS_AGREED else PlaceStep.NEEDS_NEW_KEY, c.step)
             assertEquals(again, source.target?.complete)
         }
+    }
+
+    private fun TestScope.says(source: UploadSource, c: DeviceConfigController, change: UploadStatus.() -> UploadStatus) {
+        source.status = source.status.change()
+        c.retryUploadRead()
+        advanceTimeBy(5_000)
+    }
+
+    /** A new sensor whose page got its yes and whose time has come. */
+    private fun TestScope.agreed(source: UploadSource): DeviceConfigController = app(source).also {
+        it.page()
+        back(it)
+        assertEquals(if (source.mobility == ThingMobility.MOVING) PlaceStep.TRIPS_OFF else PlaceStep.TRIPS_AGREED, it.step)
+        now = FROM_S + 900
+    }
+
+    /** The link can end between Moving and the upload. The card must not say that files go up, and the next tap turns it on. */
+    @Test
+    fun anUploadThatDidNotComeOnIsSaidAndTurnedOnByTheNextTap() = runTest {
+        val source = source()
+        val c = agreed(source)
+        source.failOn = ConfigFields.UP_ON to IllegalStateException("no answer")
+        move(c)
+        assertEquals(ThingMobility.MOVING, source.mobility)
+        assertEquals(PlaceStep.TRIPS_OFF, c.step)
+        source.failOn = null
+        val again = app(source)
+        assertEquals(PlaceStep.TRIPS_OFF, again.step)
+        move(again)
+        assertEquals(PlaceStep.TRIPS_ON, again.step)
+        assertEquals(true, source.target?.on)
+        assertEquals(1, source.mobilitySent.size)
+    }
+
+    @Test
+    fun aGoodTestBeforeMovingDoesNotKeepUploadOff() = runTest {
+        val source = source()
+        val c = agreed(source)
+        says(source, c) { copy(test = UploadTest(UploadTestState.DONE, UploadTestResult.OK, at = START_S + 60)) }
+        move(c)
+        assertEquals(PlaceStep.TRIPS_ON, c.step)
+        assertEquals(true, source.target?.on)
+    }
+
+    /** The place came by the button for a fixed sensor, so its upload is not for this way to turn on. */
+    @Test
+    fun anUploadThatThePersonTurnedOffStaysOffUntilTheTapThatSaysSo() = runTest {
+        val source = source().apply { cell = "883f5a98b7fffff" }
+        val c = app(source)
+        c.openPlacePage(PlaceLanguage.ENGLISH) { links.add(it) }
+        desk.yes += links.last().substringAfter("#proof=").substringBefore('&')
+        c.goOnWithPlace()
+        advanceTimeBy(5_000)
+        c.setUploadOn(false)
+        advanceTimeBy(5_000)
+        val again = agreed(source)
+        move(again)
+        assertEquals(PlaceStep.TRIPS_OFF, again.step)
+        assertEquals(false, source.target?.on)
+        move(again)
+        assertEquals(PlaceStep.TRIPS_ON, again.step)
+        assertEquals(true, source.target?.on)
+        // The same by the switch of the card, and back.
+        again.setUploadOn(false)
+        advanceTimeBy(5_000)
+        assertEquals(PlaceStep.TRIPS_OFF, again.step)
+        assertFalse(vault.texts.getValue("$THING trips").substringAfterLast(' ').contains('u'), "the app does not turn it on again")
+    }
+
+    @Test
+    fun aKeyThatEndedBeforeTheFirstFileSaysSo() = runTest {
+        val source = source()
+        val c = agreed(source)
+        move(c)
+        says(source, c) { copy(state = UploadState.STOPPED, err = UploadError.AUTH, code = "InvalidAccessKeyId") }
+        assertEquals(PlaceStep.ENDED, c.step)
+        assertEquals(PlaceStep.ENDED, app(source).step)
+        assertEquals(PlaceStep.OTHER_PHONE, app(source, MemoryVault()).step, "a phone that did not set it up")
+    }
+
+    /** The phone can end the app while the browser is open. The second yes is there all the same, and its time can be ahead. */
+    @Test
+    fun aSecondYesGoesOnAfterARestartAndSaysFromWhenOn() = runTest {
+        val source = source()
+        val c = agreed(source)
+        move(c)
+        desk.yes.clear()
+        says(source, c) { copy(state = UploadState.IDLE, refused = 1) }
+        assertEquals(PlaceStep.TRIPS_ENDED, c.step)
+        c.page(yes = false)
+        c.leaveTrips()
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.TRIPS_ENDED, c.step, "nobody wanted it")
+        c.page()
+        val again = app(source)
+        assertEquals(PlaceStep.PAGE, again.step)
+        now = START_S
+        again.goOnWithTrips()
+        advanceTimeBy(5_000)
+        assertEquals(TripsState(PlaceStep.TRIPS_ON, "0c13", stays = true, from = FROM_S, on = true), again.state.value.trips)
+    }
+
+    /** Nothing sets it to Moving again, and the tap is for the upload alone. */
+    @Test
+    fun aSensorOnMovingOnlyGetsItsUpload() = runTest {
+        val source = source().apply { mobility = ThingMobility.MOVING }
+        val c = agreed(source)
+        assertTrue(c.state.value.trips.agreed, "nobody has to ask first")
+        now = FROM_S + 899
+        move(c)
+        assertEquals(PlaceStep.TRIPS_OFF, c.step)
+        now = FROM_S + 900
+        move(c)
+        assertEquals(PlaceStep.TRIPS_ON, c.step)
+        assertEquals(emptyList(), source.mobilitySent)
+        assertEquals(true, source.target?.on)
+    }
+
+    @Test
+    fun aYesThatEndedAlsoShowsOnASensorThatIsFixedAgain() = runTest {
+        val source = source()
+        move(agreed(source))
+        source.mobility = ThingMobility.FIXED
+        val c = app(source)
+        assertEquals(PlaceStep.TRIPS_FIXED, c.step)
+        desk.yes.clear()
+        val asked = desk.count("/v1/moving")
+        says(source, c) { copy(state = UploadState.IDLE, refused = 4) }
+        assertEquals(asked + 1, desk.count("/v1/moving"))
+        assertEquals(PlaceStep.TRIPS_ENDED, c.step)
+    }
+
+    /** The gateway refuses no file of a sensor on hold, so its error alone is the sign. */
+    @Test
+    fun aHoldShowsWithNoRefusedFile() = runTest {
+        val source = source()
+        val c = agreed(source)
+        move(c)
+        desk.noTime = true
+        says(source, c) { copy(state = UploadState.BACKOFF, err = UploadError.SERVER) }
+        assertEquals(PlaceStep.TRIPS_HELD, c.step)
+    }
+
+    @Test
+    fun theStateOfTheDeskIsAskedOncePerOpenCard() = runTest {
+        val source = source()
+        val c = app(source)
+        val asked = desk.count("/v1/state")
+        for (i in 1L..3L) says(source, c) { copy(refused = i) }
+        assertEquals(asked, desk.count("/v1/state"))
+        c.showUpload(false)
+        c.showUpload(true)
+        advanceTimeBy(5_000)
+        assertEquals(asked + 1, desk.count("/v1/state"))
     }
 
     @Test

@@ -63,9 +63,17 @@ data class PlaceMark(val place: HostedPlace, val gen: Long, val seen: PlaceTry.S
 
 /**
  * What this phone keeps of a yes to public trips. Trips count [from] then on, in Unix seconds, null while nobody heard it yet and after the
- * yes ended. [moved] once the app set the sensor to Moving for it. The answer of the desk always counts more.
+ * yes ended. The answer of the desk always counts more.
  */
-data class TripsNote(val from: Long?, val moved: Boolean)
+data class TripsNote(
+    val from: Long? = null,
+    /** The page is open and nobody heard yet what the person said there. */
+    val page: Boolean = false,
+    /** The sensor was on Moving with a yes. */
+    val moved: Boolean = false,
+    /** The key came by this yes and upload was not on since. So the tap that sets the sensor to Moving turns it on. */
+    val turnsOn: Boolean = false,
+)
 
 /**
  * What this phone keeps of a sensor and the two stores, over the [vault]. One try for each store, and the store that took
@@ -132,11 +140,14 @@ class PlaceReceipts(private val vault: PlaceVault, private val random: () -> Byt
         val parts = vault.read(tripsName(thing)).orEmpty().split(' ')
         val known = parts.size == 3 && parts[0] == FORM
         val left = known && parts[2] == LEFT
-        Trips(if (known && !left) TripsNote(parts[1].toLongOrNull(), parts[2] == MOVED) else null, left)
+        Trips(if (known && !left) TripsNote(parts[1].toLongOrNull(), PAGE in parts[2], MOVED in parts[2], TURNS_ON in parts[2]) else null, left)
     }
 
     /** False when the vault did not take it. */
-    suspend fun keepTrips(thing: String, note: TripsNote): Boolean = quietly { vault.write(tripsName(thing), "$FORM ${note.from ?: NONE} ${if (note.moved) MOVED else NONE}") } != null
+    suspend fun keepTrips(thing: String, note: TripsNote): Boolean = quietly {
+        val marks = listOfNotNull(PAGE.takeIf { note.page }, MOVED.takeIf { note.moved }, TURNS_ON.takeIf { note.turnsOn }).joinToString("").ifEmpty { NONE }
+        vault.write(tripsName(thing), "$FORM ${note.from ?: NONE} $marks")
+    } != null
 
     suspend fun leaveTrips(thing: String): Boolean = quietly { vault.write(tripsName(thing), "$FORM $NONE $LEFT") } != null
 
@@ -178,7 +189,11 @@ class PlaceReceipts(private val vault: PlaceVault, private val random: () -> Byt
         const val FORM = "1"
         const val NONE = "-"
         const val DONE = "done"
-        const val MOVED = "moved"
+
+        /** The marks of a [TripsNote], written one after the other. None of them is in [LEFT]. */
+        const val PAGE = "p"
+        const val MOVED = "m"
+        const val TURNS_ON = "u"
         const val LEFT = "left"
     }
 }

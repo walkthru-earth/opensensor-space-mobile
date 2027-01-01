@@ -262,7 +262,7 @@ private fun MovingNote(state: DeviceConfigUiState) {
         // The open form gives this reason itself.
         state.unplacedAtGateway -> if (state.upload.form == null) WarningNote(stringResource(refusalText(HostedRefusal.NO_RECEIVER)))
         // With a yes to public trips the card says below what it means, and nobody has to ask first.
-        state.movingAtGateway && state.trips.step != PlaceStep.TRIPS_ON -> WarningNote(stringResource(Res.string.upload_moving_hosted_note))
+        state.movingAtGateway && !state.trips.agreed -> WarningNote(stringResource(Res.string.upload_moving_hosted_note))
         state.mayUploadATrack -> WarningNote(stringResource(Res.string.upload_moving_note))
     }
 }

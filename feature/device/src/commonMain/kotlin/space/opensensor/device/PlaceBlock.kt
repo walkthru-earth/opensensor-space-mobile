@@ -60,15 +60,20 @@ import space.opensensor.device.resources.trips_agreed
 import space.opensensor.device.resources.trips_asking
 import space.opensensor.device.resources.trips_block_title
 import space.opensensor.device.resources.trips_clock_wrong
+import space.opensensor.device.resources.trips_count_from
 import space.opensensor.device.resources.trips_ended
 import space.opensensor.device.resources.trips_fault
 import space.opensensor.device.resources.trips_fixed
+import space.opensensor.device.resources.trips_fixed_off
 import space.opensensor.device.resources.trips_held
+import space.opensensor.device.resources.trips_key_lost
 import space.opensensor.device.resources.trips_move
 import space.opensensor.device.resources.trips_needs_update
 import space.opensensor.device.resources.trips_no_answer
 import space.opensensor.device.resources.trips_not_for_this
 import space.opensensor.device.resources.trips_not_here
+import space.opensensor.device.resources.trips_off
+import space.opensensor.device.resources.trips_off_ready
 import space.opensensor.device.resources.trips_offer
 import space.opensensor.device.resources.trips_on
 import space.opensensor.device.resources.trips_other_phone
@@ -76,6 +81,7 @@ import space.opensensor.device.resources.trips_ready
 import space.opensensor.device.resources.trips_refused
 import space.opensensor.device.resources.trips_setting
 import space.opensensor.device.resources.trips_stays
+import space.opensensor.device.resources.trips_turn_on
 import space.opensensor.device.resources.upload_store_new_id
 import space.opensensor.strings.resources.action_not_now
 import space.opensensor.strings.resources.action_try_again
@@ -113,7 +119,7 @@ internal fun placeWords(step: PlaceStep): PlaceWords = when (step) {
     PlaceStep.ENDED -> PlaceWords(Res.string.place_ended, warns = true)
     PlaceStep.NEEDS_NEW_KEY -> PlaceWords(Res.string.place_needs_new_key, warns = true)
     PlaceStep.ON -> PlaceWords(Res.string.place_on)
-    PlaceStep.NEEDS_UPDATE, PlaceStep.OTHER_PHONE, PlaceStep.CLOCK_WRONG, PlaceStep.TRIPS_AGREED, PlaceStep.TRIPS_SETTING, PlaceStep.TRIPS_ON, PlaceStep.TRIPS_FIXED, PlaceStep.TRIPS_ENDED, PlaceStep.TRIPS_HELD, PlaceStep.TRIPS_NOT_HERE -> tripsWords(step)
+    PlaceStep.NEEDS_UPDATE, PlaceStep.OTHER_PHONE, PlaceStep.CLOCK_WRONG, PlaceStep.KEY_LOST, PlaceStep.TRIPS_AGREED, PlaceStep.TRIPS_SETTING, PlaceStep.TRIPS_ON, PlaceStep.TRIPS_OFF, PlaceStep.TRIPS_FIXED, PlaceStep.TRIPS_ENDED, PlaceStep.TRIPS_HELD, PlaceStep.TRIPS_NOT_HERE -> tripsWords(step)
 }
 
 private val NOT_NOW = PlaceTap.LEAVE to SharedRes.string.action_not_now
@@ -135,6 +141,8 @@ internal fun tripsWords(step: PlaceStep): PlaceWords = when (step) {
     PlaceStep.TRIPS_AGREED -> PlaceWords(Res.string.trips_agreed, taps = listOf(PlaceTap.MOVE to Res.string.trips_move))
     PlaceStep.TRIPS_SETTING -> PlaceWords(Res.string.trips_setting, runs = true)
     PlaceStep.TRIPS_ON -> PlaceWords(Res.string.trips_on)
+    PlaceStep.TRIPS_OFF -> PlaceWords(Res.string.trips_off, taps = listOf(PlaceTap.MOVE to Res.string.trips_turn_on))
+    PlaceStep.KEY_LOST -> PlaceWords(Res.string.trips_key_lost, warns = true, taps = listOf(PlaceTap.OPEN_PAGE to Res.string.place_open_again, PlaceTap.GO_ON to Res.string.place_said_yes, NOT_NOW))
     PlaceStep.TRIPS_FIXED -> PlaceWords(Res.string.trips_fixed, taps = listOf(PlaceTap.MOVE to Res.string.trips_move))
     PlaceStep.TRIPS_ENDED -> PlaceWords(Res.string.trips_ended, warns = true, taps = listOf(PlaceTap.OPEN_PAGE to Res.string.place_open_again))
     PlaceStep.TRIPS_HELD -> PlaceWords(Res.string.trips_held)
@@ -188,11 +196,20 @@ internal fun TripsBlock(state: DeviceConfigUiState, onAction: (DeviceConfigActio
     val uriHandler = LocalUriHandler.current
     val zone = TimeZone.currentSystemDefault()
     val times = listOf(trips.from, trips.readyAt).map { at -> at?.let { formatEpoch(it, zone, "EEE d MMM HH:mm") }.orEmpty() }
-    val ready = trips.readyAt?.let { rememberNowMillis(periodMs = READY_TICK_MS) / 1000 >= it } == true
+    val nowS = rememberNowMillis(periodMs = READY_TICK_MS) / 1000
+    val ready = trips.readyAt?.let { nowS >= it } == true
     Column(modifier.fillMaxWidth().padding(top = 12.dp).testTag("trips-block"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(Res.string.trips_block_title), style = MaterialTheme.typography.titleSmall)
-        // The time can be over already, and then nobody has to wait.
-        val words = tripsWords(step).let { if (ready && step == PlaceStep.TRIPS_AGREED) PlaceWords(Res.string.trips_ready, taps = it.taps) else it }
+        val words = tripsWords(step).let { words ->
+            // The time can be over already, and then nobody has to wait.
+            val other = when {
+                ready && step == PlaceStep.TRIPS_AGREED -> Res.string.trips_ready
+                ready && step == PlaceStep.TRIPS_OFF -> Res.string.trips_off_ready
+                !trips.on && step == PlaceStep.TRIPS_FIXED -> Res.string.trips_fixed_off
+                else -> return@let words
+            }
+            PlaceWords(other, taps = words.taps)
+        }
         StepOnTheWay(state, words, trips.end.takeIf { step in SHOWS_END || step == PlaceStep.TRIPS_ENDED }, times, canMove = ready && state.canEdit) { tap, language, open ->
             onAction(
                 when (tap) {
@@ -204,6 +221,8 @@ internal fun TripsBlock(state: DeviceConfigUiState, onAction: (DeviceConfigActio
                 },
             )
         }
+        // After a second yes the sensor can be on Moving before its time.
+        if (step in setOf(PlaceStep.TRIPS_ON, PlaceStep.TRIPS_FIXED) && trips.from != null && nowS < trips.from) InfoNote(stringResource(Res.string.trips_count_from, times.first()))
         if (trips.stays && step in setOf(PlaceStep.OFFER, PlaceStep.PAGE)) {
             InfoNote(stringResource(Res.string.trips_stays))
             TextButton(onClick = { runCatching { uriHandler.openUri(FACTORY_RESET_GUIDE) } }) { Text(stringResource(Res.string.upload_store_new_id)) }

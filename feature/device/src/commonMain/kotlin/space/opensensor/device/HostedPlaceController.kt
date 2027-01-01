@@ -111,14 +111,20 @@ enum class PlaceStep {
     /** The clock of this phone is off, so it may not set the one of the sensor. */
     CLOCK_WRONG,
 
+    /** The desk made a key and its answer never came. The next yes on the page brings a new one. */
+    KEY_LOST,
+
     /** There is a yes. After its time and the wait the person sets the sensor to Moving ([TripsState.readyAt]). */
     TRIPS_AGREED,
 
-    /** The sensor gets its clock and is set to Moving. */
+    /** The sensor is set to Moving. */
     TRIPS_SETTING,
 
-    /** The sensor is on Moving and its trips count. */
+    /** The sensor is on Moving, there is a yes and upload is on. */
     TRIPS_ON,
+
+    /** The same with upload off, so nothing goes up. A tap turns it on. */
+    TRIPS_OFF,
 
     /** The sensor is on Fixed again. Trips that wait on its card still go up. */
     TRIPS_FIXED,

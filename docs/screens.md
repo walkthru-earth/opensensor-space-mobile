@@ -710,7 +710,7 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
   rules](devices-and-discovery.md#a-place-with-nothing-typed).
 - **Public trips with nothing typed** (`TripsBlock`, off in the code). For a sensor with a GNSS receiver, at the store for tests. It works as the block above, with
   words of its own. It shows from when on trips count and when the sensor may be carried, and *Set to Moving now* waits for that time. *Not now* leaves it.
-  After that it says how to stop. [The steps and the rules](devices-and-discovery.md#public-trips-with-nothing-typed).
+  After that it says whether upload is on, with *Turn upload on* when it is not, and how to stop. [The steps and the rules](devices-and-discovery.md#public-trips-with-nothing-typed).
 - **Public address** (`up.public_endpoint`) is where people read the files when that is not the endpoint. The form shows
   it only when page 9 has it, for other S3 at every level, for the other S3 presets from Detailed or once it is set. The
   card shows a stored one.

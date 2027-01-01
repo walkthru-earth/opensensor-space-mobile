@@ -882,7 +882,7 @@ of walkthru-earth/opensensor-registry. `TripsController` follows it, and `TripsB
 | --- | --- | --- |
 | Receipt | A new one, or the one that is there | The one that is there. Without it the card says that another phone did it |
 | Key | By the same yes. Upload stays off | None. The board keeps its key |
-| Turn upload on | With the tap that sets the sensor to Moving | Never by the app. Upload stays as the person left it |
+| Turn upload on | With the tap that sets the sensor to Moving. When it did not come on, or was on and off again since, by a tap of its own | Only by a tap that says so. Else upload stays as the person left it |
 
 - **When it shows.** The desk says `open` for `moving`, page 1 has a GNSS receiver, page 9 has `public_endpoint`, and the board has no
   target or the one of this store. The firmware has to wait for the day that the store names, which INFO tells by the image of the board
@@ -893,11 +893,16 @@ of walkthru-earth/opensensor-registry. `TripsController` follows it, and `TripsB
   Each tap on *Set to Moving now* asks again, as the answer of the desk counts more.
 - **The clock.** The phone has to be within 2 minutes of the header `date` of that answer, and then it sets the clock of the board. A file has the time
   of the board in its name.
+- **The note of the phone** (`TripsNote`) has the time, whether the page is open, whether the sensor was on Moving with a yes, and whether the key came by this
+  way with its upload still to be turned on. It is written before each of these steps goes on, so the app can end at any moment. What the board says counts more.
+- **The words follow the switch.** Moving with upload off says that no trip goes up and has *Turn upload on*. That is also what a sensor shows that was on
+  Moving before the yes. When the time is still ahead, as after a second yes, the card says from when on trips count.
 - **Never by itself.** The button waits until 15 minutes after that time, as a Fixed sensor writes the place where it stood into its file of 15 minutes. Only a tap sets the sensor to Moving.
 - **The desk says no.** With no time before, or after the yes ended, the card offers the page again. While the board gets errors of the gateway for
-  a sensor that had its time, a maintainer may hold it, so the card says that it waits. After a second page and a second no it says that this phone gets no yes.
-- **A lost key.** When the desk has a time but no key, the answer with the key got lost. The card offers the page once more, and after another no it says that only a maintainer has a key.
-- **Files that the store refused.** When their number on page 11 goes up the app asks the desk once, and a no means that the yes has ended.
+  a sensor that had its time, a maintainer may hold it, so the card says that it waits. After a second page, a tap on *I said yes* and another no it says that this phone gets no yes.
+- **A lost key.** When the desk has a time but no key, the answer with the key got lost. The card says so and offers the page once more. After that page, a tap on *I said yes* and another no it says that only a maintainer has a key.
+- **A key that has ended** shows as that and not as a yes. A phone with no receipt says that another one set the sensor up.
+- **Files that the store refused.** When their number on page 11 goes up the app asks the desk once, on Moving and on Fixed, and a no means that the yes has ended. An error of the gateway makes one such question too, as a hold refuses no file.
 - **To stop.** The card says that turning upload off stops it, and that Fixed alone does not, as trips on the card still go up. The app cannot end a yes.
 - **Nothing in a log** says that a sensor moves or from when on.
 

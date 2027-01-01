@@ -158,6 +158,24 @@ class PlaceBlockTest {
     private fun canTap(nodes: List<SemanticsNode>, words: String) =
         nodes.single { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == words } && SemanticsActions.OnClick in node.config }.config.getOrNull(SemanticsProperties.Disabled) == null
 
+    /** The words follow the switch and the time, so none says that files go up while upload is off. */
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h1400dp-xhdpi")
+    fun theWordsFollowTheUploadAndTheTime() {
+        val now = System.currentTimeMillis() / 1000
+        fun says(state: DeviceConfigUiState, words: String) = drawn(state) { nodes -> nodes.words().any { words in it } }
+        fun with(step: PlaceStep, from: Long, on: Boolean) = trips(step, from).let { it.copy(trips = it.trips.copy(on = on)) }
+        assertTrue(says(with(PlaceStep.TRIPS_FIXED, now - 9_000, on = false), "upload is off, so no trip goes up"))
+        assertTrue(says(with(PlaceStep.TRIPS_FIXED, now - 9_000, on = true), "still go up"))
+        for (step in listOf(PlaceStep.TRIPS_ON, PlaceStep.TRIPS_FIXED)) {
+            assertTrue(says(with(step, now + 600, on = true), "Trips count from"), "$step")
+            assertFalse(says(with(step, now - 9_000, on = true), "Trips count from"), "$step")
+        }
+        assertTrue(says(with(PlaceStep.TRIPS_OFF, now + 600, on = false), "Trips count from"))
+        drawn(with(PlaceStep.TRIPS_OFF, now - 9_000, on = false)) { tap(it, "Turn upload on") }
+        assertEquals(listOf<DeviceConfigAction>(DeviceConfigAction.TripsMove), actions)
+    }
+
     /** A Fixed sensor writes where it stood into its file of 15 minutes, so nobody can set it to Moving before that. */
     @Test
     @Config(qualifiers = "en-rUS-w411dp-h1400dp-xhdpi")

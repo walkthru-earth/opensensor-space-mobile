@@ -19,9 +19,13 @@ import kotlin.math.abs
 
 /**
  * What the card shows of the way to public trips. [end] are the characters that the page shows too. [stays] says that the
- * sensor has a place already, which is public and keeps its ID. Trips count [from] then on, in Unix seconds. It holds no receipt, link or key.
+ * sensor has a place already, which is public and keeps its ID. Trips count [from] then on, in Unix seconds. [on] says that upload is on.
+ * It holds no receipt, link or key.
  */
-data class TripsState(val step: PlaceStep? = null, val end: String = "", val stays: Boolean = false, val from: Long? = null) {
+data class TripsState(val step: PlaceStep? = null, val end: String = "", val stays: Boolean = false, val from: Long? = null, val on: Boolean = false) {
+    /** There is a yes, so nobody has to ask for one. */
+    val agreed: Boolean get() = step != null && from != null
+
     /** Nobody carries the sensor before this, as a Fixed one writes the place where it stood into its file of 15 minutes. */
     val readyAt: Long? get() = from?.plus(WAIT_S)
 
@@ -65,10 +69,14 @@ internal class TripsController(
     /** A sensor whose trips could be public. */
     private data class Want(
         val thing: String,
+        /** The board holds the settings of the place at [PLACE], also when the key is missing or has ended. */
+        val ours: Boolean,
         /** The board has the place at [PLACE] with its key. */
         val onBoard: Boolean,
         val ended: Boolean,
         val moving: Boolean,
+        /** Upload is on. */
+        val on: Boolean,
         /** Files that the store refused. A yes that ended shows there first. */
         val refused: Long,
         /** The firmware waits for the day that the store names. */
@@ -83,8 +91,12 @@ internal class TripsController(
     private val shown = MutableStateFlow(false)
     private var pageLeft = false
 
-    /** The count of refused files that the desk was last asked about. */
+    /** The count of refused files that the desk was last asked about, and whether it was asked about the error of the gateway that is there now. */
     private var askedAt = 0L
+    private var askedOnHold = false
+
+    /** What the desk said about trips, asked once for each time the card opens. */
+    private var said: DeskState? = null
 
     /** The desk made a key and its answer never came, so the next yes on the page brings a new one. */
     private var lostKey = false
@@ -106,12 +118,15 @@ internal class TripsController(
     }
 
     fun show(shown: Boolean) {
+        if (!shown) said = null
         this.shown.value = shown
     }
 
     private fun start(thing: String) {
         reset()
         askedAt = 0
+        askedOnHold = false
+        said = null
         lostKey = false
         refused = false
         openedAgain = false
@@ -139,7 +154,17 @@ internal class TripsController(
         val ours = target.holds(PLACE.draft(thing))
         if (target.hasTarget && !ours) return null
         val ended = ours && ended(s.upload.status)
-        return Want(thing, ours && target.complete == true && !ended, ended, s.location.mobility == ThingMobility.MOVING, s.upload.status?.refused ?: 0, TripsFirmware.waits(s.snapshot.info.fw), s.upload.status?.err == UploadError.SERVER)
+        return Want(
+            thing,
+            ours,
+            onBoard = ours && target.complete == true && !ended,
+            ended = ended,
+            moving = s.location.mobility == ThingMobility.MOVING,
+            on = target.on == true,
+            refused = s.upload.status?.refused ?: 0,
+            waits = TripsFirmware.waits(s.snapshot.info.fw),
+            held = s.upload.status?.err == UploadError.SERVER,
+        )
     }
 
     /** The board was read in full and is no [candidate]. A link that is gone says nothing about it. */
@@ -151,27 +176,38 @@ internal class TripsController(
     private suspend fun look(want: Want) {
         if (busy()) return
         val kept = (ports.receipts.find(want.thing, PLACE) ?: return).kept
-        val note = (ports.receipts.trips(want.thing) ?: return).note
+        val note = (ports.receipts.trips(want.thing) ?: return).note?.let { seen(want, it) }
         // It waits until the maintainer is done, and then the desk is asked again.
         if (want.held && state.value.step == PlaceStep.TRIPS_HELD) return
-        val says = if (note != null && kept != null) null else look.of(PLACE).moving
+        val says = if (note != null && kept != null) null else said ?: look.of(PLACE).moving.also { said = it }
         if (of != want.thing || busy()) return
-        state.value = state.value.copy(stays = want.onBoard, from = note?.from)
+        state.value = state.value.copy(stays = want.onBoard, from = note?.from, on = want.on)
         step(
             when {
                 !want.onBoard && kept?.done == true -> noKey(want)
-                note != null && kept != null -> resting(note, want.moving)
+                note != null && kept != null -> if (want.ended && !note.page) PlaceStep.ENDED else resting(note, want.moving, want.on)
                 says == DeskState.FULL -> PlaceStep.FULL
                 says != DeskState.OPEN -> null
-                want.onBoard && kept == null -> PlaceStep.OTHER_PHONE
+                want.ours && kept == null -> PlaceStep.OTHER_PHONE
                 !want.waits -> PlaceStep.NEEDS_UPDATE
                 else -> PlaceStep.OFFER
             },
         )
-        if (state.value.step == PlaceStep.TRIPS_ON && want.refused > askedAt && kept != null) {
+        // The count starts again with the board and when its files are offered once more.
+        if (want.refused < askedAt) askedAt = want.refused
+        val onHold = want.held && !askedOnHold
+        askedOnHold = want.held
+        if (state.value.step in ASKS && (want.refused > askedAt || onHold) && kept != null) {
             askedAt = want.refused
             stillYes(want.thing, kept.receipt)
         }
+    }
+
+    /** What the board shows changes the note. Somebody can set the sensor to Moving or turn upload on without this way. */
+    private suspend fun seen(want: Want, note: TripsNote): TripsNote {
+        val now = note.copy(moved = note.moved || (note.from != null && want.moving), turnsOn = note.turnsOn && !want.on)
+        if (now != note) ports.receipts.keepTrips(want.thing, now)
+        return now
     }
 
     /** A file was sent with this receipt and the board has no place, so the desk has no second key for it. */
@@ -180,18 +216,31 @@ internal class TripsController(
     private fun busy(): Boolean = job?.isActive == true || state.value.step !in LOOKS
 
     /** Where a person is who opened the page before. */
-    private fun resting(note: TripsNote, moving: Boolean): PlaceStep = when {
+    private fun resting(note: TripsNote, moving: Boolean, on: Boolean): PlaceStep = when {
+        note.page -> PlaceStep.PAGE
         note.from == null -> if (note.moved) PlaceStep.TRIPS_ENDED else PlaceStep.PAGE
-        !note.moved -> PlaceStep.TRIPS_AGREED
-        moving -> PlaceStep.TRIPS_ON
-        else -> PlaceStep.TRIPS_FIXED
+        moving -> if (on) PlaceStep.TRIPS_ON else PlaceStep.TRIPS_OFF
+        note.moved -> PlaceStep.TRIPS_FIXED
+        else -> PlaceStep.TRIPS_AGREED
     }
+
+    private fun rest(note: TripsNote, moving: Boolean) {
+        val on = uploadOn()
+        state.value = state.value.copy(step = resting(note, moving, on), from = note.from, on = on)
+    }
+
+    private fun uploadOn(): Boolean = upload.state.value.stored?.on == true
 
     /** The store refused files. Only a clear no of the desk says that the yes has ended, and not while a maintainer holds the sensor. */
     private suspend fun stillYes(thing: String, receipt: PlaceReceipt) {
         val answer = ports.desk(PLACE).moving(thing, receipt)
-        if (answer != DeskAnswer.Refused || of != thing || busy()) return
-        if (!onHold(thing)) over(thing)
+        if (of != thing || busy()) return
+        if (answer is DeskAnswer.Given) {
+            val note = ports.receipts.trips(thing)?.note ?: return
+            if (note.from != answer.value.from && ports.receipts.keepTrips(thing, note.copy(from = answer.value.from))) state.value = state.value.copy(from = answer.value.from)
+        } else if (answer == DeskAnswer.Refused && !onHold(thing)) {
+            over(thing)
+        }
     }
 
     /** A sensor that had its time and gets errors of the gateway only waits. Nobody has to say yes again. */
@@ -203,7 +252,7 @@ internal class TripsController(
     }
 
     private suspend fun over(thing: String) {
-        ports.receipts.keepTrips(thing, TripsNote(null, moved = true))
+        ports.receipts.keepTrips(thing, TripsNote(moved = true))
         state.value = state.value.copy(step = PlaceStep.TRIPS_ENDED, from = null)
     }
 
@@ -217,11 +266,11 @@ internal class TripsController(
             if (!want.waits) return@launch step(PlaceStep.NEEDS_UPDATE)
             val found = ports.receipts.find(thing, PLACE) ?: return@launch step(PlaceStep.NO_STORE)
             // For a sensor that has its place only the receipt of then counts, and a new one is always refused.
-            if (want.onBoard && found.kept == null) return@launch step(PlaceStep.OTHER_PHONE)
+            if (want.ours && found.kept == null) return@launch step(PlaceStep.OTHER_PHONE)
             if (!want.onBoard && found.kept?.done == true) return@launch step(noKey(want))
             val kept = found.kept ?: ports.receipts.findOrMake(thing, PLACE) ?: return@launch step(PlaceStep.NO_STORE)
-            val moved = ports.receipts.trips(thing)?.note?.moved == true
-            if (!ports.receipts.keepTrips(thing, TripsNote(null, moved))) return@launch step(PlaceStep.NO_STORE)
+            val note = (ports.receipts.trips(thing) ?: return@launch step(PlaceStep.NO_STORE)).note ?: TripsNote()
+            if (!ports.receipts.keepTrips(thing, note.copy(from = null, page = true))) return@launch step(PlaceStep.NO_STORE)
             fixed.storeChanges()
             openedAgain = refused
             state.value = state.value.copy(step = PlaceStep.PAGE, stays = want.onBoard, from = null)
@@ -251,30 +300,35 @@ internal class TripsController(
         reset()
         job = scope.launch {
             val note = ports.receipts.trips(thing)?.note
-            if (note != null && note.from == null && !note.moved) ports.receipts.leaveTrips(thing)
+            if (note?.moved == true) {
+                ports.receipts.keepTrips(thing, note.copy(page = false))
+                return@launch rest(note.copy(page = false), moving = false)
+            }
+            if (note != null && note.from == null) ports.receipts.leaveTrips(thing)
             fixed.again()
         }
     }
 
     /** Gives the board its place when it has none, and asks from when on trips count. Nothing moves and no upload starts. */
-    fun goOn() = go(move = false, saidYes = state.value.step == PlaceStep.PAGE || state.value.step == PlaceStep.REFUSED)
+    fun goOn() = go(move = false, saidYes = state.value.step in CLAIMS)
 
-    /** The person taps to set the sensor to Moving. Only after [TripsState.readyAt]. */
+    /** The person taps to set the sensor to Moving, or to turn upload on for one that is. Only after [TripsState.readyAt]. */
     fun move() {
-        if (state.value.step == PlaceStep.TRIPS_AGREED || state.value.step == PlaceStep.TRIPS_FIXED) go(move = true, saidYes = false)
+        if (state.value.step in MOVES) go(move = true, saidYes = false, turnOn = state.value.step == PlaceStep.TRIPS_OFF)
     }
 
     /** [saidYes] when the person tapped the button that says so. Coming back from the page alone does not mean it. */
-    private fun go(move: Boolean, saidYes: Boolean) {
+    private fun go(move: Boolean, saidYes: Boolean, turnOn: Boolean = false) {
         val thing = of ?: return
         if (job?.isActive == true && state.value.step !in HostedPlaceController.PAUSES) return
         job?.cancel()
         pageLeft = false
-        job = scope.launch { goes(thing, move, saidYes) }
+        job = scope.launch { goes(thing, move, saidYes, turnOn) }
     }
 
-    private suspend fun goes(thing: String, move: Boolean, saidYes: Boolean) {
-        step(if (move) PlaceStep.TRIPS_SETTING else PlaceStep.ASKING)
+    private suspend fun goes(thing: String, move: Boolean, saidYes: Boolean, turnOn: Boolean) {
+        val sets = if (turnOn) PlaceStep.SENDING else PlaceStep.TRIPS_SETTING
+        step(if (move) sets else PlaceStep.ASKING)
         withTimeoutOrNull(HostedPlaceController.LINK_WAIT_MS) { drawn.first { it.carriesTo(thing) && it.upload.stored != null && it.location.page != null } }
         val link = drawn.value
         if (!link.carriesTo(thing)) return step(if (link.ready && link.overBle && link.snapshot.config != null) PlaceStep.NEEDS_PAIRING else PlaceStep.NEEDS_BLUETOOTH)
@@ -282,7 +336,7 @@ internal class TripsController(
         if (!want.waits) return step(PlaceStep.NEEDS_UPDATE)
         if (!ports.allowed.first()) return step(null)
         val found = ports.receipts.find(thing, PLACE) ?: return step(PlaceStep.NO_STORE)
-        val kept = found.kept ?: return step(if (want.onBoard) PlaceStep.OTHER_PHONE else PlaceStep.OFFER)
+        val kept = found.kept ?: return step(if (want.ours) PlaceStep.OTHER_PHONE else PlaceStep.OFFER)
         if (!want.onBoard) {
             if (kept.done) return step(noKey(want))
             val key = held?.takeIf { it.thing == thing } ?: askPatiently(::step) { ports.desk(PLACE).key(thing, kept.receipt) }?.let { Held(thing, it) }
@@ -291,7 +345,7 @@ internal class TripsController(
             lostKey = false
             if (!give(key)) return
         }
-        step(if (move) PlaceStep.TRIPS_SETTING else PlaceStep.ASKING)
+        step(if (move) sets else PlaceStep.ASKING)
         val before = (ports.receipts.trips(thing) ?: return step(PlaceStep.NO_STORE)).note
         val yes = askPatiently(::step) { ports.desk(PLACE).moving(thing, kept.receipt) }
         if (yes == null) {
@@ -306,16 +360,18 @@ internal class TripsController(
         // A file is named by the clock of the board, which gets the one of this phone, and the wait of each file counts from its name.
         if (abs(nowEpochS() - yes.at) > CLOCK_OFF_S) return step(PlaceStep.CLOCK_WRONG)
         if (!board.setClock()) return step(PlaceStep.SENSOR_BUSY)
-        val note = TripsNote(yes.from, before?.moved == true)
+        val note = TripsNote(yes.from, moved = before?.moved == true || want.moving, turnsOn = before?.turnsOn == true)
         if (!ports.receipts.keepTrips(thing, note)) return step(PlaceStep.NO_STORE)
         state.value = state.value.copy(from = yes.from)
-        if (!move || nowEpochS() < checkNotNull(state.value.readyAt)) return step(resting(note, want.moving))
-        step(PlaceStep.TRIPS_SETTING)
+        if (!move || nowEpochS() < checkNotNull(state.value.readyAt)) return rest(note, want.moving)
+        step(sets)
         if (!board.setMoving(PLACE.draft(thing))) return step(PlaceStep.SENSOR_BUSY)
-        ports.receipts.keepTrips(thing, note.copy(moved = true))
-        // Only for a place that this way has just set up. An upload that the person turned off stays off.
-        if (!note.moved && !kept.done && upload.state.value.stored?.on != true) upload.turnOnTrips(PLACE.draft(thing), ask)
-        step(PlaceStep.TRIPS_ON)
+        // Only for a place that this way has just set up, or by the tap that says so. An upload that the person turned off stays off.
+        if ((note.turnsOn || turnOn) && !uploadOn()) upload.turnOnTrips(PLACE.draft(thing), ask)
+        // It may not have come on, as when the link ends here. Then the card says so and the next tap does it.
+        val done = note.copy(moved = true, turnsOn = note.turnsOn && !uploadOn())
+        ports.receipts.keepTrips(thing, done)
+        rest(done, moving = true)
     }
 
     /** No yes. After a second page and the word of the person that they said yes there, this phone gets none for this sensor. */
@@ -326,18 +382,20 @@ internal class TripsController(
 
     /**
      * There is no key. With a time all the same the desk made one and its answer never came, so the page brings a new one. When that
-     * one is refused too, a file was sent before, and only a maintainer has a key.
+     * one is refused too, a file was sent before, and only a maintainer has a key. That counts only after the person says that there was
+     * a yes, as somebody can close the page without one.
      */
     private suspend fun keyRefused(thing: String, receipt: PlaceReceipt, saidYes: Boolean) {
         val yes = askPatiently(::step) { ports.desk(PLACE).moving(thing, receipt) }
         when {
             yes == null -> if (state.value.step == PlaceStep.REFUSED) refuse(saidYes)
-            lostKey && openedAgain -> step(PlaceStep.NEEDS_NEW_KEY)
+            lostKey && openedAgain && saidYes -> step(PlaceStep.NEEDS_NEW_KEY)
             else -> {
+                // A page that was opened before says nothing about this one.
+                if (!lostKey) openedAgain = false
                 lostKey = true
                 refused = true
-                openedAgain = false
-                step(PlaceStep.NOT_TAKEN)
+                step(PlaceStep.KEY_LOST)
             }
         }
     }
@@ -346,12 +404,15 @@ internal class TripsController(
         step(PlaceStep.SENDING)
         // The key is a part of the draft for this call only.
         val draft = PLACE.draft(key.thing).copy(keyId = key.thing, secret = key.key.text)
-        val given = upload.givePlace(draft, before = { status -> fixed.keepSent(key.thing, PLACE, status) }, took = { held = null }, ask = ask, trips = true)
+        val given = upload.givePlace(draft, before = { status -> fixed.keepSent(key.thing, PLACE, status) && turnsOnLater(key.thing) }, took = { held = null }, ask = ask, trips = true)
         if (given == PlaceGiven.ON_BOARD) return true
         if (given == PlaceGiven.REFUSED || given == PlaceGiven.NOT_FOR_THIS) held = null
         step(given?.step ?: if (held == null) PlaceStep.PAGE else PlaceStep.NEEDS_BLUETOOTH)
         return false
     }
+
+    /** Written before the key goes out, so that it holds also when the app ends right after. */
+    private suspend fun turnsOnLater(thing: String): Boolean = ports.receipts.trips(thing)?.let { ports.receipts.keepTrips(thing, (it.note ?: TripsNote(page = true)).copy(turnsOn = true)) } == true
 
     companion object {
         /** The only store with a page for trips. */
@@ -363,9 +424,17 @@ internal class TripsController(
         /** The steps that say where a sensor is. In all others something is under way. */
         private val LOOKS = setOf(
             null, PlaceStep.OFFER, PlaceStep.FULL, PlaceStep.NEEDS_UPDATE, PlaceStep.OTHER_PHONE, PlaceStep.ENDED, PlaceStep.NEEDS_NEW_KEY,
-            PlaceStep.NOT_FOR_THIS, PlaceStep.TRIPS_AGREED, PlaceStep.TRIPS_ON, PlaceStep.TRIPS_FIXED, PlaceStep.TRIPS_ENDED, PlaceStep.TRIPS_HELD,
+            PlaceStep.NOT_FOR_THIS, PlaceStep.TRIPS_AGREED, PlaceStep.TRIPS_ON, PlaceStep.TRIPS_OFF, PlaceStep.TRIPS_FIXED, PlaceStep.TRIPS_ENDED,
+            PlaceStep.TRIPS_HELD,
         )
-        private val OPENS = setOf(PlaceStep.OFFER, PlaceStep.PAGE, PlaceStep.REFUSED, PlaceStep.NO_BROWSER, PlaceStep.NO_STORE, PlaceStep.NOT_TAKEN, PlaceStep.TRIPS_ENDED)
-        private val LEAVES = setOf(PlaceStep.PAGE, PlaceStep.REFUSED, PlaceStep.NO_BROWSER, PlaceStep.NO_ANSWER, PlaceStep.NOT_TAKEN, PlaceStep.TRIPS_NOT_HERE)
+
+        /** The steps with a yes, in which the desk is asked when the store refuses files. */
+        private val ASKS = setOf(PlaceStep.TRIPS_ON, PlaceStep.TRIPS_OFF, PlaceStep.TRIPS_FIXED)
+        private val MOVES = setOf(PlaceStep.TRIPS_AGREED, PlaceStep.TRIPS_FIXED, PlaceStep.TRIPS_OFF)
+
+        /** The steps whose button says that there was a yes. */
+        private val CLAIMS = setOf(PlaceStep.PAGE, PlaceStep.REFUSED, PlaceStep.KEY_LOST)
+        private val OPENS = setOf(PlaceStep.OFFER, PlaceStep.PAGE, PlaceStep.REFUSED, PlaceStep.NO_BROWSER, PlaceStep.NO_STORE, PlaceStep.NOT_TAKEN, PlaceStep.KEY_LOST, PlaceStep.TRIPS_ENDED)
+        private val LEAVES = setOf(PlaceStep.PAGE, PlaceStep.REFUSED, PlaceStep.NO_BROWSER, PlaceStep.NO_ANSWER, PlaceStep.NOT_TAKEN, PlaceStep.KEY_LOST, PlaceStep.TRIPS_NOT_HERE)
     }
 }
