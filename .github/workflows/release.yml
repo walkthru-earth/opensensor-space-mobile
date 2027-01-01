@@ -320,6 +320,20 @@ jobs:
         run: |
           set -euo pipefail
           {
+            echo "opensensor.space shows public air readings on a map, and copies the readings of your own sensor to your phone. The app is in English and Arabic."
+            echo
+            echo "### Install on Android"
+            if [ "${{ steps.meta.outputs.channel }}" = "rolling" ]; then
+              echo "This is a test build of the newest code. It is replaced with every change, and not each one was tried on a phone."
+              echo
+            fi
+            echo "1. You need Android 12 or newer."
+            echo "2. Download \`opensensor-space-${{ steps.meta.outputs.version_name }}-universal.apk\` below and open it on your phone. Android may ask you to allow installs from your browser."
+            echo "3. To update, install the new file over the old app. Your readings and settings stay. Do not remove the app first, since that deletes them."
+            echo
+            echo "The map works without a sensor. There is no iPhone app to install yet. For help, write to hi@walkthru.earth."
+            echo
+            echo "### Technical details"
             echo "**opensensor.space** \`${{ steps.meta.outputs.version_name }}\` · versionCode ${{ steps.meta.outputs.version_code }} · commit ${GITHUB_SHA::8}"
             echo
             echo "Signed with the validated project release certificate (SHA-256 \`${{ steps.keystore.outputs.cert_sha256 }}\`)."

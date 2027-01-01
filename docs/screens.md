@@ -638,7 +638,7 @@ of a known sensor. Both then draw the same cards from `:feature:device`.
   when Bluetooth cannot be reached (`docs/transports.md`). A storage form that is open
   keeps the provider and the typed values, such as the bucket and the address, when the link to the same sensor changes
   (`DeviceUploadController.reset`). The keys are never kept and are typed again. After a Save that had left for the board
-  the form stays closed.
+  the form stays closed, also when that Save had ended as not confirmed.
 
 **Cards**
 
