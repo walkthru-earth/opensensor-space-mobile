@@ -111,6 +111,7 @@ def self_test():
         ("core/AGENTS.md", False),
         ("docs/privacy-policy.md", True),
         ("docs/privacy-policy-web.md", True),
+        ("docs/privacy-policy-ar.md", True),
         ("feature/settings/src/commonMain/composeResources/files/privacy/privacy-policy.md", True),
         ("feature/settings/src/commonMain/composeResources/files/notices/libraries/protomaps-basemaps/LICENSE.md", True),
         ("app/build.gradle.kts", True),

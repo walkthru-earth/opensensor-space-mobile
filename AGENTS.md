@@ -152,7 +152,7 @@ pre-push hook runs `verify`. Phone behavior requires a phone run and dated evide
 
 CI (`.github/workflows/verify.yml`) runs the same gates, with `verifyIos` and the Swift host checks in the
 "iOS native validation" job and `verifyWeb` in the "./gradlew verifyWeb" job. A change that only touches `docs/**` or Markdown starts no run
-and no pre-push `verify`. The two privacy policies in `docs/` and files under `composeResources/` start both (`paths` in
+and no pre-push `verify`. The three privacy policies in `docs/` and files under `composeResources/` start both (`paths` in
 `verify.yml`). The device
 Release build (`ios-device-release.yml`, which a `v*` tag release also requires) and the Swift simulator
 tests (`ios-swift-tests.yml`) run nightly and by hand, never on a pull request.

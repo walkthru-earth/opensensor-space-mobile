@@ -86,7 +86,6 @@ import space.opensensor.settings.resources.settings_level_developer
 import space.opensensor.settings.resources.settings_notices
 import space.opensensor.settings.resources.settings_privacy_policy
 import space.opensensor.settings.resources.settings_public_sensors
-import space.opensensor.settings.resources.settings_public_sensors_body
 import space.opensensor.settings.resources.settings_storage
 import space.opensensor.settings.resources.settings_storage_body
 import space.opensensor.settings.resources.settings_text_failed
@@ -259,7 +258,7 @@ internal fun SettingsContent(
             BrandCard {
                 PublicSensorsRow(prefs.showPublicSensors, controller::setShowPublicSensors)
                 if (notSaved == SettingChoice.PUBLIC_SENSORS) NotSaved()
-                Caption(stringResource(Res.string.settings_public_sensors_body), top = 0.dp)
+                Caption(stringResource(settingsCopy.publicSensors), top = 0.dp)
             }
             if (controller.hasStorage) StorageCard(controller, infoButton)
             if (permissions.isNotEmpty()) {

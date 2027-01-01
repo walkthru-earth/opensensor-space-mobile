@@ -169,7 +169,8 @@ What is different.
   first time after you install it again.
 - **What our service keeps of that.** One line for the sensor, with the Thing ID, the version of its key, a check value of
   your yes, the time, and the number of the notice that was on the page. No name and no network address. The line can stay after we took the files
-  down, so that the place stays ended. The service runs at Cloudflare, and both see your IP address. On the page Cloudflare also
+  down, so that the place stays ended. When you say yes and no key follows, the service keeps only a check value of that yes, the
+  number of the notice and the time, with no ID. It deletes them with the next yes of anybody, once an hour has passed. The service runs at Cloudflare, and both see your IP address. On the page Cloudflare also
   checks that a person says yes and not a program.
 - **Storage keys.** The phone holds the keys you type in memory and sends them to your sensor over
   paired Bluetooth. It never stores them, logs them or reads them back. The sensor keeps them.

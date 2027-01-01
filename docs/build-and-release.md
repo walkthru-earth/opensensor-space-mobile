@@ -46,7 +46,7 @@ The repository is public, so standard GitHub-hosted runners, `xcode-27` included
 [free and unlimited](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
 macOS runners are scarce, though, and a job can wait for one, so `verify.yml` runs once per change.
 Pull requests run on `pull_request` only, not again on the branch push. `main` runs on push.
-Changes to `docs/` or Markdown alone skip the gate, except the two privacy policies, which tests read, and files
+Changes to `docs/` or Markdown alone skip the gate, except the three privacy policies, which tests read, and files
 under `composeResources/`, which the apps ship. The one list is `paths` in `verify.yml`. The pre-push hook
 reads it too (`tools/docs_only_push.py`) and skips Gradle when every file changed since `origin/main` is
 such a document. A missing `origin/main`, a commit that is not checked out or an unreadable range still runs it.
@@ -394,7 +394,7 @@ merged manifest to it ([store-compliance.md](store-compliance.md#per-kind-gates-
 | Permission | Why | Runtime? |
 | --- | --- | --- |
 | `BLUETOOTH_SCAN` (`neverForLocation`), `BLUETOOTH_CONNECT` | the BLE pipe | yes |
-| `INTERNET` | LAN sockets to hosts from mDNS `_ossync._tcp` discovery, and anonymous read-only GETs that "Show public sensors" turns off. These are the OpenAQ aggregates feed and the Protomaps PMTiles basemap on `data.source.coop` (`OpenAqAggregatesFeed.DEFAULT_ROOT`, `ui/map` `files/basemap/*.json`), glyphs and sprites from `protomaps.github.io`, and a board template by its footer href on `raw.githubusercontent.com` (`TemplateHrefs`). No other endpoint | – |
+| `INTERNET` | LAN sockets to hosts from mDNS `_ossync._tcp` discovery, and anonymous read-only GETs that "Show public sensors" turns off. These are the OpenAQ aggregates feed and the Protomaps PMTiles basemap on `data.source.coop` (`OpenAqAggregatesFeed.DEFAULT_ROOT`, `ui/map` `files/basemap/*.json`), glyphs and sprites from `protomaps.github.io`, and a board template by its footer href on `raw.githubusercontent.com` (`TemplateHrefs`). Behind the same switch also the two requests to `place.opensensor.space` that get a sensor its place ([a place with nothing typed](devices-and-discovery.md#a-place-with-nothing-typed)), the second a POST after a tap. No other endpoint | – |
 | `ACCESS_NETWORK_STATE` | `SyncTriggers` hears when Wi-Fi arrives, and the map engine asks for its tiles through Android's `HttpEngine`, which needs it. A normal permission | – |
 | `ACCESS_LOCAL_NETWORK` | mDNS + LAN on API 37+; denial leaves BLE working | yes, API 37+ only |
 | `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_DATA_SYNC` + `FOREGROUND_SERVICE_CONNECTED_DEVICE` | `SyncForegroundService` (types `connectedDevice` and `dataSync`) and the worker's `setForeground` | – |
