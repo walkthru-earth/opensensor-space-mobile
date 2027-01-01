@@ -7,7 +7,6 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.Dispatchers
-import space.opensensor.app.BuildConfig
 import space.opensensor.data.local.security.EncryptedPlaceVault
 import space.opensensor.data.local.security.KeystoreText
 import space.opensensor.device.HostedPlace
@@ -22,8 +21,8 @@ import java.io.File
 import java.security.SecureRandom
 import javax.inject.Singleton
 
-/** The way to a hosted place with nothing typed. [ports] is null while the switch in the code is off. */
-class HostedPlaceOffer(val ports: HostedPlacePorts?)
+/** The way to a hosted place with nothing typed. [ports] is null while the switch in the code is off. [receipts] are there in any case. */
+class HostedPlaceOffer(val ports: HostedPlacePorts?, val receipts: PlaceReceipts)
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -37,15 +36,16 @@ object PlaceModule {
         }
     }
 
-    /** One desk for the process, so two screens never ask for a key at the same time. A debug build asks the one for tests. */
+    /** One desk of each store for the process, so two screens never ask for a key at the same time. */
     @Provides
     @Singleton
     fun provideHostedPlaceOffer(receipts: PlaceReceipts, settings: SettingsRepository): HostedPlaceOffer = HostedPlaceOffer(
         if (OFFERS_HOSTED_PLACE) {
-            val place = if (BuildConfig.DEBUG) HostedPlace.DEVELOPMENT else HostedPlace.PRODUCTION
-            HostedPlacePorts(PlaceDesk(place, OkHttpJsonEngine.create()), receipts, settings.showPublicSensors)
+            val engine = OkHttpJsonEngine.create()
+            HostedPlacePorts(HostedPlace.entries.map { PlaceDesk(it, engine) }, receipts, settings.showPublicSensors)
         } else {
             null
         },
+        receipts,
     )
 }

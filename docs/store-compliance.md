@@ -45,7 +45,7 @@ Re-check the linked store pages before each submission. They change yearly.
   the drafted cell when none is chosen. Only the drafted cell is sent, to the owner's sensor, after Save.
   The original fix is never stored or sent. No background location is requested.
   See [device-location.md](device-location.md).
-- The app asks one server of ours, `place.opensensor.space` at Cloudflare, and only to get a place for a sensor
+- The app asks a server of ours at Cloudflare, `place.opensensor.space` or for the store for tests `place-dev.opensensor.space`, and only to get a place for a sensor
   ([below](#the-button-for-a-place)). Discover reads anonymous public files with read-only GETs
   (the OpenAQ aggregates and the basemap on `data.source.coop`, map glyphs and sprites on
   `protomaps.github.io`), all under the "Show public sensors" switch. The switch is
@@ -366,7 +366,8 @@ compares. Apple asks for the types [in the manifest too](https://developer.apple
   network, and the policy says so. The gateway turns its own request log off (`observability` in
   `gateway/wrangler.toml`). The public pages of Cloudflare, read on 2027-01-01, answer a part of the rest. The
   [statistics of the domain](https://developers.cloudflare.com/waf/analytics/security-analytics/) hold a sample of the requests for up to 31 days on
-  each plan below Enterprise, and we can filter it by IP address. The account was not looked at. What Cloudflare keeps for itself
+  each plan below Enterprise, and we can filter it by IP address. So they can hold the IP address of that network together with
+  the address of the file, which has the Thing ID in it, and the policy says that too. The account was not looked at. What Cloudflare keeps for itself
   follows its own privacy policy and was not checked.
 - What stays at Source Cooperative after a removal. Its [infrastructure page](https://docs.source.coop/infrastructure), read
   on 2026-12-28, says that versioning is "Enabled on all buckets", "Non-current versions automatically deleted after 90
@@ -381,7 +382,7 @@ compares. Apple asks for the types [in the manifest too](https://developer.apple
 ### The button for a place
 
 A tap opens a page in the browser. When the person comes back, the app itself sends the Thing UUID and a random receipt to
-`place.opensensor.space`. It does so also without a yes, as the app cannot know that. Walkthru.Earth runs this service at Cloudflare.
+`place.opensensor.space`, or to `place-dev.opensensor.space` when the store for tests is chosen at the Developer level. It does so also without a yes, as the app cannot know that. Walkthru.Earth runs this service at Cloudflare.
 Without a yes the service stores neither the UUID nor the receipt. It counts requests by IP address over 10 seconds, and the statistics of
 Cloudflare can hold the IP address for up to 31 days. After a yes the service asks GitHub and Source Cooperative whether the UUID is public
 already. With the key it stores one line for the sensor with its UUID, the version of the key, a check value of the yes, the time and the number of the notice,

@@ -393,9 +393,13 @@ Other checks owed, with no open issue of their own.
   Fixed. Turn upload on while it is set to Moving. The consent and then the notice show, and nothing is sent before the
   second yes. On a board without a receiver the tap turns upload off first. Look at the notice at the largest text size.
   A native reader checks its Arabic and the Arabic of the other texts about moving and refused files, which are machine drafted.
+- The choice between the public network and the store for tests in Cloud upload. Tests on a computer only (`StoreChoiceTest`, `StorePickerTest`,
+  `HostedPlaceControllerTest`). The gateway for tests was not deployed on 2027-01-01. Once it is, set the level to Developer, choose the store for
+  tests, save a key of it and run a test upload. Then the list must be off with the reason, also after *Forget storage* and after the app was closed. Before a test or a file the other store can still be chosen.
+  A native reader checks the Arabic.
 - **Before the button for a place goes out.** Not run on any phone. Tests on a computer against a stand in for the desk only
   (`HostedPlaceControllerTest`, `PlaceBlockTest`, `EncryptedPlaceVaultTest`), and the Keychain store of the iPhone was only compiled.
-  Use a debug build, which asks the desk for tests, and open that desk first. Run the whole list once on an Android phone and
+  Set the level to Developer and choose the store for tests on the card, and open the desk for tests first. A debug build asks the same desks as a release. Run the whole list once on an Android phone and
   once on an iPhone. The board is paired over Bluetooth, set to Fixed, with a location and no storage.
   1. **The whole way.** Open Cloud upload and tap Open the page. The four characters on the page are the ones in the app. Say
      yes and come back. The app goes on with no tap and says that upload is on. A file arrives in the store for tests.

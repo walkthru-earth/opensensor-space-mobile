@@ -144,18 +144,46 @@ class HostedPlacesTest {
         val vault = MemoryVault()
         var made = 0
         val receipts = PlaceReceipts(vault) { ByteArray(32) { made.toByte() }.also { made++ } }
-        assertNull(receipts.find(THING)?.kept)
-        val first = receipts.findOrMake(THING)
-        assertEquals(first, receipts.findOrMake(THING))
+        assertNull(receipts.find(THING, HostedPlace.PRODUCTION)?.kept)
+        val first = receipts.findOrMake(THING, HostedPlace.PRODUCTION)
+        assertEquals(first, receipts.findOrMake(THING, HostedPlace.PRODUCTION))
         assertEquals(1, made)
-        assertNotEquals(first, receipts.findOrMake(THING.dropLast(1) + "1"), "one for each sensor")
+        assertNotEquals(first, receipts.findOrMake(THING.dropLast(1) + "1", HostedPlace.PRODUCTION), "one for each sensor")
         for (sent in listOf(PlaceTry.Sent(null, null), PlaceTry.Sent(5, null), PlaceTry.Sent(null, 6), PlaceTry.Sent(5, 6))) {
             val kept = checkNotNull(first).copy(sent = sent)
-            assertTrue(receipts.keep(THING, kept))
-            assertEquals(kept, receipts.find(THING)?.kept)
+            assertTrue(receipts.keep(THING, HostedPlace.PRODUCTION, kept))
+            assertEquals(kept, receipts.find(THING, HostedPlace.PRODUCTION)?.kept)
         }
-        assertTrue(receipts.remove(THING))
-        assertNull(receipts.find(THING)?.kept)
+        assertTrue(receipts.remove(THING, HostedPlace.PRODUCTION))
+        assertNull(receipts.find(THING, HostedPlace.PRODUCTION)?.kept)
+    }
+
+    @Test
+    fun eachStoreHasATryOfItsOwnAndTheStoreStaysWhenATryIsDone() = runTest {
+        val vault = MemoryVault()
+        var made = 0
+        val receipts = PlaceReceipts(vault) { ByteArray(32) { made.toByte() }.also { made++ } }
+        assertNull(receipts.tried(THING))
+        assertNull(receipts.used(THING))
+        val tests = receipts.findOrMake(THING, HostedPlace.DEVELOPMENT)
+        assertEquals(HostedPlace.DEVELOPMENT, receipts.tried(THING))
+        assertNull(receipts.find(THING, HostedPlace.PRODUCTION)?.kept)
+        assertNotEquals(tests, receipts.findOrMake(THING, HostedPlace.PRODUCTION))
+        assertNull(receipts.tried(THING), "two tries say nothing")
+        for (place in HostedPlace.entries) {
+            assertTrue(receipts.use(THING, place))
+            assertEquals(place, receipts.used(THING))
+        }
+        assertTrue(receipts.remove(THING, HostedPlace.DEVELOPMENT))
+        assertEquals(HostedPlace.PRODUCTION, receipts.tried(THING))
+        assertEquals(HostedPlace.DEVELOPMENT, receipts.used(THING))
+        vault.fails = true
+        assertNull(receipts.used(THING))
+        assertFalse(receipts.use(THING, HostedPlace.PRODUCTION) || receipts.forget(THING))
+        vault.fails = false
+        receipts.use("another", HostedPlace.PRODUCTION)
+        assertTrue(receipts.forget(THING))
+        assertEquals(setOf("another store"), vault.texts.keys, "nothing of a sensor that is forgotten stays")
     }
 
     /** A second receipt would get no key for a day, so a store that fails once must not lead to one. */
@@ -163,20 +191,20 @@ class HostedPlacesTest {
     fun aStoreThatFailsMakesNoNewReceipt() = runTest {
         val vault = MemoryVault()
         val receipts = PlaceReceipts(vault) { ByteArray(32) }
-        val first = receipts.findOrMake(THING)
+        val first = receipts.findOrMake(THING, HostedPlace.PRODUCTION)
         vault.fails = true
-        assertNull(receipts.find(THING))
-        assertNull(receipts.findOrMake(THING))
-        assertFalse(receipts.keep(THING, checkNotNull(first)))
-        assertFalse(receipts.remove(THING))
+        assertNull(receipts.find(THING, HostedPlace.PRODUCTION))
+        assertNull(receipts.findOrMake(THING, HostedPlace.PRODUCTION))
+        assertFalse(receipts.keep(THING, HostedPlace.PRODUCTION, checkNotNull(first)))
+        assertFalse(receipts.remove(THING, HostedPlace.PRODUCTION))
         vault.fails = false
         // Only the read fails, so a careless second receipt could be written.
         vault.readsFail = true
-        assertNull(receipts.findOrMake(THING))
+        assertNull(receipts.findOrMake(THING, HostedPlace.PRODUCTION))
         vault.readsFail = false
-        assertEquals(first, receipts.findOrMake(THING))
+        assertEquals(first, receipts.findOrMake(THING, HostedPlace.PRODUCTION))
         vault.texts[THING] = "another app"
-        assertNull(receipts.find(THING)?.kept)
+        assertNull(receipts.find(THING, HostedPlace.PRODUCTION)?.kept)
     }
 
     /** What an earlier install left goes once, and a receipt of this install never does. */

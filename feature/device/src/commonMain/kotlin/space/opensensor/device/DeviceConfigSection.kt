@@ -95,6 +95,7 @@ import space.opensensor.device.resources.upload_on_consent_hosted
 import space.opensensor.device.resources.upload_on_consent_moving
 import space.opensensor.device.resources.upload_on_consent_moving_asked
 import space.opensensor.device.resources.upload_retry
+import space.opensensor.device.resources.upload_store_tests_note
 import space.opensensor.device.resources.upload_test
 import space.opensensor.device.resources.upload_test_hosted_button
 import space.opensensor.device.resources.upload_test_hosted_confirm
@@ -191,6 +192,9 @@ sealed interface DeviceConfigAction {
     data object UploadOpen : DeviceConfigAction
     data class UploadPresetChosen(val preset: UploadPreset) : DeviceConfigAction
 
+    /** Which of the two stores of Walkthru.Earth the form and the button use. Nothing is sent. */
+    data class StoreChosen(val place: HostedPlace) : DeviceConfigAction
+
     /** Drafts one non secret upload value as typed. */
     data class UploadValue(val field: UploadField, val value: String) : DeviceConfigAction
     data class UploadCa(val change: CaChange) : DeviceConfigAction
@@ -265,6 +269,7 @@ fun DeviceConfigController.onAction(action: DeviceConfigAction): Boolean {
         is DeviceConfigAction.GpsShown -> showGps(action.shown)
         DeviceConfigAction.UploadOpen -> openUploadForm()
         is DeviceConfigAction.UploadPresetChosen -> chooseUploadPreset(action.preset)
+        is DeviceConfigAction.StoreChosen -> chooseStore(action.place)
         is DeviceConfigAction.UploadValue -> editUpload(action.field, action.value)
         is DeviceConfigAction.UploadCa -> editUploadCa(action.change)
         DeviceConfigAction.UploadClose -> closeUploadForm()
@@ -399,18 +404,19 @@ internal fun consentText(target: UploadTarget): Pair<StringResource, StringResou
     else -> Res.string.upload_on_consent to null
 }
 
-/** The words of one [DeviceConfigDialog.UploadConsent]. [before] is a paragraph ahead of [body], [moving] the one inside it. */
-internal data class ConsentWords(val title: StringResource, val body: StringResource, val button: StringResource, val moving: StringResource? = null, val before: StringResource? = null)
+/** The words of one [DeviceConfigDialog.UploadConsent]. [before] is a paragraph ahead of [body], [moving] the one inside it and [after] the last one. */
+internal data class ConsentWords(val title: StringResource, val body: StringResource, val button: StringResource, val moving: StringResource? = null, val before: StringResource? = null, val after: StringResource? = null)
 
 internal fun consentWords(question: DeviceConfigDialog.UploadConsent): ConsentWords {
     val (body, moving) = consentText(question.target)
     val hosted = UploadPreset.atWalkthru(question.target)
+    val after = Res.string.upload_store_tests_note.takeIf { HostedPlace.of(question.target) == HostedPlace.DEVELOPMENT }
     val before = if (hosted || question.target.placeKnown) null else Res.string.upload_unknown_place
     return when (question.start) {
-        UploadStart.ON -> ConsentWords(Res.string.upload_on_button, body, Res.string.upload_on_button, moving, before)
-        UploadStart.TEST -> ConsentWords(Res.string.upload_test, if (hosted) Res.string.upload_test_hosted_confirm else Res.string.upload_test_unknown_confirm, Res.string.upload_test_hosted_button, before = before)
+        UploadStart.ON -> ConsentWords(Res.string.upload_on_button, body, Res.string.upload_on_button, moving, before, after)
+        UploadStart.TEST -> ConsentWords(Res.string.upload_test, if (hosted) Res.string.upload_test_hosted_confirm else Res.string.upload_test_unknown_confirm, Res.string.upload_test_hosted_button, before = before, after = after)
         // A retry sends the files that wait, as a turn on does.
-        UploadStart.RETRY -> ConsentWords(Res.string.upload_retry, body, Res.string.upload_on_button, moving, before)
+        UploadStart.RETRY -> ConsentWords(Res.string.upload_retry, body, Res.string.upload_on_button, moving, before, after)
     }
 }
 
@@ -445,7 +451,7 @@ fun DeviceConfigDialogs(dialog: DeviceConfigDialog, stored: UploadTarget?, onCon
     val heading = title?.let { stringResource(it) }
         ?: (dialog as DeviceConfigDialog.BoardAction).action.let { it.label?.get(preferredLanguage()) ?: it.field.key }
     val words = consent?.moving?.let { stringResource(body, stringResource(it)) } ?: stringResource(body)
-    val text = listOfNotNull(consent?.before?.let { stringResource(it) }, words).joinToString("\n\n")
+    val text = listOfNotNull(consent?.before?.let { stringResource(it) }, words, consent?.after?.let { stringResource(it) }).joinToString("\n\n")
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = if (dialog == DeviceConfigDialog.Reboot) ({ Icon(AppIcons.RestartAlt, contentDescription = null) }) else null,

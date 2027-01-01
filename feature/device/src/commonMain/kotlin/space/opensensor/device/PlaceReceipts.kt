@@ -54,25 +54,44 @@ data class PlaceTry(val receipt: PlaceReceipt, val sent: Sent? = null) {
     data class Sent(val lastOk: Long?, val testAt: Long?)
 }
 
-/** The tries of this phone, over the [vault]. */
+/**
+ * What this phone keeps of a sensor and the two stores, over the [vault]. One try for each store, and the store that took
+ * a file ([used]), which stays when the try is done.
+ */
 class PlaceReceipts(private val vault: PlaceVault, private val random: () -> ByteArray) {
     /** What the store said, [kept] null for no try. */
     class Found(val kept: PlaceTry?)
 
     /** Null when the store cannot be read. That is not the same as no try, as a second receipt gets no key for a day. */
-    suspend fun find(thing: String): Found? = quietly { Found(vault.read(thing)?.let(::parse)) }
+    suspend fun find(thing: String, place: HostedPlace): Found? = quietly { Found(vault.read(nameOf(thing, place))?.let(::parse)) }
 
-    /** The try of [thing], made now when there is none. It is in the store before this returns. Null when the store fails. */
-    suspend fun findOrMake(thing: String): PlaceTry? {
-        val found = find(thing) ?: return null
-        return found.kept ?: quietly { PlaceTry(PlaceReceipt.of(random())).also { vault.write(thing, write(it)) } }
+    /** The try of [thing] at [place], made now when there is none. It is in the store before this returns. Null when the store fails. */
+    suspend fun findOrMake(thing: String, place: HostedPlace): PlaceTry? {
+        val found = find(thing, place) ?: return null
+        return found.kept ?: quietly { PlaceTry(PlaceReceipt.of(random())).also { vault.write(nameOf(thing, place), write(it)) } }
     }
 
     /** False when the store did not take it. */
-    suspend fun keep(thing: String, kept: PlaceTry): Boolean = quietly { vault.write(thing, write(kept)) } != null
+    suspend fun keep(thing: String, place: HostedPlace, kept: PlaceTry): Boolean = quietly { vault.write(nameOf(thing, place), write(kept)) } != null
 
-    /** The first file went up, or the person removed the sensor from the app. */
-    suspend fun remove(thing: String): Boolean = quietly { vault.remove(thing) } != null
+    /** The first file went up at [place]. */
+    suspend fun remove(thing: String, place: HostedPlace): Boolean = quietly { vault.remove(nameOf(thing, place)) } != null
+
+    /** The one store where a try of [thing] is not done yet. Null for none, for both and when the store fails. */
+    suspend fun tried(thing: String): HostedPlace? = HostedPlace.entries.filter { find(thing, it)?.kept != null }.singleOrNull()
+
+    /** The store that [thing] belongs to. Null when none is known and when the store fails. */
+    suspend fun used(thing: String): HostedPlace? = quietly { vault.read(usedName(thing)).orEmpty() }.let { text -> HostedPlace.entries.firstOrNull { text == "$FORM ${it.product}" } }
+
+    /** False when the store did not take it. */
+    suspend fun use(thing: String, place: HostedPlace): Boolean = quietly { vault.write(usedName(thing), "$FORM ${place.product}") } != null
+
+    /** The person removed the sensor from the app, so nothing of it stays. False when something may be left. */
+    suspend fun forget(thing: String): Boolean = (HostedPlace.entries.map { nameOf(thing, it) } + usedName(thing)).map { quietly { vault.remove(it) } != null }.all { it }
+
+    private fun nameOf(thing: String, place: HostedPlace) = if (place == HostedPlace.PRODUCTION) thing else "$thing ${place.product}"
+
+    private fun usedName(thing: String) = "$thing store"
 
     /** An error of a store can hold what it was given, so none goes on. */
     private suspend fun <T : Any> quietly(block: suspend () -> T): T? = try {

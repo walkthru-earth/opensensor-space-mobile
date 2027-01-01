@@ -106,11 +106,11 @@ internal object IosArchive {
     /** Each known sensor's thing generations, current and older. */
     val thingEpochs: ThingEpochDao get() = database.thingEpochs
 
-    /** Drops the saved cells and the receipts of [things] once their sensor is forgotten, so none stays on the phone. */
+    /** Drops the saved cells and the receipts and stores of [things] once their sensor is forgotten, so none stays on the phone. */
     suspend fun forgetPlaces(things: List<String>) {
         things.forEach {
             places.remove(it)
-            HostedPlaceIos.receipts.remove(it)
+            HostedPlaceIos.receipts.forget(it)
         }
     }
 

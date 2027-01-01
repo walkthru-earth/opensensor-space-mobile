@@ -50,6 +50,7 @@ import space.opensensor.device.resources.place_sending
 import space.opensensor.device.resources.place_sensor_busy
 import space.opensensor.device.resources.place_slow
 import space.opensensor.device.resources.place_test_waits
+import space.opensensor.device.resources.place_tests_closed
 import space.opensensor.device.resources.place_waiting
 import space.opensensor.strings.resources.action_try_again
 import space.opensensor.strings.resources.Res as SharedRes
@@ -66,6 +67,7 @@ internal class PlaceWords(val text: StringResource, val warns: Boolean = false, 
 internal fun placeWords(step: PlaceStep): PlaceWords = when (step) {
     PlaceStep.OFFER -> PlaceWords(Res.string.place_offer, taps = listOf(PlaceTap.OPEN_PAGE to Res.string.place_open))
     PlaceStep.FULL -> PlaceWords(Res.string.place_full)
+    PlaceStep.TESTS_CLOSED -> PlaceWords(Res.string.place_tests_closed)
     PlaceStep.PAGE -> PlaceWords(Res.string.place_page, taps = listOf(PlaceTap.GO_ON to Res.string.place_said_yes, PlaceTap.OPEN_PAGE to Res.string.place_open_again))
     PlaceStep.ASKING -> PlaceWords(Res.string.place_asking, runs = true)
     PlaceStep.WAITING -> PlaceWords(Res.string.place_waiting, runs = true, taps = listOf(PlaceTap.GO_ON to SharedRes.string.action_try_again))
@@ -92,17 +94,23 @@ private val SHOWS_END = setOf(PlaceStep.OFFER, PlaceStep.PAGE, PlaceStep.REFUSED
 /**
  * The way to a place at the store of Walkthru.Earth with nothing typed ([HostedPlaceController]). Nothing while it has
  * no step, as with the switch in the code off, and nothing while the form for a store of one's own is open. It never
- * shows the key, the receipt or the link.
+ * shows the key, the receipt or the link. At the Developer level the store can be chosen also while there is no step, as
+ * the store for tests may take a sensor when the public network does not.
  */
 @Composable
 internal fun PlaceBlock(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -> Unit, modifier: Modifier = Modifier) {
-    val step = state.place.step ?: return
     if (state.upload.form != null) return
+    val step = state.place.step
+    if (step == null) {
+        if (state.place.open && state.level.developer) StorePicker(state, onAction, modifier.padding(top = 12.dp))
+        return
+    }
     val words = placeWords(step)
     val uriHandler = LocalUriHandler.current
     val language = if (appLocale().language == "ar") PlaceLanguage.ARABIC else PlaceLanguage.ENGLISH
     Column(modifier.fillMaxWidth().padding(top = 12.dp).testTag("place-block"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(Res.string.place_offer_title), style = MaterialTheme.typography.titleSmall)
+        StorePicker(state, onAction)
         val text = stringResource(words.text, PLACE_EMAIL)
         // A step follows the one before with no tap, so a screen reader says each one.
         val spoken = Modifier.semantics { liveRegion = LiveRegionMode.Polite }

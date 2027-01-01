@@ -184,6 +184,7 @@ private class DeviceSettingsHolder(address: String, devices: DevicesBridge, link
         readOnReady = true,
         refusals = RefusedConfirmations(settingsRepository::refusedConfirmed, settingsRepository::setRefusedConfirmed),
         place = HostedPlaceIos.ports,
+        receipts = HostedPlaceIos.receipts,
     )
 }
 

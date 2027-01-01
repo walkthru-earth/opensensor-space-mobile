@@ -251,7 +251,7 @@ class DeviceViewModel @AssistedInject constructor(
         snapshot = combine(uiState, sensorRecord) { s, record -> s.toConfigSnapshot(record) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, DeviceConfigSnapshot(address = deviceAddress)),
     )
-    val controller = DeviceConfigController(viewModelScope, configSource, settings.detailLevel, refusals = RefusedConfirmations(settings::refusedConfirmed, settings::setRefusedConfirmed), place = place.ports)
+    val controller = DeviceConfigController(viewModelScope, configSource, settings.detailLevel, refusals = RefusedConfirmations(settings::refusedConfirmed, settings::setRefusedConfirmed), place = place.ports, receipts = place.receipts)
 
     fun disconnect() = repository.disconnect()
 

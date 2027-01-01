@@ -42,7 +42,7 @@ class TripNoticeTest {
 
     /** Both states are drawn on their own. The way from the tick to the button is in `HostedUploadCardTest`, which has a test clock. */
     private fun publishesOnlyWithTheTick(private: String, publish: String, atTheGateway: List<String>, names: String) {
-        val gateway = UploadTarget(kind = UploadKind.S3, s3 = S3Target(S3Flavor.GENERIC, bucket = "walkthru-earth"), endpoint = UploadPreset.HOST_ENDPOINT, hostName = "", hostUrl = "")
+        val gateway = UploadTarget(kind = UploadKind.S3, s3 = S3Target(S3Flavor.GENERIC, bucket = "walkthru-earth"), endpoint = HOST_ENDPOINT, hostName = "", hostUrl = "")
         val product = UploadTarget(kind = UploadKind.SOURCE_COOP, sourceCoop = SourceCoopTarget(account = "walkthru-earth"), hostName = "", hostUrl = "")
         for (scale in listOf(1f, 1.5f, 2f)) {
             for (ticked in listOf(false, true)) {

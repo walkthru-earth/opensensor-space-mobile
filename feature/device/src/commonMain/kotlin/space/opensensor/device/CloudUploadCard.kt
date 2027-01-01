@@ -99,6 +99,7 @@ import space.opensensor.device.resources.upload_err_config
 import space.opensensor.device.resources.upload_err_conflict
 import space.opensensor.device.resources.upload_err_connect
 import space.opensensor.device.resources.upload_err_dns
+import space.opensensor.device.resources.upload_err_dns_tests
 import space.opensensor.device.resources.upload_err_expired
 import space.opensensor.device.resources.upload_err_hosted_collection
 import space.opensensor.device.resources.upload_err_hosted_date
@@ -230,6 +231,9 @@ import space.opensensor.device.resources.upload_state_uploading
 import space.opensensor.device.resources.upload_state_wait_clock
 import space.opensensor.device.resources.upload_state_wait_network
 import space.opensensor.device.resources.upload_state_wait_storage
+import space.opensensor.device.resources.upload_store
+import space.opensensor.device.resources.upload_store_tests
+import space.opensensor.device.resources.upload_store_tests_note
 import space.opensensor.device.resources.upload_style_path
 import space.opensensor.device.resources.upload_style_virtual
 import space.opensensor.device.resources.upload_switch
@@ -271,6 +275,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
     val status = upload.status
     val busy = upload.working || upload.testing
     val gateway = UploadPreset.atGateway(stored)
+    val tests = HostedPlace.of(stored) == HostedPlace.DEVELOPMENT
 
     BrandCard(modifier = modifier.testTag("upload-card")) {
         val title = stringResource(SharedRes.string.upload_title)
@@ -326,12 +331,17 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             StatLine(stringResource(Res.string.upload_field_prefix), drawnValue(stored?.prefix?.ifEmpty { NO_VALUE } ?: NO_VALUE))
             stored?.publicEndpoint?.ifEmpty { null }?.let { StatLine(stringResource(Res.string.upload_field_public_endpoint), drawnValue(it)) }
         }
+        // At each level. The form and the way to a place say it themselves.
+        if (tests && upload.form == null && state.place.step == null) {
+            StatLine(stringResource(Res.string.upload_store), stringResource(Res.string.upload_store_tests))
+            WarningNote(stringResource(Res.string.upload_store_tests_note))
+        }
         status?.let { st ->
             st.queued?.let { StatLine(stringResource(Res.string.upload_queued), it.toString()) }
             if (state.level.detailed) st.done?.let { StatLine(stringResource(Res.string.upload_done), it.toString()) }
             st.lastOk?.let { LastUploadLine(it) }
             st.err?.let { err ->
-                StatLine(stringResource(Res.string.upload_last_error), stringResource(errorText(err, st.code, gateway, st.http)), valueColor = MaterialTheme.colorScheme.error)
+                StatLine(stringResource(Res.string.upload_last_error), stringResource(errorText(err, st.code, gateway, st.http, tests)), valueColor = MaterialTheme.colorScheme.error)
                 if (state.level.developer) {
                     listOfNotNull(st.code, st.http?.toString()).takeIf { it.isNotEmpty() }?.let { StatLine(stringResource(Res.string.upload_error_detail), it.joinToString(" ")) }
                 }
@@ -369,7 +379,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
 
         // Not on an old read. [DeviceUploadController.begin] reads again in any case.
         val canStart = state.canEdit && !busy && !upload.stale
-        UploadTestPanel(upload, canStart, gateway, onAction)
+        UploadTestPanel(upload, canStart, gateway, tests, onAction)
         UploadResultLine(upload)
 
         PlaceBlock(state, onAction)
@@ -477,7 +487,7 @@ private fun presetName(preset: UploadPreset): String =
 
 /** The steps of the test this screen started, each as the board reports it. */
 @Composable
-private fun UploadTestPanel(upload: DeviceUploadState, canAct: Boolean, gateway: Boolean, onAction: (DeviceConfigAction) -> Unit) {
+private fun UploadTestPanel(upload: DeviceUploadState, canAct: Boolean, gateway: Boolean, tests: Boolean, onAction: (DeviceConfigAction) -> Unit) {
     val test = upload.test
     if (!upload.testing && test == null) return
     Spacer(Modifier.height(10.dp))
@@ -490,7 +500,7 @@ private fun UploadTestPanel(upload: DeviceUploadState, canAct: Boolean, gateway:
                     Text(stringResource(Res.string.upload_test_running), style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            if (test != null && test.state == UploadTestState.DONE) TestOutcome(test, gateway)
+            if (test != null && test.state == UploadTestState.DONE) TestOutcome(test, gateway, tests)
             if (test?.createOnly == CreateOnlyOutcome.REJECTED && !gateway) {
                 OutlinePillButton(stringResource(Res.string.upload_create_only_turn_off), onClick = { onAction(DeviceConfigAction.UploadCreateOnlyOff) }, enabled = canAct)
             }
@@ -500,14 +510,14 @@ private fun UploadTestPanel(upload: DeviceUploadState, canAct: Boolean, gateway:
 
 /** The gateway of Walkthru.Earth needs the never overwrite header, so a refusal there is about something else. */
 @Composable
-private fun TestOutcome(test: UploadTest, gateway: Boolean) {
+private fun TestOutcome(test: UploadTest, gateway: Boolean, tests: Boolean) {
     val ok = test.result == UploadTestResult.OK
     Text(
         stringResource(if (ok) Res.string.upload_test_ok else Res.string.upload_test_failed),
         style = MaterialTheme.typography.bodyLarge,
         color = if (ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
     )
-    test.err?.takeIf { !ok }?.let { Text(stringResource(errorText(it, test.code, gateway)), style = MaterialTheme.typography.bodyMedium) }
+    test.err?.takeIf { !ok }?.let { Text(stringResource(errorText(it, test.code, gateway, tests = tests)), style = MaterialTheme.typography.bodyMedium) }
     test.createOnly?.let { outcome ->
         StatLine(
             stringResource(Res.string.upload_field_create_only),
@@ -599,8 +609,8 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
     val editable = state.canEdit && !upload.working && !upload.testing
     var secrets by remember { mutableStateOf(UploadSecrets.NONE) }
     var replacing by remember { mutableStateOf(emptySet<UploadField>()) }
-    // A new provider starts with no keys typed, and so does the form after a plan left with them.
-    LaunchedEffect(form.preset, upload.plansSent) {
+    // A new provider or store starts with no keys typed, and so does the form after a plan left with them.
+    LaunchedEffect(form.preset, state.store.takeIf { form.preset == UploadPreset.HOSTED }, upload.plansSent) {
         secrets = UploadSecrets.NONE
         replacing = emptySet()
     }
@@ -623,9 +633,10 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
             }
             // The app fills its values in, so they are shown and not typed.
             val hosted = preset == UploadPreset.HOSTED
-            TextButton(onClick = { runCatching { uriHandler.openUri(preset.guideUrl) } }) { Text(stringResource(if (hosted) Res.string.upload_hosted_guide else Res.string.upload_provider_guide)) }
+            TextButton(onClick = { runCatching { uriHandler.openUri(HostedPlace.of(draft)?.guide?.takeIf { hosted } ?: preset.guideUrl) } }) { Text(stringResource(if (hosted) Res.string.upload_hosted_guide else Res.string.upload_provider_guide)) }
             if (hosted) {
                 SourceCoopLogo(Modifier.padding(vertical = 6.dp))
+                StorePicker(state, onAction)
                 InfoNote(stringResource(Res.string.upload_hosted_note))
             } else {
                 if (upload.startsFresh && upload.stored?.hasTarget == true) InfoNote(stringResource(Res.string.upload_fresh_note))
@@ -634,6 +645,7 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
 
             val refusal = state.hostedRefusal?.takeIf { UploadPreset.atGateway(draft) }
             refusal?.let { WarningNote(stringResource(refusalText(it))) }
+            OtherStoreNote(state)
             // Before the save, as the card says it only once the target is stored.
             if (refusal == null && hosted && !state.movingAtGateway && state.location.mobility == ThingMobility.MOVING) {
                 WarningNote(stringResource(Res.string.upload_moving_hosted_note))
@@ -774,7 +786,7 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
                 PillButton(
                     stringResource(Res.string.upload_save),
                     onClick = { onAction(DeviceConfigAction.UploadSave(secrets)) },
-                    enabled = editable && !state.snapshot.syncRunning && refusal == null,
+                    enabled = editable && !state.snapshot.syncRunning && refusal == null && !state.formAtOtherStore,
                 )
                 TextButton(onClick = {
                     secrets = UploadSecrets.NONE
@@ -982,10 +994,12 @@ internal fun refusalText(refusal: HostedRefusal): StringResource = when (refusal
  * The words for [error]. The gateway of Walkthru.Earth answers with codes of its own for what it does not take
  * (opensensor-registry `gateway/src/files.ts`), and [code] then says more than the class of the error. Any store
  * may answer [http] 400 with [NOT_ACCEPTED] ("Refused files" in the profile). Newer firmware steps over that file and
- * counts it ([UploadStatus.refused]), v0.1.0 stops at it.
+ * counts it ([UploadStatus.refused]), v0.1.0 stops at it. The host of the store for [tests] has no address before it is set up.
  */
-internal fun errorText(error: UploadError, code: String?, gateway: Boolean, http: Int? = null): StringResource = if (http == 400 && code == NOT_ACCEPTED) {
+internal fun errorText(error: UploadError, code: String?, gateway: Boolean, http: Int? = null, tests: Boolean = false): StringResource = if (http == 400 && code == NOT_ACCEPTED) {
     Res.string.upload_err_not_accepted
+} else if (tests && error == UploadError.DNS) {
+    Res.string.upload_err_dns_tests
 } else {
     when (code.takeIf { gateway }) {
         "MovingThing" -> Res.string.upload_err_hosted_moving

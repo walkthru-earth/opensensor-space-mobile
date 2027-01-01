@@ -86,7 +86,8 @@ For readings and sensor descriptions, the app contacts no other host, even when 
 another. The map is different. These hosts can send a request for a map piece on to another host. That host
 then also sees your IP address and which map pieces were asked for.
 
-The app also asks a service of ours, place.opensensor.space, which runs at Cloudflare. It does so only for a sensor that is
+The app also asks a service of ours, place.opensensor.space, which runs at Cloudflare. For our place for tests it asks
+place-dev.opensensor.space there instead. It does so only for a sensor that is
 set to Fixed, has a location and has no storage yet. It asks when you open the Cloud upload card of that sensor, and when you
 come back to the app from our page for a place. We and Cloudflare then see your IP address. The section Uploads from your sensor says what the app
 sends.
@@ -116,9 +117,14 @@ the phone. This is off until you turn it on for that sensor and confirm. There a
   under its own terms. We do not receive them.
 - **Our place, hosted by source.coop.** If you have no storage, you can ask us for a place. We are Walkthru.Earth,
   the publisher of this app. The files are hosted by source.coop, the site of Source Cooperative, a service of
-  Radiant Earth. We run the place there. It is one shared place for all people, with a folder for each sensor. The
+  Radiant Earth. We run the place there. It is a shared place for all people, with a folder for each sensor. There is a
+  second one for tests, under the same rules. Its files are public too and can be deleted at any time. The app remembers,
+  encrypted on the phone, which of the two a sensor belongs to, until you remove the sensor from the app. An iPhone keeps that
+  when you delete the app, and the app deletes it when it starts for the first time after you install it again. The
   sensor sends its files to a service of ours that runs at Cloudflare, which checks them and passes them on. The service and Cloudflare see the IP address of the network that the sensor uploads
-  from. Our service does not write it to a log of its own. The rule for this
+  from. Our service does not write it to a log of its own. For up to 31 days, Cloudflare shows us statistics of the
+  requests, which can hold that IP address, the time and the address of the file, with the Thing ID in it. What
+  Cloudflare keeps for itself follows its own privacy policy. The rule for this
   place is that everything in it is public under the licence Creative Commons Attribution 4.0, also called CC BY 4.0.
 
 What the sensor uploads is the same for both options, except for moving sensors.
@@ -160,8 +166,8 @@ What is different.
   trips. Ask by email if you do not want that. The list of hosted sensors, by Thing ID, is public on GitHub in both
   cases. Do not write an email address, a street address or a key in the form.
 - **Getting a place in the app.** For a sensor set to Fixed you can get a place without the form. When you open the Cloud
-  upload card, the app asks our service at place.opensensor.space whether new sensors can come in, and sends nothing about
-  you or the sensor. When you tap the button, a page of ours opens in your browser. Its address holds the last four
+  upload card, the app asks our service at place.opensensor.space, or for the place for tests at place-dev.opensensor.space, whether
+  new sensors can come in, and sends nothing about you or the sensor. When you tap the button, a page of ours opens in your browser. Its address holds the last four
   characters of the Thing ID and a check value made from it and a random number. When you come back to the app, it sends the
   Thing ID and the random number to our service, also when you did not say yes, as the app cannot know that. Only after a
   yes does it get the key of the place and turn the upload on. It holds the key in memory and sends it to your sensor over
