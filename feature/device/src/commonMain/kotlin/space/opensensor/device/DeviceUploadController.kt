@@ -72,8 +72,8 @@ internal class DeviceUploadController(
     private val location: () -> DeviceLocationState,
     /** What the phone knows of the two stores for the sensor of this link. */
     private val stores: () -> StoreChoice,
-    /** Notes what went up at the target before, as read just now, when the app sets the sensor up for a store ([StoreKeeper.mark]). */
-    private val mark: suspend (DeviceUploadState) -> Unit,
+    /** Notes the store that took a file, from what was just read ([StoreKeeper.watch]). */
+    private val watch: suspend (DeviceUploadState) -> Unit,
     /** Reads page 1 now, for [begin]. Null when it cannot be read. */
     private val freshLocation: suspend () -> DeviceLocationState?,
     private val nowEpochS: () -> Long,
@@ -437,7 +437,7 @@ internal class DeviceUploadController(
                 // The pairing can have changed while it waited.
                 val stop = testInTheWay(status) ?: keysStopped(plan)
                 // The board can have sent its first file since the card was read.
-                mark(_state.value.copy(status = status))
+                watch(_state.value.copy(status = status))
                 val other = atOtherStore(place)
                 update(gen) { it.copy(status = it.status.readBack(status), working = stop == null && !other, result = stop) }
                 if (stop != null || other) return@launchOnLink
@@ -481,7 +481,7 @@ internal class DeviceUploadController(
             }
             val status = readStatusQuietly()
             // This commit turned upload off, so what went up while it was on its way went to the target before.
-            if (place != null && target?.on == false && status != null && gen == generation) mark(_state.value.copy(status = status))
+            if (place != null && target?.on == false && status != null && gen == generation) _state.value.let { watch(it.copy(stored = it.stored?.copy(on = false), status = status)) }
             update(gen) {
                 it.copy(
                     working = false,
@@ -541,7 +541,7 @@ internal class DeviceUploadController(
         // A sensor ID is never in both stores, and another phone may have set up the other one.
         val other = HostedPlace.of(stored.takeIf { it.hasTarget })?.takeIf { it != HostedPlace.of(draft) }
         if (other != null && (stored.complete == true || status.lastOk != null)) return PlaceGiven.NOT_FOR_THIS
-        mark(_state.value.copy(stored = stored, status = status))
+        watch(_state.value.copy(stored = stored, status = status))
         if (atOtherStore(HostedPlace.of(draft))) return PlaceGiven.NOT_FOR_THIS
         // The board keeps a certificate between two generic targets, and would trust only that one here.
         val sent = if (stored.caSet == true) draft.copy(ca = CaChange.Clear) else draft

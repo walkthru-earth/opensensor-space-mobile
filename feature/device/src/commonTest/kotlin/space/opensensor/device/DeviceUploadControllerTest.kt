@@ -59,6 +59,8 @@ import space.opensensor.device.resources.upload_on_consent_hosted
 import space.opensensor.device.resources.upload_on_consent_moving
 import space.opensensor.device.resources.upload_on_consent_moving_asked
 import space.opensensor.device.resources.upload_retry
+import space.opensensor.device.resources.upload_store_file_binds
+import space.opensensor.device.resources.upload_store_test_binds
 import space.opensensor.device.resources.upload_test
 import space.opensensor.device.resources.upload_test_hosted_button
 import space.opensensor.device.resources.upload_test_hosted_confirm
@@ -2985,14 +2987,14 @@ class DeviceUploadControllerTest {
     fun eachStartAsksWithTheWordsOfItsPlace() {
         fun words(start: UploadStart, target: UploadTarget) = consentWords(DeviceConfigDialog.UploadConsent(start, target))
         val unknown = hostedTarget.copy(hostName = null)
-        assertEquals(ConsentWords(Res.string.upload_test, Res.string.upload_test_hosted_confirm, Res.string.upload_test_hosted_button), words(UploadStart.TEST, hostedTarget))
+        assertEquals(ConsentWords(Res.string.upload_test, Res.string.upload_test_hosted_confirm, Res.string.upload_test_hosted_button, binds = Res.string.upload_store_test_binds, place = HostedPlace.PRODUCTION), words(UploadStart.TEST, hostedTarget))
         assertEquals(
             ConsentWords(Res.string.upload_test, Res.string.upload_test_unknown_confirm, Res.string.upload_test_hosted_button, before = Res.string.upload_unknown_place),
             words(UploadStart.TEST, ownStore.copy(hostName = null)),
         )
         assertEquals(Res.string.upload_test_hosted_confirm, words(UploadStart.TEST, unknown).body, "its endpoint still tells")
         for ((start, title) in listOf(UploadStart.ON to Res.string.upload_on_button, UploadStart.RETRY to Res.string.upload_retry)) {
-            assertEquals(ConsentWords(title, Res.string.upload_on_consent_hosted, Res.string.upload_on_button, moving = Res.string.upload_on_consent_moving_asked), words(start, hostedTarget))
+            assertEquals(ConsentWords(title, Res.string.upload_on_consent_hosted, Res.string.upload_on_button, moving = Res.string.upload_on_consent_moving_asked, binds = Res.string.upload_store_file_binds, place = HostedPlace.PRODUCTION), words(start, hostedTarget))
             assertEquals(ConsentWords(title, Res.string.upload_on_consent, Res.string.upload_on_button), words(start, ownStore))
             assertEquals(ConsentWords(title, Res.string.upload_on_consent, Res.string.upload_on_button, before = Res.string.upload_unknown_place), words(start, ownStore.copy(endpoint = null)))
         }

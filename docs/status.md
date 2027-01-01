@@ -396,7 +396,7 @@ Other checks owed, with no open issue of their own.
 - The choice between the public network and the store for tests in Cloud upload. Tests on a computer only (`StoreChoiceTest`, `StorePickerTest`,
   `HostedPlaceControllerTest`). The gateway for tests is deployed since 2027-01-01, and no phone and no board has run this. Set the level to Developer, choose the store for
   tests, save a key of it and run a test upload. Then the list must be off with the reason, also after *Forget storage* and after the app was closed. Before a test or a file the other store can still be chosen.
-  Once more with a board that sent files to a store of its owner. Save the store for tests, leave the screen and open it again with no restart of the board. The list must still be on.
+  Once more with a board that sent files to a store of its owner. Save the store for tests, leave the screen and open it again with no restart of the board. The list must still be on. Do it while the board sends files too, and wait for a minute after the save.
   A native reader checks the Arabic.
 - **Before the button for a place goes out.** Not run on any phone. Tests on a computer against a stand in for the desk only
   (`HostedPlaceControllerTest`, `PlaceBlockTest`, `EncryptedPlaceVaultTest`), and the Keychain store of the iPhone was only compiled.
