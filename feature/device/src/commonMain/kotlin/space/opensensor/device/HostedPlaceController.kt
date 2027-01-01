@@ -254,8 +254,8 @@ internal class HostedPlaceController(
         val (thing, place) = want
         at = place
         // Without its receipt a try cannot go on, and a new receipt gets no key for a day.
-        val started = (ports.receipts.find(thing, place) ?: return).kept != null
-        // The key ended after the first file, so the receipt is gone too and the desk has no new key.
+        val started = (ports.receipts.find(thing, place) ?: return).kept?.done == false
+        // The key ended after the first file, and then the desk has no new key for the receipt.
         if (ended(upload.state.value.status) && !started) return step(PlaceStep.ENDED)
         // Somebody who said yes already gets the key whatever the desk says about itself, and the yes ends after an hour.
         if (started) return step(PlaceStep.PAGE)
@@ -387,20 +387,21 @@ internal class HostedPlaceController(
         return ports.receipts.keep(thing, place, kept.copy(sent = PlaceTry.Sent(status.lastOk, status.test?.at)))
     }
 
-    /** Deletes the receipt once page 11 shows the first file at this place after the key went there. */
+    /** The try is done once page 11 shows the first file at this place after the key went there. Its receipt stays. */
     private suspend fun settle(thing: String, upload: DeviceUploadState) {
         val status = upload.status ?: return
         if (status.lastOk == null && status.test?.result != UploadTestResult.OK) return
         val place = placeOf(thing, upload.stored) ?: return
         if (unwatched == Want(thing, place)) return
         val found = ports.receipts.find(thing, place) ?: return
-        val sent = found.kept?.sent
-        if (sent == null) {
+        val kept = found.kept
+        val sent = kept?.sent
+        if (sent == null || kept.done) {
             unwatched = Want(thing, place)
             return
         }
         val now = PlaceTry.Sent(status.lastOk, status.test?.takeIf { it.result == UploadTestResult.OK }?.at)
-        if (now.isAfter(sent)) ports.receipts.remove(thing, place)
+        if (now.isAfter(sent)) ports.receipts.keep(thing, place, kept.copy(done = true))
     }
 
     companion object {

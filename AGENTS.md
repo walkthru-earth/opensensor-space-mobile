@@ -70,7 +70,7 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
   The two hosted stores, the public network and the one for tests, follow from one choice at the Developer level, and a sensor ID is never in both (`StoreChoice`).
   For a hosted place the key ID is the Thing UUID, which the app fills in, and the owner types the secret only, or the desk
   gives it to the app after the yes on its page. That yes is the consent for exactly the target set with it.
-  The receipt of that try is kept in the encrypted store of the phone alone, until the first file went up. Neither goes into a log,
+  The receipt of that try is kept in the encrypted store of the phone alone, until the person removes the sensor from the app or the board has a new UUID. Neither goes into a log,
   a message, an exception, a saved state, the clipboard or a backup.
 - Location permission is foreground and approximate only, asked from "Near me" on Discover or "Use phone
   location" on the area map of setup and Device settings. The coarse fix becomes a resolution 8 cell in

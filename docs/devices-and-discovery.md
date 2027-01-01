@@ -788,11 +788,15 @@ becomes `things/` later, and that needs a release of the app.
   first file a sensor can still change, on purpose. The card says that Save moves it, and Save reads page 11 once more.
 - **What the phone remembers.** The store that a sensor belongs to, in the encrypted store beside the receipts (`PlaceReceipts.used`). It is
   written when page 11 shows a file or a good test, which writes files too, at a target of that store. `last_ok` counts since the start of the board and no commit resets it,
-  so one that was there before the target changed does not count (`StoreKeeper`). Removing the sensor from the app deletes it.
+  so one that was there before the target changed does not count (`StoreKeeper`). On Save, and when the button sets the place, the phone keeps `last_ok` and the time of
+  the last good test in the same place (`PlaceReceipts.mark`), so this also holds after the screen or the app was closed. After a restart of the board `last_ok` is empty, and
+  `taken` above 0 while upload is on proves the same, as the store has files of this sensor then. Removing the sensor from the app deletes all of it, and so does a new UUID of the board.
+- **A target of the other store.** Another phone, which does not know where a sensor belongs, can still set it up for the other store. This phone then starts no
+  upload, no test and no retry there, and the card says so and how to go back (`DeviceConfigUiState.storedAtOtherStore`). Turning upload off always works.
+- **Leaving the store for tests below Developer.** There is no list there. *Forget storage* and a new setup give the public network, as long as no file went up, and the card says it.
 - **What nobody checks.** Another phone does not know what this one saw, and neither does this one after the app was installed anew. The page and the state of a desk do not know it either. Only the request for
   the key does, once both desks look at both sides, and its 403 never says why. So after a 403 the card says that the sensor may have a place already, here or in the other store.
-- **Not set up yet.** The gateway and the desk for tests have no address until their owner deploys them. Then the board says `dns`, and the
-  card says that the store for tests may not be set up yet and that the files stay on the sensor. The button says the same in its own words
+- **Not reached.** When the board says `dns` at the store for tests, the card names that store and says that the files stay on the sensor. While its desk is closed or gives no answer, the button says so
   (`PlaceStep.TESTS_CLOSED`). For the public network it stays silent.
 
 #### A place with nothing typed
@@ -811,7 +815,7 @@ The server side is the desk of walkthru-earth/opensensor-registry, and the part 
 | 2 | It opens the page of the desk in the browser. The link has a SHA-256 over the UUID and the receipt, and the last four characters of the UUID, which the app shows too | `HostedPlace.page` |
 | 3 | When the person comes back, or by a tap, it asks the desk for the key with the UUID and the receipt. It cannot know whether there was a yes, so it asks without one too | `PlaceDesk.key` |
 | 4 | It turns upload off, sends the place with the key over paired Bluetooth, reads it back and turns upload on | `DeviceUploadController.givePlace` |
-| 5 | It deletes the receipt when page 11 shows the first file after step 4, or when the person removes the sensor from the app | `HostedPlaceController` |
+| 5 | It marks the try as done when page 11 shows the first file after step 4, and keeps the receipt. It deletes the receipt when the person removes the sensor from the app or the board has a new UUID | `HostedPlaceController`, `PlaceReceipts.forget` |
 
 - **When it shows.** Page 1 says Fixed and has a cell, page 9 has `public_endpoint`, and the board has no target, or this phone has
   an unfinished try there. A store of the owner that lost its keys is still theirs, so it gets no button. The card asks
@@ -825,6 +829,7 @@ The server side is the desk of walkthru-earth/opensensor-registry, and the part 
   Bluetooth, and waits up to 10 seconds for a link that comes back after the browser.
 - **A key for one sensor only.** The app looks at the Thing UUID of the link again right before each request that sets the place, and stops when
   it is another one. A new UUID on a link that stays ready also counts as a new sensor, so everything is read again.
+- **The receipt stays.** Only it shows later that this phone got the place, which a fixed sensor that starts to move will need. That page is not built yet.
 - **The same receipt for each new try.** The app can be killed at any moment. With another receipt the desk gives no key
   for a day, so a store that cannot be read makes no new one.
 - **What is where.** The key is in memory from the answer until the board has it. The receipt is in the encrypted store and in

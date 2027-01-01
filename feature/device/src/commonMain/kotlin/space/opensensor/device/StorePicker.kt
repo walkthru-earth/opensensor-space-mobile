@@ -31,6 +31,7 @@ import space.opensensor.device.resources.upload_store_new_id
 import space.opensensor.device.resources.upload_store_other
 import space.opensensor.device.resources.upload_store_public
 import space.opensensor.device.resources.upload_store_public_hint
+import space.opensensor.device.resources.upload_store_stored_other
 import space.opensensor.device.resources.upload_store_tests
 import space.opensensor.device.resources.upload_store_tests_hint
 import space.opensensor.device.resources.upload_store_tests_note
@@ -79,7 +80,8 @@ internal fun StorePicker(state: DeviceConfigUiState, onAction: (DeviceConfigActi
                 }
             }
             state.leavesStore?.let { WarningNote(stringResource(Res.string.upload_store_leaves, stringResource(storeName(it)))) }
-            if (!state.formAtOtherStore) StoreLockNote(state)
+            // Said once, as the other notes have it too.
+            if (!state.formAtOtherStore && (state.upload.form != null || state.storedAtOtherStore == null)) StoreLockNote(state)
         }
         if (state.store == HostedPlace.DEVELOPMENT) WarningNote(stringResource(Res.string.upload_store_tests_note))
     }
@@ -91,6 +93,15 @@ internal fun OtherStoreNote(state: DeviceConfigUiState) {
     if (!state.formAtOtherStore) return
     WarningNote(stringResource(Res.string.upload_store_other))
     StoreLockNote(state)
+}
+
+/** On the card at each level. Another phone can set up the store that this sensor does not belong to, and this one starts nothing there. */
+@Composable
+internal fun StoredAtOtherStoreNote(state: DeviceConfigUiState) {
+    val at = state.storedAtOtherStore ?: return
+    WarningNote(stringResource(Res.string.upload_store_stored_other, stringResource(storeName(at))))
+    // An open form has it below.
+    if (state.upload.form == null) StoreLockNote(state)
 }
 
 /** Why this sensor stays at the store that took its files, and what the way to the other one is. */

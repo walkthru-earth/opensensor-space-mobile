@@ -206,12 +206,13 @@ class HostedPlaceControllerTest {
         assertTrue(target.on == true && target.holds(HostedPlace.PRODUCTION.draft(THING)))
         assertPrivate(c)
 
-        // The receipt stays until the first file is there.
-        assertEquals(1, tries.size)
+        // The receipt stays also after the first file, and the try is done then.
+        assertEquals(listOf(false), tries.values.map { it.endsWith(" done") })
         source.status = source.status.copy(state = UploadState.IDLE, lastOk = NOW_S)
         c.retryUploadRead()
         advanceTimeBy(1_000)
-        assertEquals(emptyMap(), tries)
+        assertEquals(listOf(true), tries.values.map { it.endsWith(" done") })
+        assertPrivate(c)
         assertEquals(1, desk.keyRequests)
     }
 
@@ -713,9 +714,9 @@ class HostedPlaceControllerTest {
         assertEquals(PlaceStep.ON, c.step)
     }
 
-    /** `last_ok` from before, or a file that went to another place, keeps the receipt. */
+    /** `last_ok` from before, or a file that went to another place, is not the first file. */
     @Test
-    fun theReceiptGoesWithTheFirstFileAfterTheKeyOnly() = runTest {
+    fun theTryIsDoneWithTheFirstFileAfterTheKeyOnly() = runTest {
         for ((name, file) in mapOf<String, (UploadSource) -> Unit>(
             "a file" to { s -> s.status = s.status.copy(lastOk = NOW_S + 1) },
             "a test" to { s -> s.status = s.status.copy(test = UploadTest(UploadTestState.DONE, UploadTestResult.OK, at = NOW_S + 1)) },
@@ -729,19 +730,20 @@ class HostedPlaceControllerTest {
             assertEquals(PlaceStep.ON, c.step, name)
             c.retryUploadRead()
             advanceTimeBy(1_000)
-            assertEquals(1, tries.size, "$name was there before")
+            assertFalse(tries.values.single().endsWith(" done"), "$name was there before")
             val here = source.target
             file(source)
             source.commitFromAnotherLink("mine")
             c.retryUploadRead()
             advanceTimeBy(1_000)
-            assertEquals(1, tries.size, "$name went elsewhere")
+            assertFalse(tries.values.single().endsWith(" done"), "$name went elsewhere")
             source.target = here
             // The app was closed in between.
             opened(source)
             advanceTimeBy(1_000)
-            assertEquals(emptyMap(), tries, name)
+            assertTrue(tries.values.single().endsWith(" done"), name)
             desk.aDayLater()
+            vault.texts.clear()
         }
     }
 
@@ -754,10 +756,37 @@ class HostedPlaceControllerTest {
         advanceTimeBy(1_000)
         source.status = source.status.copy(state = UploadState.STOPPED, err = UploadError.AUTH, code = "InvalidAccessKeyId")
         assertEquals(PlaceStep.PAGE, opened(source).step, "the receipt is still good")
-        vault.texts.clear()
+        source.status = source.status.copy(lastOk = NOW_S)
+        opened(source)
+        advanceTimeBy(1_000)
+        assertEquals(1, tries.size)
         desk.asked.clear()
         assertEquals(PlaceStep.ENDED, opened(source).step)
         assertEquals(emptyList(), desk.asked)
+    }
+
+    /** The receipt is the only thing that shows that this phone got the place, so it never changes for this sensor. */
+    @Test
+    fun theReceiptStaysAfterTheFirstFileAndANewTryHasTheSame() = runTest {
+        val source = source()
+        val c = opened(source)
+        c.page()
+        c.placeInFront(true)
+        advanceTimeBy(1_000)
+        source.status = source.status.copy(lastOk = NOW_S)
+        c.retryUploadRead()
+        advanceTimeBy(1_000)
+        val receipt = tries.values.single().split(' ')[1]
+        c.requestForgetUpload()
+        c.confirm()
+        advanceTimeBy(1_000)
+        source.target = source.target?.copy(publicEndpoint = "")
+        val again = opened(source)
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.OFFER, again.step, "no try is under way")
+        again.page()
+        assertEquals(receipt, tries.values.single().split(' ')[1])
+        assertEquals(links.first(), links.last(), "the same proof")
     }
 
     @Test
@@ -799,14 +828,30 @@ class HostedPlaceControllerTest {
         source.status = source.status.copy(state = UploadState.IDLE, lastOk = NOW_S)
         c.retryUploadRead()
         advanceTimeBy(1_000)
-        assertEquals(emptyMap(), tries)
+        assertTrue(tries.values.single().endsWith(" done"))
         assertEquals(HostedPlace.DEVELOPMENT, c.state.value.stores.used)
-        assertEquals(1, vault.texts.size, "the store stays known")
+        assertEquals(2, vault.texts.size, "the store and the receipt stay")
         c.chooseStore(HostedPlace.PRODUCTION)
         assertEquals(HostedPlace.DEVELOPMENT, c.state.value.store)
     }
 
-    /** The gateway and the desk for tests may not be there yet. That has words, and the public network has none as before. */
+    /** The sensor sent files to a store of its owner, who forgot it then. The board still counts them. */
+    @Test
+    fun aFileFromBeforeTheButtonDoesNotCountOnANewScreen() = runTest {
+        val source = source()
+        source.status = source.status.copy(lastOk = NOW_S - 10)
+        val c = opened(source)
+        c.openPlacePage(PlaceLanguage.ENGLISH) { links.add(it) }
+        c.placeInFront(false)
+        desk.sayYes(links.single())
+        c.placeInFront(true)
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.ON, c.step)
+        assertNull(c.state.value.stores.used)
+        assertNull(opened(source).state.value.stores.used)
+    }
+
+    /** The desk for tests may be closed or give no answer. That has words, and the public network has none as before. */
     @Test
     fun aStoreForTestsThatIsNotThereSaysSo() = runTest {
         for (state in listOf("closed", "other")) {

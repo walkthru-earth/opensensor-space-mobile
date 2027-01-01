@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import space.opensensor.data.protocol.UploadStatus
 import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.data.protocol.UploadTestResult
 
@@ -58,11 +59,16 @@ internal class StoreKeeper(
 
     private var watched: Watched? = null
 
+    /** What an earlier screen or start of the app kept with [mark]. */
+    private var marked: PlaceTry.Sent? = null
+
     init {
         scope.launch {
             snapshot.map { it.info?.thing }.filterNotNull().distinctUntilChanged().collectLatest { thing ->
                 watched = null
+                marked = null
                 _state.value = StoreChoice(thing)
+                marked = receipts?.marked(thing)
                 val used = receipts?.used(thing)
                 val tried = receipts?.tried(thing)
                 _state.update { it.copy(loaded = true, tried = tried, used = used) }
@@ -89,17 +95,36 @@ internal class StoreKeeper(
 
     /**
      * Page 11 counts since the start of the board and a commit does not reset it. So a success from before the target
-     * changed says nothing about the new one. One that was there at the first look counts, as nobody knows better.
+     * changed says nothing about the new one, also when the phone saw the change on an earlier screen ([mark]). One that
+     * was there at the first look and has no mark counts, as nobody knows better.
+     *
+     * `taken` comes back after a restart of the board, unlike `last_ok`. Above 0 the store has files of this sensor, at
+     * the destination the board sends to. It counts only while upload is on, as right after a commit page 11 can still
+     * show the number of the target before, and a commit for a store turns upload off.
      */
     suspend fun watch(upload: DeviceUploadState) {
+        if (!_state.value.loaded) return
         val stored = upload.stored ?: return
         val status = upload.status ?: return
-        val now = PlaceTry.Sent(status.lastOk, status.test?.takeIf { it.result == UploadTestResult.OK }?.at)
-        val seen = watched?.takeIf { it.gen == stored.gen } ?: Watched(stored.gen, watched?.last ?: NOTHING, now).also { watched = it }
+        val now = sentOf(status)
+        val seen = watched?.takeIf { it.gen == stored.gen } ?: Watched(stored.gen, watched?.last ?: marked ?: NOTHING, now).also { watched = it }
         seen.last = now
         val place = HostedPlace.of(stored) ?: return
-        if (now.isAfter(seen.before)) upload.thing?.let { use(it, place) }
+        if (now.isAfter(seen.before) || (stored.on == true && (status.taken ?: 0) > 0)) upload.thing?.let { use(it, place) }
     }
+
+    /**
+     * The app sets the sensor up for a store now, and [upload] is the target before that with page 11 read just now. What
+     * went up till here belongs to that target. Kept on the phone, as the next look can be one of a new screen.
+     */
+    suspend fun mark(upload: DeviceUploadState) {
+        watch(upload)
+        val thing = upload.thing ?: return
+        val status = upload.status ?: return
+        if (of(thing).used == null) receipts?.mark(thing, sentOf(status))
+    }
+
+    private fun sentOf(status: UploadStatus) = PlaceTry.Sent(status.lastOk, status.test?.takeIf { it.result == UploadTestResult.OK }?.at)
 
     private companion object {
         val NOTHING = PlaceTry.Sent(null, null)

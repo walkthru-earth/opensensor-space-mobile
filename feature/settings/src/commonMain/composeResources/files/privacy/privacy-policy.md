@@ -119,7 +119,8 @@ the phone. This is off until you turn it on for that sensor and confirm. There a
   the publisher of this app. The files are hosted by source.coop, the site of Source Cooperative, a service of
   Radiant Earth. We run the place there. It is a shared place for all people, with a folder for each sensor. There is a
   second one for tests, under the same rules. Its files are public too and can be deleted at any time. The app remembers,
-  encrypted on the phone, which of the two a sensor belongs to, until you remove the sensor from the app. An iPhone keeps that
+  encrypted on the phone, which of the two a sensor belongs to, and until its first file there the times of its last upload and
+  test from before you set the place up. That stays until you remove the sensor from the app or the sensor has a new Thing ID. An iPhone keeps that
   when you delete the app, and the app deletes it when it starts for the first time after you install it again. The
   sensor sends its files to a service of ours that runs at Cloudflare, which checks them and passes them on. The service and Cloudflare see the IP address of the network that the sensor uploads
   from. Our service does not write it to a log of its own. For up to 31 days, Cloudflare shows us statistics of the
@@ -171,8 +172,9 @@ What is different.
   characters of the Thing ID and a check value made from it and a random number. When you come back to the app, it sends the
   Thing ID and the random number to our service, also when you did not say yes, as the app cannot know that. Only after a
   yes does it get the key of the place and turn the upload on. It holds the key in memory and sends it to your sensor over
-  paired Bluetooth. It keeps the random number encrypted on the phone until the first file went up or you
-  remove the sensor from the app. An iPhone keeps it when you delete the app, and the app deletes it when it starts for the
+  paired Bluetooth. It keeps the random number encrypted on the phone, also after the first file went up, as only that number
+  shows later that this phone got the place. It deletes the number when you remove the sensor from the app or when the sensor
+  has a new Thing ID. An iPhone keeps it when you delete the app, and the app deletes it when it starts for the
   first time after you install it again.
 - **What our service keeps of that.** Without a yes, it stores neither the Thing ID nor the random number. After a yes
   and its key, it stores one line for the sensor, with the Thing ID, the version of its key, a check value of your yes,
@@ -220,7 +222,8 @@ How to stop and how to remove files.
 
 ## Retention and deletion
 
-Forget removes a sensor's saved record, Wi-Fi token, Auto-sync setting and map pin from the app.
+Forget removes a sensor's saved record, Wi-Fi token, Auto-sync setting and map pin from the app, and what the app
+remembers of our two places for it.
 Readings already collected stay on your phone until you clear the app's storage or uninstall the app.
 Settings can also remove old format files and clear the History and map caches. There is no account to
 delete. Files that a sensor uploaded to our place at source.coop stay public until they are taken down. The

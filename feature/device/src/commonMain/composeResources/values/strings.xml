@@ -250,10 +250,12 @@
     <string name="upload_store_tests">For tests</string>
     <string name="upload_store_tests_hint">%1$s. To try things out. Its files are public too and can go at any time.</string>
     <string name="upload_store_tests_note">This is the store for tests. Its files are public too, and they can be deleted at any time. Use the public network for a sensor that stays.</string>
+    <string name="upload_store_tests_leave">As long as no file has gone there, this sensor can still move. Tap Forget storage, then Set up storage, and it gets the public network.</string>
     <string name="upload_store_leaves">The sensor is set up for the store “%1$s” now. As far as this phone knows, no file has gone there. Save moves it to the other store. After its first file it stays where it is.</string>
     <string name="upload_store_used">This sensor already sent files to the store “%1$s”. One sensor id is never in both stores, so for the other one it needs a new id. Only a factory reset over the USB port gives it one. That also deletes its settings, Wi-Fi and pairing. The files on its card stay.</string>
     <string name="upload_store_new_id">How to reset the sensor</string>
     <string name="upload_store_other">These values lead to the other store, so they cannot be saved on this sensor.</string>
+    <string name="upload_store_stored_other">The sensor is set up for the store “%1$s” now, and it belongs to the other one. This phone starts no upload and no test there. If Upload files is on, turn it off. Change storage brings it back to its own store.</string>
     <string name="upload_hosted_needs_update">This sensor needs a software update first</string>
     <string name="upload_hosted_mobility_unknown">The app could not read whether this sensor is set to Fixed or Moving</string>
     <string name="upload_hosted_no_receiver">This sensor is set to Moving and has no GPS, so its files would carry no location. This place is for it only when it is set to Fixed.</string>
@@ -388,7 +390,7 @@
     <string name="upload_err_server">The store had an error</string>
     <string name="upload_err_sts">Could not get a session key</string>
     <string name="upload_err_dns">Could not find the store</string>
-    <string name="upload_err_dns_tests">Could not find the store for tests. It may not be set up yet. The files stay on the sensor.</string>
+    <string name="upload_err_dns_tests">Could not find the store for tests. The files stay on the sensor.</string>
     <string name="upload_err_connect">Could not reach the store</string>
     <string name="upload_err_tls">The secure connection failed</string>
     <string name="upload_err_timeout">The store did not answer in time</string>

@@ -242,6 +242,8 @@ class DevicesBridge internal constructor(
     private val latestDay: (thing: String) -> Flow<LatestDay?> = { flowOf(null) },
     /** Drops the saved Discover cells of a forgotten sensor's things, current and older. */
     private val forgetPlaces: suspend (things: List<String>) -> Unit = {},
+    /** Drops the receipt and the store of a hosted place of a Thing whose board has a new UUID. Its files and cells stay. */
+    private val thingGone: suspend (thing: String) -> Unit = {},
     /** Drops the phone only nickname of a forgotten sensor. */
     private val forgetSettings: suspend (id: String) -> Unit = {},
     /** The sensors whose setup wizard opened by itself and was closed. */
@@ -389,6 +391,7 @@ class DevicesBridge internal constructor(
             SensorName.onConnect(previous?.name, name, device)
         }
         save(IosKnown.remember(records.value, KnownRecord(peripheral, right, thing, device.lowercase(), now(), older, firmware)))
+        if (decision.thingChanged) expected?.thing?.let { gone -> forgetScope.launch { thingGone(gone) } }
         return SensorOpenResult(true, null, staleCredential?.device)
     }
 

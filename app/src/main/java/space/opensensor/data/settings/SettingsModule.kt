@@ -63,7 +63,7 @@ fun interface DeveloperLevel {
 interface SensorSettings {
     suspend fun forget(address: String)
 
-    /** The same for what the phone keeps by the Thing UUID, the receipt of a hosted place. */
+    /** The same for what the phone keeps by the Thing UUID, the receipt and the store of a hosted place. Also when the board has a new UUID. */
     suspend fun forgetThing(thing: String)
 
     /** Bonded Bluetooth [refused] the identity of [address], or accepted it again. */
