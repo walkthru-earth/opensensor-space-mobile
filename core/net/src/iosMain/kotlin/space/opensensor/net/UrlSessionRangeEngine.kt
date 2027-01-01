@@ -92,7 +92,7 @@ class UrlSessionRangeEngine(private val session: NSURLSession, private val follo
  * calls it on its serial delegate queue, so its state needs no lock.
  */
 @OptIn(ExperimentalForeignApi::class)
-private class BodyCollector(
+internal class BodyCollector(
     private val url: String,
     private val limit: BodyLimit,
     private val followRedirects: Boolean,

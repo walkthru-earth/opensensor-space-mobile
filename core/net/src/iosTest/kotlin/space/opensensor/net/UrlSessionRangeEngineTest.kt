@@ -5,6 +5,7 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.runBlocking
+import platform.Foundation.HTTPMethod
 import platform.Foundation.NSCachedURLResponse
 import platform.Foundation.NSData
 import platform.Foundation.NSHTTPURLResponse
@@ -49,8 +50,10 @@ class StubUrlProtocol @OverrideInit constructor(
             "Range" to request.valueForHTTPHeaderField("Range"),
             "If-Range" to request.valueForHTTPHeaderField("If-Range"),
             "Accept-Encoding" to request.valueForHTTPHeaderField("Accept-Encoding"),
+            "Content-Type" to request.valueForHTTPHeaderField("Content-Type"),
         )
         StubOrigin.requests += headers
+        StubOrigin.methods += request.HTTPMethod.orEmpty()
         StubOrigin.urls += request.URL!!.absoluteString!!
         StubOrigin.redirects[request.URL!!.absoluteString]?.let { to ->
             val moved = NSHTTPURLResponse(request.URL!!, 302, "HTTP/1.1", mapOf<Any?, Any?>("Location" to to, "Content-Length" to "0"))
@@ -95,11 +98,13 @@ object StubOrigin {
 
     /** The URL of every request, and the URLs answered with a 302 to another. */
     val urls = ArrayList<String>()
+    val methods = ArrayList<String>()
     val redirects = HashMap<String?, String>()
 
     fun clear() {
         requests.clear()
         urls.clear()
+        methods.clear()
         redirects.clear()
         chunked = false
     }

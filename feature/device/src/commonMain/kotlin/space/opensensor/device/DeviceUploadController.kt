@@ -471,6 +471,73 @@ internal class DeviceUploadController(
         return true
     }
 
+    /**
+     * Gives the board the place of [draft], which has its key, and turns upload on there. The key came from the desk
+     * only after a yes to all of this on its page, so it counts as the answer to the question of [begin], for exactly
+     * this target. When the board reads back as anything else, upload stays off and [ask] gets the normal question.
+     *
+     * [before] gets page 11 right before the first request and says whether the phone kept it. [took] runs once the
+     * board has the key, so the caller forgets it at once. Null when the link ended in between.
+     */
+    suspend fun givePlace(draft: UploadDraft, before: suspend (UploadStatus) -> Boolean, took: () -> Unit, ask: (UploadQuestion) -> Unit): PlaceGiven? {
+        val s = _state.value
+        if (s.working || s.testing || s.form != null || !ui().canEdit || ui().snapshot.syncRunning) return PlaceGiven.NOT_NOW
+        var given: PlaceGiven? = null
+        _state.value = s.copy(working = true, result = null, rejected = null)
+        launchOnLink { gen ->
+            given = try {
+                placed(gen, draft, before, took, ask)
+            } finally {
+                update(gen) { it.copy(working = false) }
+            }
+        }.join()
+        return given
+    }
+
+    private suspend fun placed(gen: Int, draft: UploadDraft, before: suspend (UploadStatus) -> Boolean, took: () -> Unit, ask: (UploadQuestion) -> Unit): PlaceGiven {
+        val status = freshStatus() ?: return PlaceGiven.NOT_NOW
+        when (testInTheWay(status)) {
+            null -> Unit
+            DeviceUploadResult.TEST_WAITS -> return PlaceGiven.TEST_WAITS
+            else -> return PlaceGiven.NOT_NOW
+        }
+        val here = freshLocation() ?: return PlaceGiven.NOT_NOW
+        val stored = freshTarget() ?: return PlaceGiven.NOT_NOW
+        if (!here.fixedInPlace || stored.publicEndpoint == null || (stored.hasTarget && !UploadPreset.atWalkthru(stored))) return PlaceGiven.NOT_FOR_THIS
+        // The board keeps a certificate between two generic targets, and would trust only that one here.
+        val sent = if (stored.caSet == true) draft.copy(ca = CaChange.Clear) else draft
+        val plan = planOf(sent, stored.copy(s3 = stored.s3?.copy(keyIdSet = false, secretSet = false)), ownerProvider(), nowEpochS()) as? UploadPlan.Ready ?: return PlaceGiven.REFUSED
+        keysStopped(plan)?.let { return it.asGiven() }
+        if (gen != generation || !before(status)) return PlaceGiven.NOT_NOW
+        try {
+            source.readWhenFree { writeOne(UploadRequests.on(false)) }
+            send(plan, gen)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: UnansweredException) {
+            // The read below tells whether the board has it.
+        } catch (e: Exception) {
+            return failure(e, carried = plan.carriedKeys).first.asGiven()
+        }
+        val target = freshTarget() ?: return PlaceGiven.NOT_NOW
+        update(gen) { it.copy(stored = target, stale = false, test = null) }
+        val newer = target.gen.let { now -> now != null && stored.gen.let { it == null || now > it } }
+        if (!newer || target.complete != true || target.s3?.secretSet != true || !target.holds(sent)) return PlaceGiven.NOT_NOW
+        took()
+        if (gen != generation) return PlaceGiven.ON_BOARD
+        unchecked = null
+        started(gen, UploadStart.ON, agreed = target, tripsAgreed = false, ask)?.join()
+        return if (_state.value.result == DeviceUploadResult.TURNED_ON) PlaceGiven.ON else PlaceGiven.ON_BOARD
+    }
+
+    /** What a refusal means for a key the phone still holds. */
+    private fun DeviceUploadResult.asGiven(): PlaceGiven = when (this) {
+        DeviceUploadResult.NEEDS_BLUETOOTH -> PlaceGiven.NEEDS_BLUETOOTH
+        DeviceUploadResult.NEEDS_PAIRING -> PlaceGiven.NEEDS_PAIRING
+        DeviceUploadResult.REJECTED, DeviceUploadResult.KEYS_NEEDED -> PlaceGiven.REFUSED
+        else -> PlaceGiven.NOT_NOW
+    }
+
     /** Why the typed keys of [plan] may not leave now, null when they may or it has none. */
     private fun keysStopped(plan: UploadPlan.Ready): DeviceUploadResult? {
         val link = ui()
@@ -628,48 +695,54 @@ internal class DeviceUploadController(
             return
         }
         _state.value = s.copy(working = true, result = null, rejected = null)
-        launchOnLink { gen ->
-            val target = freshTarget()
-            if (target == null) {
-                update(gen) { it.copy(working = false, stale = it.stored != null, result = DeviceUploadResult.READ_FAILED) }
-                return@launchOnLink
+        launchOnLink { gen -> started(gen, start, agreed, tripsAgreed, ask) }
+    }
+
+    /** The rest of [begin], on the link [gen] with [DeviceUploadState.working] set. The job of a turn on or a retry that went out, else null. */
+    private suspend fun started(gen: Int, start: UploadStart, agreed: UploadTarget?, tripsAgreed: Boolean, ask: (UploadQuestion) -> Unit): Job? {
+        val target = freshTarget()
+        if (target == null) {
+            update(gen) { it.copy(working = false, stale = it.stored != null, result = DeviceUploadResult.READ_FAILED) }
+            return null
+        }
+        settle(gen, target)?.let { settled ->
+            val on = settled == DeviceUploadResult.MAY_BE_ON
+            val status = readStatusQuietly()
+            update(gen) { it.copy(working = false, stored = target.copy(on = on), status = it.status.readBack(status), stale = on, result = settled) }
+            return null
+        }
+        val place = if (start != UploadStart.TEST && target.mayBeWalkthru) {
+            freshLocation() ?: run {
+                update(gen) { it.copy(working = false, stored = target, result = DeviceUploadResult.READ_FAILED) }
+                return null
             }
-            settle(gen, target)?.let { settled ->
-                val on = settled == DeviceUploadResult.MAY_BE_ON
-                val status = readStatusQuietly()
-                update(gen) { it.copy(working = false, stored = target.copy(on = on), status = it.status.readBack(status), stale = on, result = settled) }
-                return@launchOnLink
+        } else {
+            null
+        }
+        val same = agreed?.sameAs(target) == true
+        val rule = place?.takeIf { it.mobility == ThingMobility.MOVING }?.let { TripRule.of(target, it.gnssReceiver, ticked = tripsAgreed && same) }
+        if (rule == TripRule.NO_RECEIVER) {
+            update(gen) { it.copy(working = false, stored = target) }
+            return null
+        }
+        val asks = (asksFirst(start, target) && !same) || rule == TripRule.NEEDS_NOTICE
+        val readsStatus = asks && start == UploadStart.ON
+        val status = if (readsStatus) freshStatus() else null
+        update(gen) { it.copy(working = false, stored = target, status = if (readsStatus) it.status.readBack(status) else it.status, stale = it.stale && status == null) }
+        // The card now shows a target that is not complete, or a new link shows its own.
+        if (gen != generation || !target.hasTarget || target.complete != true) return null
+        if (asks) {
+            ask(UploadQuestion(start, target, if (readsStatus) CollectionGap.of(status?.collection) else null, trips = rule == TripRule.NEEDS_NOTICE))
+            return null
+        }
+        return when (start) {
+            UploadStart.ON -> run(DeviceUploadResult.TURNED_ON, ownRead = true, agreed = target) {
+                writeAt(target, UploadRequests.on(true)) { unchecked = Unchecked(sensor(), target, time.markNow()) }
             }
-            val place = if (start != UploadStart.TEST && target.mayBeWalkthru) {
-                freshLocation() ?: run {
-                    update(gen) { it.copy(working = false, stored = target, result = DeviceUploadResult.READ_FAILED) }
-                    return@launchOnLink
-                }
-            } else {
+            UploadStart.RETRY -> run(DeviceUploadResult.RETRYING, ownRead = true) { writeAt(target, UploadRequests.action(UploadAction.RETRY)) }
+            UploadStart.TEST -> {
+                test(target)
                 null
-            }
-            val same = agreed?.sameAs(target) == true
-            val rule = place?.takeIf { it.mobility == ThingMobility.MOVING }?.let { TripRule.of(target, it.gnssReceiver, ticked = tripsAgreed && same) }
-            if (rule == TripRule.NO_RECEIVER) {
-                update(gen) { it.copy(working = false, stored = target) }
-                return@launchOnLink
-            }
-            val asks = (asksFirst(start, target) && !same) || rule == TripRule.NEEDS_NOTICE
-            val readsStatus = asks && start == UploadStart.ON
-            val status = if (readsStatus) freshStatus() else null
-            update(gen) { it.copy(working = false, stored = target, status = if (readsStatus) it.status.readBack(status) else it.status, stale = it.stale && status == null) }
-            // The card now shows a target that is not complete, or a new link shows its own.
-            if (gen != generation || !target.hasTarget || target.complete != true) return@launchOnLink
-            if (asks) {
-                ask(UploadQuestion(start, target, if (readsStatus) CollectionGap.of(status?.collection) else null, trips = rule == TripRule.NEEDS_NOTICE))
-                return@launchOnLink
-            }
-            when (start) {
-                UploadStart.ON -> run(DeviceUploadResult.TURNED_ON, ownRead = true, agreed = target) {
-                    writeAt(target, UploadRequests.on(true)) { unchecked = Unchecked(sensor(), target, time.markNow()) }
-                }
-                UploadStart.RETRY -> run(DeviceUploadResult.RETRYING, ownRead = true) { writeAt(target, UploadRequests.action(UploadAction.RETRY)) }
-                UploadStart.TEST -> test(target)
             }
         }
     }

@@ -388,8 +388,8 @@ Other checks owed, with no open issue of their own.
      change was not sent, or shows the link as lost. The choice can be tapped again after the board is back.
   Record the date, commit, phone, board and firmware commit, and the result of each step. Turn upload off
   and remove the test files at the end.
-- A moving sensor at the place of Walkthru.Earth, once its gateway takes such files, with a board that has a GNSS
-  receiver and a fix. Tap Moving. The notice shows, *Publish its trips* waits for the tick, and *Keep private* leaves
+- A moving sensor at the place of Walkthru.Earth, with a board that has a GNSS receiver and a fix.
+  Tap Moving. The notice shows, *Publish its trips* waits for the tick, and *Keep private* leaves
   Fixed. Turn upload on while it is set to Moving. The consent and then the notice show, and nothing is sent before the
   second yes. On a board without a receiver the tap turns upload off first. Look at the notice at the largest text size.
   A native reader checks its Arabic and the Arabic of the other texts about moving and refused files, which are machine drafted.

@@ -95,10 +95,6 @@ enum class UploadPreset(
         const val HOST_PREFIX = "opensensor-space/dev"
         private const val HOST_ACCOUNT = "walkthru-earth"
 
-        /** Who hosts the files, as the Collection names it. [HOST_PAGE] is the product of Walkthru.Earth there. */
-        private const val HOST_NAME = "Source Cooperative"
-        private const val HOST_PAGE = "https://source.coop/$HOST_ACCOUNT/opensensor-space"
-
         /** The host name of an older target of that place. */
         private const val OLD_HOST_NAME = "Walkthru.Earth"
 
@@ -116,19 +112,7 @@ enum class UploadPreset(
          * ([DeviceUploadState.draftWith]). Null when [thing] is not a UUID in lower case.
          */
         fun hostedDraft(thing: String?, page: String? = null): UploadDraft? = thing?.takeIf(THING_UUID::matches)?.let { id ->
-            UploadDraft(
-                UploadKind.S3,
-                S3Flavor.GENERIC,
-                endpoint = HOST_ENDPOINT,
-                publicEndpoint = UploadRules.SOURCE_COOP_URL,
-                region = HOSTED.region,
-                bucket = HOST_ACCOUNT,
-                style = S3Style.PATH,
-                prefix = HOST_PREFIX,
-                hostName = HOST_NAME,
-                hostUrl = HOST_PAGE,
-                sourceUrl = page?.takeIf { it.isNotEmpty() && UploadRules.httpsLink(it) == null } ?: "$REGISTRY_ROW$id",
-            )
+            HostedPlace.PRODUCTION.draft(id).let { draft -> page?.takeIf { it.isNotEmpty() && UploadRules.httpsLink(it) == null }?.let { draft.copy(sourceUrl = it) } ?: draft }
         }
 
         /**
