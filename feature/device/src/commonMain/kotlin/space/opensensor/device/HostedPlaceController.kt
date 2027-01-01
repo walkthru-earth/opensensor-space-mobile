@@ -92,6 +92,9 @@ enum class PlaceStep {
     /** The place of this sensor gave out its key before, and it has ended. */
     ENDED,
 
+    /** The board lost its place after a file was sent there. The desk has no second key for it, only a maintainer has. */
+    NEEDS_NEW_KEY,
+
     /** The sensor has its place and its upload is on. */
     ON,
     ;
@@ -254,9 +257,11 @@ internal class HostedPlaceController(
         val (thing, place) = want
         at = place
         // Without its receipt a try cannot go on, and a new receipt gets no key for a day.
-        val started = (ports.receipts.find(thing, place) ?: return).kept?.done == false
+        val kept = (ports.receipts.find(thing, place) ?: return).kept
+        val started = kept?.done == false
         // The key ended after the first file, and then the desk has no new key for the receipt.
         if (ended(upload.state.value.status) && !started) return step(PlaceStep.ENDED)
+        if (kept?.done == true) return step(PlaceStep.NEEDS_NEW_KEY)
         // Somebody who said yes already gets the key whatever the desk says about itself, and the yes ends after an hour.
         if (started) return step(PlaceStep.PAGE)
         val desk = ports.desk(place).state()
@@ -420,7 +425,7 @@ internal class HostedPlaceController(
         private val ENDS = setOf(PlaceStep.ON, PlaceStep.NOT_FOR_THIS)
 
         /** The steps in which a card that opens asks the desk again. In all others something is under way. */
-        private val LOOKS = setOf(null, PlaceStep.OFFER, PlaceStep.FULL, PlaceStep.TESTS_CLOSED, PlaceStep.ENDED)
+        private val LOOKS = setOf(null, PlaceStep.OFFER, PlaceStep.FULL, PlaceStep.TESTS_CLOSED, PlaceStep.ENDED, PlaceStep.NEEDS_NEW_KEY)
         private val UUID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
     }
 }

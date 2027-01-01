@@ -85,7 +85,7 @@ class PlaceBlockTest {
             }
         }
         assertEquals(said.size, said.values.toSet().size, "no two steps look the same")
-        for (step in listOf(PlaceStep.REFUSED, PlaceStep.FAULT, PlaceStep.ENDED)) assertTrue(said.getValue(step).any { PLACE_EMAIL in it }, "$step")
+        for (step in listOf(PlaceStep.REFUSED, PlaceStep.FAULT, PlaceStep.ENDED, PlaceStep.NEEDS_NEW_KEY)) assertTrue(said.getValue(step).any { PLACE_EMAIL in it }, "$step")
         for (step in listOf(PlaceStep.OFFER, PlaceStep.PAGE, PlaceStep.REFUSED)) assertTrue(said.getValue(step).any { "0c13" in it }, "$step")
     }
 
@@ -101,7 +101,7 @@ class PlaceBlockTest {
     @Test
     fun whatAPersonCanChangeHasAButton() {
         val none = PlaceStep.entries.filter { placeWords(it).taps.isEmpty() }.toSet()
-        assertEquals(setOf(PlaceStep.FULL, PlaceStep.TESTS_CLOSED, PlaceStep.ASKING, PlaceStep.SLOW, PlaceStep.FAULT, PlaceStep.SENDING, PlaceStep.NOT_FOR_THIS, PlaceStep.ENDED, PlaceStep.ON), none)
+        assertEquals(setOf(PlaceStep.FULL, PlaceStep.TESTS_CLOSED, PlaceStep.ASKING, PlaceStep.SLOW, PlaceStep.FAULT, PlaceStep.SENDING, PlaceStep.NOT_FOR_THIS, PlaceStep.ENDED, PlaceStep.NEEDS_NEW_KEY, PlaceStep.ON), none)
     }
 
     private fun tap(nodes: List<SemanticsNode>, words: String) {

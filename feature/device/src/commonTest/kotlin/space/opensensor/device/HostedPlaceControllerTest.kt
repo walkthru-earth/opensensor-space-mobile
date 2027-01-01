@@ -216,6 +216,30 @@ class HostedPlaceControllerTest {
         assertEquals(1, desk.keyRequests)
     }
 
+    /** Page 11 forgets the first file when the board starts again, and the receipt of the phone does not. */
+    @Test
+    fun aSensorThatSentAFileAndLostItsPlaceGetsNoButton() = runTest {
+        for (sent in listOf(true, false)) {
+            vault.texts.clear()
+            links.clear()
+            desk.aDayLater()
+            val source = source()
+            val c = opened(source)
+            c.page()
+            c.placeInFront(true)
+            advanceTimeBy(1_000)
+            if (sent) source.status = source.status.copy(state = UploadState.IDLE, lastOk = NOW_S)
+            c.retryUploadRead()
+            advanceTimeBy(1_000)
+            source.target = UploadTarget(on = false, complete = false, gen = 9, publicEndpoint = "")
+            source.status = source.status.copy(state = UploadState.OFF, lastOk = null, test = null)
+            desk.asked.clear()
+            val again = opened(source)
+            assertEquals(if (sent) PlaceStep.NEEDS_NEW_KEY else PlaceStep.PAGE, again.step)
+            assertEquals(emptyList(), desk.asked)
+        }
+    }
+
     @Test
     fun onlyASensorThatCanHaveAPlaceIsAskedFor() = runTest {
         val cases = mapOf<String, (UploadSource) -> Unit>(
@@ -767,7 +791,7 @@ class HostedPlaceControllerTest {
 
     /** The receipt is the only thing that shows that this phone got the place, so it never changes for this sensor. */
     @Test
-    fun theReceiptStaysAfterTheFirstFileAndANewTryHasTheSame() = runTest {
+    fun theReceiptStaysAfterTheFirstFileAndAForgottenStorage() = runTest {
         val source = source()
         val c = opened(source)
         c.page()
@@ -783,10 +807,8 @@ class HostedPlaceControllerTest {
         source.target = source.target?.copy(publicEndpoint = "")
         val again = opened(source)
         advanceTimeBy(1_000)
-        assertEquals(PlaceStep.OFFER, again.step, "no try is under way")
-        again.page()
+        assertEquals(PlaceStep.NEEDS_NEW_KEY, again.step, "the desk has no second key for it")
         assertEquals(receipt, tries.values.single().split(' ')[1])
-        assertEquals(links.first(), links.last(), "the same proof")
     }
 
     @Test

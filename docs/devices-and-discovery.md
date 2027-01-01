@@ -863,6 +863,7 @@ The server side is the desk of walkthru-earth/opensensor-registry, and the part 
 | The answer got lost after the key was made | The same. The next yes gives a new key and the old one ends |
 | Bluetooth was lost before the board had the key | The key stays in memory and goes by a tap once the link is back. When the app is gone too, the page gives a new one |
 | The places of the day are given | The card says so and has no button, and that new ones come after midnight UTC. The page says it to somebody who started, and the same receipt works on the next day |
+| The storage was forgotten after the first file | The receipt says that a file was sent, also after a restart of the board, when page 11 does not say it any more. The desk has no second key then, so the card shows no button and names hi@walkthru.earth |
 | The sensor has a place or is public already | The desk says `refused` and never why, so the sentence covers this too, for both stores |
 | The app was killed | The next time the card opens it goes on with the same receipt |
 
