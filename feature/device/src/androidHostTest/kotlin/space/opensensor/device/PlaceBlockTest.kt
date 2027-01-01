@@ -26,6 +26,7 @@ import org.robolectric.shadows.ShadowChoreographer
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.history.Metrics
+import space.opensensor.data.protocol.UploadState
 import space.opensensor.data.protocol.UploadStatus
 import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.designsystem.OpenSensorTheme
@@ -166,6 +167,51 @@ class PlaceBlockTest {
         assertFalse(later.any { PLACE_EMAIL in it })
         assertTrue(words(nowS - 7_200, often = true).any { PLACE_EMAIL in it })
         assertTrue("Not now" in words(nowS - 7_200, leaves = true))
+    }
+
+    /** Files made while Moving before the time of a yes are refused, and that is no fault of the sensor. */
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h1400dp-xhdpi")
+    fun refusedFilesAreNoFaultWithAYesForTrips() {
+        fun with(from: Long?): DeviceConfigUiState = trips(if (from == null) null else PlaceStep.TRIPS_ON, from).let {
+            it.copy(refusedConfirmed = 0, upload = it.upload.copy(status = UploadStatus(state = UploadState.IDLE, refused = 37)))
+        }
+        val plain = with(System.currentTimeMillis() / 1000)
+        assertFalse(plain.warnsOfRefused)
+        drawn(plain) { nodes ->
+            val words = nodes.words()
+            assertTrue(words.any { it.startsWith("Some files did not go up.") }, "$words")
+            assertFalse(words.any { "37" in it } || "Got it" in words, "$words")
+        }
+        assertTrue(with(null).warnsOfRefused)
+        drawn(with(null)) { nodes -> assertTrue(nodes.words().any { it.startsWith("The storage did not accept 37 files") } && "Got it" in nodes.words()) }
+    }
+
+    /** A yes that ended is said as that and not as something that does not work. */
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h1400dp-xhdpi")
+    fun aYesThatEndedIsSaidWithTheTimeOfTheNextPage() {
+        val nowS = System.currentTimeMillis() / 1000
+        val words = drawn(trips(PlaceStep.LATER, from = null).let { it.copy(trips = it.trips.copy(visitAt = nowS - 7_200, asks = true, over = true)) }) { it.words() }
+        val at = formatEpoch(nowS + 79_200, kotlinx.datetime.TimeZone.currentSystemDefault(), "EEE d MMM HH:mm")
+        assertTrue(words.any { it.startsWith("There is no yes for trips any more") && at in it }, "$words")
+        assertFalse(words.any { "do not work" in it })
+    }
+
+    /** Only somebody who opened the page can have a yes there, so nobody else gets the button. */
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h1400dp-xhdpi")
+    fun aFullOrClosedDeskStillTakesAYesThatWasSaid() {
+        for (step in listOf(PlaceStep.FULL, PlaceStep.PAGE_CLOSED)) {
+            fun with(asks: Boolean) = trips(step, from = null).let { it.copy(trips = it.trips.copy(asks = asks, leaves = asks)) }
+            drawn(with(false)) { assertFalse("I said yes, go on" in it.words() || "Not now" in it.words(), "$step") }
+            actions.clear()
+            drawn(with(true)) {
+                assertTrue("Not now" in it.words())
+                tap(it, "I said yes, go on")
+            }
+            assertEquals(listOf<DeviceConfigAction>(DeviceConfigAction.TripsGoOn), actions)
+        }
     }
 
     /** With a time there nobody needs the page, so no answer has no button for it. */

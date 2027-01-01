@@ -413,6 +413,110 @@ class TripsControllerTest {
         assertFalse(app(source).state.value.trips.often, "a file went up")
     }
 
+    /** Somebody who wants no trips hears nothing of them until the page can be opened again, and the normal button is there. */
+    @Test
+    fun afterNotNowTheCardSaysNothingOfTripsUntilTheNextVisit() = runTest {
+        val source = source().apply { cell = "883f5a98b7fffff" }
+        val c = app(source)
+        c.page(yes = false)
+        back(c)
+        c.leaveTrips()
+        advanceTimeBy(5_000)
+        val hour = app(source)
+        assertEquals(PlaceStep.OFFER, hour.step, "the same page")
+        now = START_S + 7_200
+        advanceTimeBy(61_000)
+        assertNull(hour.step, "the card stayed open")
+        val again = app(source)
+        assertNull(again.step)
+        assertEquals(PlaceStep.OFFER, again.state.value.place.step)
+        now = START_S + 86_400
+        desk.moving = "closed"
+        assertNull(app(source).step, "a closed desk is nothing to hear either")
+        desk.moving = "open"
+        assertEquals(PlaceStep.OFFER, app(source).step)
+    }
+
+    /** One whose yes ended hears that no new trips go up, which is so, and from when on the page is there. */
+    @Test
+    fun afterAYesThatEndedNotNowSaysThatAlone() = runTest {
+        val source = source()
+        val c = agreed(source)
+        move(c)
+        desk.yes.clear()
+        says(source, c) { copy(state = UploadState.IDLE, refused = 1) }
+        c.page(yes = false)
+        c.leaveTrips()
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.TRIPS_ENDED, c.step)
+        now = START_S + 7_200
+        val later = app(source).state.value.trips
+        assertEquals(PlaceStep.LATER, later.step)
+        assertTrue(later.over && !later.leaves)
+    }
+
+    /** The desk said yes and the phone never kept the time, as the board was busy. A day with no places must not hide it. */
+    @Test
+    fun aDeskThatIsFullOrClosedStillGivesATimeThatIsThere() = runTest {
+        for ((said, step) in listOf("full" to PlaceStep.FULL, "closed" to PlaceStep.PAGE_CLOSED, null to PlaceStep.PAGE_CLOSED)) {
+            vault.texts.clear()
+            now = START_S
+            desk.moving = "open"
+            val source = source()
+            val c = app(source)
+            assertFalse(c.state.value.trips.asks)
+            c.page()
+            source.takesClock = false
+            back(c)
+            assertEquals(PlaceStep.SENSOR_BUSY, c.step)
+            source.takesClock = true
+            desk.moving = said
+            now = START_S + 86_400
+            val day = app(source)
+            assertEquals(step, day.step, "$said")
+            assertTrue(day.state.value.trips.asks)
+            day.goOnWithTrips()
+            advanceTimeBy(5_000)
+            assertEquals(PlaceStep.TRIPS_AGREED, day.step, "$said")
+            assertFalse(day.state.value.trips.asks)
+        }
+        // With no time at the desk the card goes back to what it said, and Not now still leads to the other way.
+        vault.texts.clear()
+        now = START_S
+        desk.moving = "open"
+        desk.noKey = true
+        val source = source().apply { cell = "883f5a98b7fffff" }
+        app(source).page(yes = false)
+        desk.moving = "full"
+        now = START_S + 86_400
+        val c = app(source)
+        c.goOnWithTrips()
+        advanceTimeBy(5_000)
+        assertEquals(PlaceStep.FULL, c.step)
+        c.leaveTrips()
+        advanceTimeBy(5_000)
+        assertEquals(PlaceStep.OFFER, c.state.value.place.step)
+    }
+
+    @Test
+    fun aVisitThatBeganWithTheCardOpenIsDueThereADayLater() = runTest {
+        val c = app(source())
+        advanceTimeBy(7_200_000)
+        c.page(yes = false)
+        back(c)
+        assertEquals(PlaceStep.REFUSED, c.step)
+        val asked = desk.count("/v1/state")
+        now = START_S + 86_399
+        advanceTimeBy(120_000)
+        assertEquals(PlaceStep.LATER, c.step)
+        assertEquals(asked, desk.count("/v1/state"))
+        now = START_S + 86_400
+        advanceTimeBy(61_000)
+        assertEquals(PlaceStep.OFFER, c.step)
+        advanceTimeBy(600_000_000)
+        assertEquals(asked + 1, desk.count("/v1/state"), "it asks once")
+    }
+
     @Test
     fun aPageThatCouldNotOpenIsNoVisit() = runTest {
         val c = app(source())

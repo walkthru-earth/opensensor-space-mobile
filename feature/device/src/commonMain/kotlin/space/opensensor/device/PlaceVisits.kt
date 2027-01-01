@@ -1,5 +1,10 @@
 package space.opensensor.device
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+
 /**
  * When the two pages of the desk were opened with one receipt, in Unix seconds. It follows "When the app offers the page again" in docs/desk.md of
  * walkthru-earth/opensensor-registry. Each new key ends the one before, so a page comes back only after a day, and each has a day of its own.
@@ -41,6 +46,21 @@ data class PlaceVisits(
         private const val OFTEN = 3
     }
 }
+
+/**
+ * Runs [look] when the hour of the last visit ends and when its day does, for a card that stays open. The start of that visit comes from this
+ * flow, so one that begins meanwhile counts too. It reads the clock each minute, as a pause stands still while the phone sleeps.
+ */
+internal suspend fun Flow<Long?>.atEachTurn(nowS: () -> Long, look: suspend () -> Unit) = distinctUntilChanged().collectLatest { visitAt ->
+    if (visitAt == null) return@collectLatest
+    for (turn in listOf(visitAt + PlaceVisits.HOUR_S, visitAt + PlaceVisits.DAY_S)) {
+        if (nowS() >= turn) continue
+        while (nowS() < turn) delay((turn - nowS()).coerceAtMost(LOOK_S) * 1_000)
+        look()
+    }
+}
+
+private const val LOOK_S = 60L
 
 enum class PageTime {
     /** A new visit may begin. */
