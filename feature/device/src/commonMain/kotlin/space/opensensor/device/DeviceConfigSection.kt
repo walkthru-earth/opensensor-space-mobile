@@ -407,7 +407,7 @@ fun DeviceConfigDialogs(dialog: DeviceConfigDialog, stored: UploadTarget?, onCon
         return
     }
     if (dialog is DeviceConfigDialog.PublishTrips) {
-        TripNoticeDialog(dialog, asksFirst = UploadPreset.atGateway(dialog.upload?.target ?: stored), onPublish = onConfirm, onKeepPrivate = onDismiss)
+        TripNoticeDialog(dialog, onPublish = onConfirm, onKeepPrivate = onDismiss)
         return
     }
     val consent = (dialog as? DeviceConfigDialog.UploadConsent)?.let(::consentWords)
@@ -417,7 +417,7 @@ fun DeviceConfigDialogs(dialog: DeviceConfigDialog, stored: UploadTarget?, onCon
         DeviceConfigDialog.ForgetBonds -> Triple(Res.string.bonds_forget, Res.string.bonds_confirm, Res.string.bonds_forget_button)
         DeviceConfigDialog.PairingNone -> Triple(Res.string.pairing_none_title, Res.string.pairing_none_confirm, Res.string.pairing_none_button)
         is DeviceConfigDialog.UploadConsent -> consentWords(dialog).let { Triple(it.title, it.body, it.button) }
-        DeviceConfigDialog.MovingWhileUploading -> Triple(Res.string.location_moving_upload_title, Res.string.location_moving_upload_confirm, Res.string.location_moving_upload_button)
+        is DeviceConfigDialog.MovingWhileUploading -> Triple(Res.string.location_moving_upload_title, Res.string.location_moving_upload_confirm, Res.string.location_moving_upload_button)
         DeviceConfigDialog.MovingWithoutGps -> Triple(Res.string.location_moving_upload_title, Res.string.location_moving_no_gps_confirm, Res.string.location_moving_upload_button)
         DeviceConfigDialog.ForgetUpload -> Triple(Res.string.upload_forget, if (UploadPreset.atWalkthru(stored)) Res.string.upload_forget_confirm_hosted else Res.string.upload_forget_confirm, Res.string.upload_forget_button)
         is DeviceConfigDialog.UploadGap, is DeviceConfigDialog.PublishTrips -> return

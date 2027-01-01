@@ -86,12 +86,22 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         store.edit { if (refused) it[key] = true else it -= key }
     }
 
-    /** The number of files a store does not take that the person confirmed for sensor [id], 0 for none. */
-    fun refusedConfirmed(id: String): Flow<Long> = store.data.map { it[SettingsKeys.refusedConfirmed(id)] ?: 0 }.distinctUntilChanged()
+    /** The number of files a store does not take that the person confirmed for sensor [id], and for which target. */
+    fun refusedConfirmed(id: String): Flow<RefusedConfirmed> = store.data.map {
+        RefusedConfirmed(it[SettingsKeys.refusedConfirmed(id)] ?: 0, it[SettingsKeys.refusedConfirmedGen(id)])
+    }.distinctUntilChanged()
 
-    suspend fun setRefusedConfirmed(id: String, count: Long) {
-        val key = SettingsKeys.refusedConfirmed(id)
-        store.edit { if (count > 0) it[key] = count else it -= key }
+    suspend fun setRefusedConfirmed(id: String, confirmed: RefusedConfirmed) {
+        val count = SettingsKeys.refusedConfirmed(id)
+        val gen = SettingsKeys.refusedConfirmedGen(id)
+        store.edit {
+            it -= count
+            it -= gen
+            if (confirmed.count > 0) {
+                it[count] = confirmed.count
+                confirmed.gen?.let { value -> it[gen] = value }
+            }
+        }
     }
 
     /** Drops what is kept for a forgotten sensor. */
@@ -100,8 +110,15 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             it -= SettingsKeys.nickname(id)
             it -= SettingsKeys.bluetoothRefused(id)
             it -= SettingsKeys.refusedConfirmed(id)
+            it -= SettingsKeys.refusedConfirmedGen(id)
         }
     }
+}
+
+/** How many refused files the person confirmed at the target with the commit count [gen], page 8 `gen`. */
+data class RefusedConfirmed(val count: Long = 0, val gen: Long? = null) {
+    /** The number that holds for the target with [now], 0 for another one. */
+    fun at(now: Long?): Long = if (gen == now) count else 0
 }
 
 /** Reads [AppPrefs] with the defaults. Unknown names read as the default. */

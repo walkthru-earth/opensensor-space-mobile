@@ -624,7 +624,7 @@ of a known sensor. Both then draw the same cards from `:feature:device`.
   (`ConfigFields.groupOf`).
 - A value that cannot be saved says why under its field and is read out (`FormChecks`, `SiteRules`).
 - Restart, replacing the token, clearing paired phones, pairing mode `none`, a template action, turning upload
-  on, forgetting the storage, and choosing Moving while upload is on or unknown each ask first.
+  on, forgetting the storage, and choosing Moving while upload is on or its state is unclear each ask first. When the target cannot be read Moving is not sent.
 - Disruptive buttons are off while a sync or another request runs (`canDisrupt`). A run in the background marks
   the controls busy, and interactive requests wait for it.
 - Reconnect sits in the top bar only when the thing offers it. It and Reconnect over Bluetooth ask for

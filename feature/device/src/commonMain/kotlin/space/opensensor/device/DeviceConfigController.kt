@@ -62,6 +62,7 @@ import space.opensensor.model.SetupManifest
 import space.opensensor.model.SiteField
 import space.opensensor.model.StepId
 import space.opensensor.settings.DetailLevel
+import space.opensensor.settings.RefusedConfirmed
 import kotlin.time.Clock
 import kotlin.time.TimeSource
 
@@ -111,9 +112,10 @@ sealed interface DeviceConfigDialog {
 
     /**
      * `thing.mobility=moving` while cloud upload is on, or may be. The consent for the upload may have been
-     * given for a fixed area, so the owner hears first that the files will hold a dated track.
+     * given for a fixed area, so the owner hears first that the files will hold a dated track. A yes counts for
+     * [target] only, which was read at the tap and is another place than one of Walkthru.Earth.
      */
-    data object MovingWhileUploading : DeviceConfigDialog
+    data class MovingWhileUploading(val target: UploadTarget) : DeviceConfigDialog
 
     /**
      * `thing.mobility=moving` on a sensor with no GNSS receiver whose target is the gateway of Walkthru.Earth, on or
@@ -122,11 +124,15 @@ sealed interface DeviceConfigDialog {
     data object MovingWithoutGps : DeviceConfigDialog
 
     /**
-     * The notice that everyone can see where a moving sensor goes, at a place of Walkthru.Earth. Null [upload] is the
-     * tap on Moving, on or off. Else it follows the yes to [upload], and that start waits for this one too. A yes
-     * needs its tick, and *Keep private* is the main button.
+     * The notice that everyone can see where a moving sensor goes ([TripRule]). [start] null is the
+     * tap on Moving, with upload on or off. Else it follows the yes to that start, which waits for this one too. A yes
+     * needs its tick and counts for [target] only, null for a board that says it has no upload pages. *Keep private* is
+     * the main button.
      */
-    data class PublishTrips(val upload: UploadConsent? = null) : DeviceConfigDialog
+    data class PublishTrips(val target: UploadTarget?, val start: UploadStart? = null) : DeviceConfigDialog {
+        /** Upload is on already and stays on without a yes here, so *Keep private* would promise too much. */
+        val uploadStaysOn: Boolean get() = start == UploadStart.RETRY && target?.on != false
+    }
 
     /**
      * The question before [start] sends `up.on=1`, `up.test` or `up.retry`, with the words for [target], the one the
@@ -235,8 +241,8 @@ class DeviceConfigController(
 
     /** A store that cannot be read counts as nothing confirmed, so at worst the warning shows once more. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private val refusedConfirmed: Flow<Long?> = source.snapshot.map { it.address }.distinctUntilChanged().flatMapLatest { address ->
-        if (refusals == null || address == null) flowOf(null) else refusals.of(address).map<Long, Long?> { it }.catch { emit(0) }.onStart { emit(null) }
+    private val refusedConfirmed: Flow<RefusedConfirmed?> = source.snapshot.map { it.address }.distinctUntilChanged().flatMapLatest { address ->
+        if (refusals == null || address == null) flowOf(null) else refusals.of(address).map<RefusedConfirmed, RefusedConfirmed?> { it }.catch { emit(RefusedConfirmed()) }.onStart { emit(null) }
     }
 
     val state: StateFlow<DeviceConfigUiState> = combine(
@@ -244,7 +250,7 @@ class DeviceConfigController(
             DeviceConfigUiState(snapshot, level, f.location, f.site, declared, f.board, f.phoneFix, f.upload, pointed)
         },
         refusedConfirmed,
-    ) { drawn, confirmed -> drawn.copy(refusedConfirmed = confirmed) }.stateIn(scope, SharingStarted.Eagerly, DeviceConfigUiState(source.snapshot.value))
+    ) { drawn, confirmed -> drawn.copy(refusedConfirmed = confirmed?.at(drawn.upload.stored?.gen)) }.stateIn(scope, SharingStarted.Eagerly, DeviceConfigUiState(source.snapshot.value))
 
     private val _dialog = MutableStateFlow<DeviceConfigDialog?>(null)
     val dialog: StateFlow<DeviceConfigDialog?> = _dialog.asStateFlow()
@@ -255,7 +261,7 @@ class DeviceConfigController(
     private var sensorSaving = false
 
     init {
-        // Files offered once more count anew, and another store has a count of its own.
+        // Files offered once more count anew.
         scope.launch {
             state.map { s -> s.upload.status?.refused?.takeIf { it < (s.refusedConfirmed ?: 0) } }
                 .distinctUntilChanged().collect { lower -> lower?.let { keepRefused(it) } }
@@ -278,8 +284,8 @@ class DeviceConfigController(
                     // Each stands for what the board said on the last link, so it is asked again on the new one.
                     when (_dialog.value) {
                         is DeviceConfigDialog.UploadGap, is DeviceConfigDialog.UploadConsent,
-                        is DeviceConfigDialog.PublishTrips,
-                        DeviceConfigDialog.MovingWhileUploading, DeviceConfigDialog.MovingWithoutGps,
+                        is DeviceConfigDialog.PublishTrips, is DeviceConfigDialog.MovingWhileUploading,
+                        DeviceConfigDialog.MovingWithoutGps,
                         -> _dialog.value = null
                         else -> Unit
                     }
@@ -727,10 +733,7 @@ class DeviceConfigController(
     /**
      * Sends `thing.mobility` alone, an explicit tap, and reads page 1 back (#263). Only offered when the
      * board reports the key. A moving Thing takes its cell from its own GNSS receiver, never the phone.
-     * Moving asks first ([DeviceConfigDialog.MovingWhileUploading]) unless the board says at this tap that
-     * upload is off ([DeviceUploadController.isOffNow]). An earlier answer never skips the question. A target at
-     * a place of Walkthru.Earth always asks, with [DeviceConfigDialog.PublishTrips], or with
-     * [DeviceConfigDialog.MovingWithoutGps] at its gateway when the sensor has no receiver.
+     * Moving goes through [moveAfterRead].
      */
     fun saveMobility(mobility: ThingMobility) {
         if (!canSendMobility(mobility)) return
@@ -738,19 +741,37 @@ class DeviceConfigController(
             sendMobility(mobility)
             return
         }
+        moveAfterRead { false }
+    }
+
+    /**
+     * The only way to Moving. Each tap and each yes reads the target first, as another phone may have moved it, and
+     * then [TripRule] decides. A target that could not be read sends nothing, and the card says so. [agreed] tells
+     * whether the owner said yes to the target just read, the one the question was about. Another place asks
+     * with [DeviceConfigDialog.MovingWhileUploading] unless the board says that upload is off. With
+     * [turnedOff] upload was just turned off for a sensor with no receiver, whose files then stay on its card.
+     *
+     * The board cannot refuse the change when its target moves after this read, so that short gap stays.
+     */
+    private fun moveAfterRead(turnedOff: Boolean = false, agreed: (UploadTarget?) -> Boolean) {
         location.update { it.copy(working = true, result = null) }
         val epoch = linkEpoch
         scope.launch {
-            val off = upload.isOffNow()
+            val read = upload.readNow()
             // A new link reset the form, and the next tap asks that link.
             if (epoch != linkEpoch) return@launch
-            location.update { it.copy(working = false) }
-            val stored = upload.state.value.stored
+            location.update { it.copy(working = false, result = if (read == null) DeviceLocationResult.UPLOAD_UNREAD else null) }
+            read ?: return@launch
+            val target = read.target
+            val yes = agreed(target)
+            val question = when (TripRule.of(target, location.value.gnssReceiver, ticked = yes)) {
+                TripRule.NO_RECEIVER -> DeviceConfigDialog.MovingWithoutGps.takeUnless { turnedOff && target?.on == false }
+                TripRule.NEEDS_NOTICE -> DeviceConfigDialog.PublishTrips(target)
+                TripRule.MAY_GO -> target?.takeUnless { yes || read.off }?.let(DeviceConfigDialog::MovingWhileUploading)
+            }
             when {
-                UploadPreset.atGateway(stored) && !location.value.gnssReceiver -> _dialog.compareAndSet(null, DeviceConfigDialog.MovingWithoutGps)
-                UploadPreset.atWalkthru(stored) -> _dialog.compareAndSet(null, DeviceConfigDialog.PublishTrips())
-                !off -> _dialog.compareAndSet(null, DeviceConfigDialog.MovingWhileUploading)
-                canSendMobility(mobility, ownRead = true) -> sendMobility(mobility)
+                question != null -> _dialog.compareAndSet(null, question)
+                canSendMobility(ThingMobility.MOVING, ownRead = true) -> sendMobility(ThingMobility.MOVING)
                 else -> _notices.tryEmit(DeviceConfigNotice.Device(DeviceMessage.Busy))
             }
         }
@@ -775,8 +796,8 @@ class DeviceConfigController(
         scope.launch {
             val off = upload.turnOffAndWait()
             if (epoch != linkEpoch) return@launch
-            location.update { it.copy(working = false) }
-            if (off && canSendMobility(ThingMobility.MOVING, ownRead = true)) sendMobility(ThingMobility.MOVING) else location.update { it.copy(result = DeviceLocationResult.FAILED) }
+            location.update { it.copy(working = false, result = if (off) null else DeviceLocationResult.FAILED) }
+            if (off) moveAfterRead(turnedOff = true) { false }
         }
     }
 
@@ -852,17 +873,22 @@ class DeviceConfigController(
         when (open) {
             DeviceConfigDialog.Reboot -> if (s.canDisrupt) source.reboot() else _notices.tryEmit(DeviceConfigNotice.Device(DeviceMessage.Busy))
             is DeviceConfigDialog.Field -> if (allows(s, open.field)) send(open) else _notices.tryEmit(DeviceConfigNotice.Device(DeviceMessage.Busy))
-            is DeviceConfigDialog.UploadConsent -> if (open.trips) _dialog.value = DeviceConfigDialog.PublishTrips(open) else startUpload(open.start, open.target)
-            is DeviceConfigDialog.PublishTrips -> open.upload?.let { startUpload(it.start, it.target, tripsAgreed = true) } ?: confirmMoving()
-            DeviceConfigDialog.MovingWhileUploading -> confirmMoving()
+            is DeviceConfigDialog.UploadConsent -> if (open.trips) _dialog.value = DeviceConfigDialog.PublishTrips(open.target, open.start) else startUpload(open.start, open.target)
+            is DeviceConfigDialog.PublishTrips -> open.start?.let { startUpload(it, open.target, tripsAgreed = true) } ?: confirmMoving(open.target)
+            is DeviceConfigDialog.MovingWhileUploading -> confirmMoving(open.target)
             DeviceConfigDialog.MovingWithoutGps -> moveWithUploadOff()
             is DeviceConfigDialog.UploadGap -> fixCollection(open.gap)
             is DeviceConfigDialog.BoardAction -> if (allows(s, open.field)) sendBoardAction(open.field) else _notices.tryEmit(DeviceConfigNotice.Device(DeviceMessage.Busy))
         }
     }
 
-    private fun confirmMoving() {
-        if (canSendMobility(ThingMobility.MOVING)) sendMobility(ThingMobility.MOVING) else _notices.tryEmit(DeviceConfigNotice.Device(DeviceMessage.Busy))
+    /** The yes to a question about [asked], null when the board said that it has no upload pages. */
+    private fun confirmMoving(asked: UploadTarget?) {
+        if (canSendMobility(ThingMobility.MOVING)) {
+            moveAfterRead { now -> if (now == null || asked == null) now == asked else now.sameAs(asked) }
+        } else {
+            _notices.tryEmit(DeviceConfigNotice.Device(DeviceMessage.Busy))
+        }
     }
 
     /** The send behind each confirmed [DeviceConfigDialog.Field]. */
@@ -1053,7 +1079,7 @@ class DeviceConfigController(
     private suspend fun keepRefused(count: Long) {
         val address = source.snapshot.value.address ?: return
         try {
-            refusals?.set(address, count)
+            refusals?.set(address, RefusedConfirmed(count, upload.state.value.stored?.gen))
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

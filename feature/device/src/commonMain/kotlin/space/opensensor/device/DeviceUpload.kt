@@ -210,8 +210,8 @@ enum class UploadStart { ON, TEST, RETRY }
 
 /**
  * What the owner has to say yes to before [start], for exactly the [target] the board said it holds. A [gap]
- * comes first and leads to the same question. [trips] is true for a sensor set to Moving at a place of Walkthru.Earth,
- * which needs a second yes, to publishing where it goes ([DeviceConfigDialog.PublishTrips]).
+ * comes first and leads to the same question. [trips] is true for a sensor set to Moving whose target needs a second
+ * yes, to publishing where it goes ([TripRule], [DeviceConfigDialog.PublishTrips]).
  */
 data class UploadQuestion(val start: UploadStart, val target: UploadTarget, val gap: CollectionGap?, val trips: Boolean = false)
 
@@ -223,6 +223,35 @@ data class UploadQuestion(val start: UploadStart, val target: UploadTarget, val 
 internal fun asksFirst(start: UploadStart, target: UploadTarget): Boolean = start == UploadStart.ON || UploadPreset.atWalkthru(target) || !target.placeKnown
 
 /**
+ * The one rule for where a sensor goes. It is set to Moving, or upload starts on a sensor set to Moving, only after
+ * its target was read at that tap and is another place than one of Walkthru.Earth, or the owner ticked the notice for
+ * exactly this target. A target that could not be read never gets here, so nothing is sent.
+ */
+internal enum class TripRule {
+    MAY_GO,
+
+    /** [DeviceConfigDialog.PublishTrips] comes first. */
+    NEEDS_NOTICE,
+
+    /** At the gateway with no GNSS receiver. Its files would carry no location, which is not for that place. */
+    NO_RECEIVER,
+    ;
+
+    companion object {
+        /**
+         * [target] is null for a board that says it has no upload pages. One with upload says the same while it starts,
+         * so that is no proof of another place. Neither is a target the app cannot place ([placeKnown]).
+         */
+        fun of(target: UploadTarget?, receiver: Boolean, ticked: Boolean): TripRule = when {
+            UploadPreset.atGateway(target) && !receiver -> NO_RECEIVER
+            ticked -> MAY_GO
+            target == null || target.mayBeWalkthru -> NEEDS_NOTICE
+            else -> MAY_GO
+        }
+    }
+}
+
+/**
  * Whether the app could read every value that tells whose place this is ([UploadPreset.atWalkthru]). False for a
  * kind it does not know. An older board has no `public_endpoint`, and the gateway takes none of those.
  */
@@ -232,6 +261,9 @@ internal val UploadTarget.placeKnown: Boolean get() = hostName != null && hostUr
     UploadKind.AZURE_SAS -> true
     null -> false
 }
+
+/** A place of Walkthru.Earth, or one the app cannot place. A board with no target has neither. */
+internal val UploadTarget.mayBeWalkthru: Boolean get() = UploadPreset.atWalkthru(this) || (hasTarget && !placeKnown)
 
 /** Whether [this] is the target the owner saw as [other]. Any value that changed since makes it another one. */
 internal fun UploadTarget.sameAs(other: UploadTarget): Boolean = kindText == other.kindText && UploadDraft.of(this) == UploadDraft.of(other)

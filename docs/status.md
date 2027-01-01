@@ -365,8 +365,8 @@ Other checks owed, with no open issue of their own.
   4. With upload off, tap Moving. It is sent with no question. Set it back to Fixed.
   5. Turn upload on and tap Moving. The app asks once. Cancel leaves Fixed. Tap Moving again and confirm. It
      is sent with no second question, and the Cloud upload card says what the files can show.
-  6. Set it back to Fixed. Cut the board's power and at once tap Moving. The app asks within about 10 seconds
-     or shows the link as lost, and the choice can be tapped again after the board is back.
+  6. Set it back to Fixed. Cut the board's power and at once tap Moving. Within about 15 seconds the app says that the
+     change was not sent, or shows the link as lost. The choice can be tapped again after the board is back.
   Record the date, commit, phone, board and firmware commit, and the result of each step. Turn upload off
   and remove the test files at the end.
 - A moving sensor at the place of Walkthru.Earth, once its gateway takes such files, with a board that has a GNSS
@@ -386,8 +386,9 @@ the concern docs can replace what it says.
 
 - 2027-01-01, moving sensors at the place of Walkthru.Earth. A notice with a tick before the trips of a sensor become public
   (`DeviceUploadControllerTest`, `TripNoticeTest`), the reason on a sensor with no GNSS receiver, and the number of files
-  a store does not accept, which a person can confirm or have offered once more (page 11 `refused`, `UploadTargetTest`,
-  `TakenFilesNoteTest`, `DeviceUploadControllerTest`, `SettingsRepositoryTest`). Host tests only, no phone and no board run.
+  a store does not accept, which a person can confirm for that store or have offered once more (page 11 `refused`, `UploadTargetTest`,
+  `TakenFilesNoteTest`, `DeviceUploadControllerTest`, `SettingsRepositoryTest`). The change to Moving and each upload start of a
+  moving sensor follow one rule (`TripRule`), and a target that cannot be read sends nothing. Host tests only, no phone and no board run.
 - 2026-12-29, stac-opensensor v0.2.0. The app reads and writes footers, Items and Collections of version 0.2 only.
   A file of another footer version stays in the archive and out of History, with a note in Files and History
   ([history pipeline](history-pipeline.md#a-file-of-another-footer-version)). The templates are a byte copy of

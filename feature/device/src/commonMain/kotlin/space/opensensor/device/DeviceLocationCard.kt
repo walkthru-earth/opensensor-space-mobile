@@ -83,6 +83,7 @@ import space.opensensor.device.resources.location_stop
 import space.opensensor.device.resources.location_title
 import space.opensensor.device.resources.location_unset
 import space.opensensor.device.resources.location_unsupported
+import space.opensensor.device.resources.location_upload_unread
 import space.opensensor.device.resources.location_use_gnss
 import space.opensensor.device.resources.location_use_phone
 import space.opensensor.device.resources.site_info
@@ -146,6 +147,7 @@ fun DeviceLocationForm(state: DeviceConfigUiState, onAction: (DeviceConfigAction
                         DeviceLocationResult.SAVED -> Res.string.location_saved
                         DeviceLocationResult.FAILED -> Res.string.location_failed
                         DeviceLocationResult.NOT_CONFIRMED -> Res.string.location_not_confirmed
+                        DeviceLocationResult.UPLOAD_UNREAD -> Res.string.location_upload_unread
                     }
                 )
             )

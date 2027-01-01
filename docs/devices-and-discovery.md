@@ -597,9 +597,10 @@ cannot be called back (`upload_on_consent_hosted`).
 
 **A moving sensor at a place of Walkthru.Earth** needs a second yes (owner decision, 2027-01-01). The notice says what the
 trips show, that the site name, organisation, link and description of the sensor become public next to them (the board writes
-them into its Collection as title, description and producer) and so does the deployment ID, which stands in the footer of each file for good, that they can be changed first, that the trips cannot be taken back, that CC BY 4.0 allows any use and that everyone who travels with the sensor must agree.
+them into its Collection as title, description and producer) and so do the sensor serial number and the deployment ID, which stand in the footer of each file for good, that they can be changed first, that trips can show who somebody is without a name, that the trips cannot be taken back, that CC BY 4.0 allows any use and that everyone who travels with the sensor must agree.
 It promises no hiding of a home area. It shows on the tap on Moving, and after the consent of each turn on and *Try again now* of a
-sensor that page 1, read again at that tap, says is Moving. When page 1 cannot be read nothing is sent. Another phone can still
+sensor that page 1, read again at that tap, says is Moving. A target the app cannot recognise counts the same. When page 1 or the target cannot be read nothing is sent ([the rule for Moving](device-location.md#mobility-and-gnss)).
+On *Try again now* upload is on already, so the main button is *Leave it as it is* and a line says how to turn upload off. Another phone can still
 set the sensor to Moving between that read and the request. The app does not know whether Walkthru.Earth said yes, so it only
 says to ask first. A test upload holds no location and shows no such notice.
 

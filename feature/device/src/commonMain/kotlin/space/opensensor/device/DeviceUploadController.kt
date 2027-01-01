@@ -197,25 +197,36 @@ internal class DeviceUploadController(
     }
 
     /**
-     * Whether the board says, now, that it does not upload. The one check before a sensor is set to Moving.
-     * It reads the pages again ([refresh]) and takes at most [OFF_CHECK_MS], so a board that never answers
-     * leaves the owner with the question and not with a wait. Every end but a clear off is false.
+     * What one read of the upload pages said. [target] is null when the board says it has none. [off] only when it
+     * clearly does not upload ([uploadIsOff]), so false as well when page 11 could not be read.
      */
-    suspend fun isOffNow(): Boolean {
+    class Reading(val target: UploadTarget?, val off: Boolean)
+
+    /**
+     * The target the board holds now, read for a change to Moving ([TripRule]). Another read or change that runs ends
+     * first, as its answer is from before the tap. Null when the target could not be read within [TARGET_WAIT_MS].
+     */
+    suspend fun readNow(): Reading? {
         val gen = generation
-        return withTimeoutOrNull(OFF_CHECK_MS) { refresh() } ?: run {
-            update(gen) { it.copy(working = false, stale = it.stored != null, result = DeviceUploadResult.READ_FAILED) }
-            false
+        var reading: Reading? = null
+        var mine = false
+        withTimeoutOrNull(TARGET_WAIT_MS) {
+            while (!mine) {
+                _state.first { !it.working && !it.testing }
+                if (gen != generation) return@withTimeoutOrNull
+                mine = refresh { reading = it }
+            }
         }
+        return reading
     }
 
     /**
-     * Reads pages 8, 9, 10, 12 and 11. The open form stays, so a refresh never drops typing. True only when
-     * this read says that the board does not upload, see [uploadIsOff]. A board without the pages gets no
+     * Reads pages 8, 9, 10, 12 and 11. The open form stays, so a refresh never drops typing. [seen] gets the target as
+     * soon as it is read, and again with page 11. A board without the pages gets no
      * card, but that is no proof ([DeviceConfigSource.readUploadTarget]), and once a link showed them a board
-     * that has none any more is a failed read. False while another read or change runs.
+     * that has none any more is a failed read. False while another read or change runs, and then nothing is read.
      */
-    suspend fun refresh(): Boolean {
+    suspend fun refresh(seen: (Reading) -> Unit = {}): Boolean {
         val s = _state.value
         if (s.working || s.testing) return false
         val gen = generation
@@ -225,11 +236,13 @@ internal class DeviceUploadController(
             if (target == null) {
                 check(!showedPages) { "the upload pages are gone" }
                 update(gen) { DeviceUploadState(supported = false) }
-                return false
+                seen(Reading(null, off = false))
+                return true
             }
             if (gen == generation) showedPages = true
             val settled = settle(gen, target)
             if (settled == DeviceUploadResult.OFF_AGAIN) target = target.copy(on = false)
+            seen(Reading(target, off = false))
             val status = source.readWhenFree { source.readUploadStatus() }
             update(gen) {
                 it.copy(
@@ -244,14 +257,14 @@ internal class DeviceUploadController(
                     result = settled,
                 )
             }
-            return uploadIsOff(target, status)
+            seen(Reading(target, uploadIsOff(target, status)))
         } catch (_: Exception) {
-            // A read that timed out by itself ends here too. Only a cancel of this job goes on.
-            currentCoroutineContext().ensureActive()
             // What an earlier read said may no longer hold, another link can have changed it.
             update(gen) { it.copy(working = false, stale = it.stored != null, result = DeviceUploadResult.READ_FAILED) }
-            return false
+            // A read that timed out by itself ends here too. Only a cancel of this job goes on.
+            currentCoroutineContext().ensureActive()
         }
+        return true
     }
 
     /** Opens the target form, on the stored target when the app knows its kind. */
@@ -561,9 +574,9 @@ internal class DeviceUploadController(
      * not the target of a turn on still [unchecked] turns upload off and starts nothing. The question of a turn on also reads page 11, whose gap comes
      * first. A failed read of that one is [CollectionGap.UNKNOWN], never the last answer, which may be old.
      *
-     * At a place of Walkthru.Earth a start that sends files reads page 1 too, as another phone may have set the sensor
-     * to Moving. It then needs [tripsAgreed] as well, a yes to publishing where the sensor goes. With no GNSS
-     * receiver nothing starts at the gateway, and the card says why ([DeviceConfigUiState.unplacedAtGateway]).
+     * At a place of Walkthru.Earth, or one that could be, a start that sends files reads page 1 too, as another phone may
+     * have set the sensor to Moving. Then [TripRule] holds, and [tripsAgreed] is the tick of the notice for [agreed].
+     * With no GNSS receiver nothing starts at the gateway, and the card says why ([DeviceConfigUiState.unplacedAtGateway]).
      */
     fun begin(start: UploadStart, agreed: UploadTarget? = null, tripsAgreed: Boolean = false, ask: (UploadQuestion) -> Unit) {
         val s = _state.value
@@ -584,7 +597,7 @@ internal class DeviceUploadController(
                 update(gen) { it.copy(working = false, stored = target.copy(on = on), status = it.status.readBack(status), stale = on, result = settled) }
                 return@launchOnLink
             }
-            val place = if (start != UploadStart.TEST && UploadPreset.atWalkthru(target)) {
+            val place = if (start != UploadStart.TEST && target.mayBeWalkthru) {
                 freshLocation() ?: run {
                     update(gen) { it.copy(working = false, stored = target, result = DeviceUploadResult.READ_FAILED) }
                     return@launchOnLink
@@ -592,19 +605,20 @@ internal class DeviceUploadController(
             } else {
                 null
             }
-            if (place?.movingWithoutGnss == true && UploadPreset.atGateway(target)) {
+            val same = agreed?.sameAs(target) == true
+            val rule = place?.takeIf { it.mobility == ThingMobility.MOVING }?.let { TripRule.of(target, it.gnssReceiver, ticked = tripsAgreed && same) }
+            if (rule == TripRule.NO_RECEIVER) {
                 update(gen) { it.copy(working = false, stored = target) }
                 return@launchOnLink
             }
-            val trips = place?.mobility == ThingMobility.MOVING
-            val asks = (asksFirst(start, target) && agreed?.sameAs(target) != true) || (trips && !tripsAgreed)
+            val asks = (asksFirst(start, target) && !same) || rule == TripRule.NEEDS_NOTICE
             val readsStatus = asks && start == UploadStart.ON
             val status = if (readsStatus) freshStatus() else null
             update(gen) { it.copy(working = false, stored = target, status = if (readsStatus) it.status.readBack(status) else it.status, stale = it.stale && status == null) }
             // The card now shows a target that is not complete, or a new link shows its own.
             if (gen != generation || !target.hasTarget || target.complete != true) return@launchOnLink
             if (asks) {
-                ask(UploadQuestion(start, target, if (readsStatus) CollectionGap.of(status?.collection) else null, trips))
+                ask(UploadQuestion(start, target, if (readsStatus) CollectionGap.of(status?.collection) else null, trips = rule == TripRule.NEEDS_NOTICE))
                 return@launchOnLink
             }
             when (start) {
@@ -937,8 +951,8 @@ internal class DeviceUploadController(
         const val START_READS = 3
         const val START_TRIES = 10
 
-        /** The longest a tap on Moving waits for pages 8 and 11. */
-        const val OFF_CHECK_MS = 10_000L
+        /** The longest a tap on Moving waits for what runs and then for pages 8 and 11. */
+        const val TARGET_WAIT_MS = 15_000L
         const val TEST_WAIT_MS = 150_000L
 
         /** How long a turn on stays [unchecked]. */

@@ -65,7 +65,7 @@ Re-check the linked store pages before each submission. They change yearly.
   hosts the files in a place Walkthru.Earth runs, that they are public and that indoor readings can show when people are home
   (`upload_on_consent_hosted`). A sensor set to Moving needs one more yes there, to a notice with a tick that says its files show trips to everyone
   (`DeviceConfigDialog.PublishTrips`, owner decision, 2027-01-01). *Test upload* and *Try again now* there ask first too, and nothing is sent when the app
-  cannot read what the sensor holds (`DeviceUploadController.begin`). One small gap is left and named in
+  cannot read what the sensor holds (`DeviceUploadController.begin`). The change to Moving is not sent then either (`TripRule`). One small gap is left and named in
   [Cloud upload from the board](devices-and-discovery.md#cloud-upload-from-the-board). Write
   keys stay in memory on the phone and go only over bonded Bluetooth in pairing mode random or fixed
   (`uploadSecretsAllowed`, `DeviceSession.setConfig`). From an owner's own storage nothing reaches us. A
@@ -397,7 +397,8 @@ an issue or a chat.
    release, which today's rule forbids.
 6. Approve the listing text in English and Arabic, the screenshots and the icon. The text is a draft in
    [store-listing.md](store-listing.md). No screenshot, store icon or feature graphic is in the repository.
-7. Merge the version to ship, then push a `v1.2.0` style tag.
+7. Check the [release condition](build-and-release.md#releases) about moving sensors, as no build may go out before it is met.
+8. Merge the version to ship, then push a `v1.2.0` style tag.
 
 **Google Play**
 

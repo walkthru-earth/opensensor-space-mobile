@@ -23,6 +23,7 @@ import space.opensensor.data.sync.SetupPlan
 import space.opensensor.model.SetupManifest
 import space.opensensor.model.ThingSite
 import space.opensensor.settings.DetailLevel
+import space.opensensor.settings.RefusedConfirmed
 
 /** The link one upload plan holds from its first request to its commit or discard. */
 interface UploadLink {
@@ -103,9 +104,10 @@ data class DeviceConfigSnapshot(
 /**
  * Keeps how many files that its store refuses the person confirmed for a sensor, by its address, so that warning ends and
  * comes back when the number grows. On the phone only. Page 11 `refused` falls to 0 when the files are offered once
- * more (`up.retry`), so [DeviceConfigController] takes a lower number over.
+ * more (`up.retry`), so [DeviceConfigController] takes a lower number over. Another store counts its own files, so a
+ * number holds only until the next commit of a target.
  */
-class RefusedConfirmations(val of: (address: String) -> Flow<Long>, val set: suspend (address: String, count: Long) -> Unit)
+class RefusedConfirmations(val of: (address: String) -> Flow<RefusedConfirmed>, val set: suspend (address: String, confirmed: RefusedConfirmed) -> Unit)
 
 /** The state the Device section draws: the snapshot, the detail level, and what follows from both. */
 data class DeviceConfigUiState(
@@ -122,7 +124,7 @@ data class DeviceConfigUiState(
     val upload: DeviceUploadState = DeviceUploadState(),
     /** The field the owner was sent to, until it took the focus. */
     val pointer: DeviceConfigPointer? = null,
-    /** The number of refused files the person confirmed, see [RefusedConfirmations]. Null while it is not known. */
+    /** The number of refused files the person confirmed at the stored target, see [RefusedConfirmations]. Null while it is not known. */
     val refusedConfirmed: Long? = null,
 ) {
     /** The store refused more files than the person confirmed. Firmware v0.1.0 does not count them. */

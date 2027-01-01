@@ -21,10 +21,16 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
+import space.opensensor.data.protocol.S3Flavor
+import space.opensensor.data.protocol.S3Target
+import space.opensensor.data.protocol.SourceCoopTarget
+import space.opensensor.data.protocol.UploadKind
+import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.designsystem.OpenSensorTheme
 import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /** The notice before a moving sensor publishes, on a 360 dp phone. Publishing waits for the tick, *Keep private* never does. */
 @RunWith(RobolectricTestRunner::class)
@@ -35,7 +41,9 @@ class TripNoticeTest {
         view as? RootForTest ?: (view as? ViewGroup)?.let { group -> (0 until group.childCount).firstNotNullOfOrNull { root(group.getChildAt(it)) } }
 
     /** Both states are drawn on their own. The way from the tick to the button is in `HostedUploadCardTest`, which has a test clock. */
-    private fun publishesOnlyWithTheTick(private: String, publish: String, askFirst: String) {
+    private fun publishesOnlyWithTheTick(private: String, publish: String, atTheGateway: List<String>, names: String) {
+        val gateway = UploadTarget(kind = UploadKind.S3, s3 = S3Target(S3Flavor.GENERIC, bucket = "walkthru-earth"), endpoint = UploadPreset.HOST_ENDPOINT, hostName = "", hostUrl = "")
+        val product = UploadTarget(kind = UploadKind.SOURCE_COOP, sourceCoop = SourceCoopTarget(account = "walkthru-earth"), hostName = "", hostUrl = "")
         for (scale in listOf(1f, 1.5f, 2f)) {
             for (ticked in listOf(false, true)) {
                 val case = "ticked $ticked at $scale"
@@ -43,7 +51,7 @@ class TripNoticeTest {
                 val calls = mutableListOf<String>()
                 val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
                 activity.get().setContent {
-                    OpenSensorTheme { TripNotice(ticked, { calls += "tick $it" }, asksFirst = ticked, onPublish = { calls += "publish" }, onKeepPrivate = { calls += "private" }) }
+                    OpenSensorTheme { TripNotice(DeviceConfigDialog.PublishTrips(if (ticked) gateway else product), ticked, { calls += "tick $it" }, onPublish = { calls += "publish" }, onKeepPrivate = { calls += "private" }) }
                 }
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
                 val dialog = checkNotNull(root(checkNotNull(ShadowDialog.getLatestDialog().window).decorView))
@@ -51,7 +59,9 @@ class TripNoticeTest {
                 val button = { text: String -> nodes.single { node -> node.config.contains(SemanticsActions.OnClick) && node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text } } }
                 val tick = nodes.single { it.config.contains(SemanticsProperties.ToggleableState) }
 
-                assertEquals(ticked, nodes.any { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { askFirst in it.text } }, "ask first, $case")
+                val says = { words: String -> nodes.any { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { words in it.text } } }
+                for (words in atTheGateway) assertEquals(ticked, says(words), "$words, $case")
+                assertTrue(says(names), case)
                 assertFalse(button(private).boundsInRoot.overlaps(button(publish).boundsInRoot), case)
                 assertEquals(ToggleableState(ticked), tick.config[SemanticsProperties.ToggleableState], case)
                 assertEquals(Role.Checkbox, tick.config[SemanticsProperties.Role])
@@ -69,9 +79,33 @@ class TripNoticeTest {
 
     @Test
     @Config(qualifiers = "en-rUS-w360dp-h760dp-xhdpi")
-    fun inEnglish() = publishesOnlyWithTheTick("Keep private", "Publish its trips", "Ask Walkthru.Earth first. Set the sensor to Moving only when")
+    fun inEnglish() = publishesOnlyWithTheTick("Keep private", "Publish its trips", listOf("Ask Walkthru.Earth first. Set the sensor to Moving only when", "stops all uploads at the first file without an active yes"), "sensor serial number and deployment ID")
 
     @Test
     @Config(qualifiers = "ar-rEG-w360dp-h760dp-xhdpi")
-    fun inArabic() = publishesOnlyWithTheTick("يفضل خاص", "نشر المشاوير", "لازم الأول تتطلب موافقة")
+    fun inArabic() = publishesOnlyWithTheTick("يفضل خاص", "نشر المشاوير", listOf("لازم الأول تتطلب موافقة", "بيوقّف كل الرفع عند أول ملف"), "والرقم التسلسلي للحساس ومعرّف النشر")
+
+    /** Upload is on before the question and after it, so the words do not promise that the trips stay private. */
+    private fun saysThatUploadStaysOn(private: String, leave: String, staysOn: String, unknown: String) {
+        val target = UploadTarget(on = true, kind = UploadKind.S3, s3 = S3Target(S3Flavor.GENERIC, bucket = "things"), endpoint = "https://s3.example.org")
+        for ((start, on) in listOf(null to false, UploadStart.ON to false, UploadStart.RETRY to true)) {
+            val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+            activity.get().setContent { OpenSensorTheme { TripNotice(DeviceConfigDialog.PublishTrips(target, start), false, {}, {}, {}) } }
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+            val dialog = checkNotNull(root(checkNotNull(ShadowDialog.getLatestDialog().window).decorView))
+            val words = dialog.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true).flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
+            assertEquals(listOf(!on, on, on), listOf(private in words, leave in words, words.any { staysOn in it }), "$start")
+            assertTrue(words.any { unknown in it }, "the app cannot place this target")
+            activity.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w360dp-h760dp-xhdpi")
+    fun anotherOfferInEnglish() = saysThatUploadStaysOn("Keep private", "Leave it as it is", "Upload is on for this sensor and stays on", "The app cannot tell where this sensor sends its files")
+
+    @Test
+    @Config(qualifiers = "ar-rEG-w360dp-h760dp-xhdpi")
+    fun anotherOfferInArabic() = saysThatUploadStaysOn("يفضل خاص", "يفضل زي ما هو", "وهيفضل شغال بعد قفل الرسالة دي", "التطبيق مش قادر يعرف الحساس ده بيبعت ملفاته فين")
 }

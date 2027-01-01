@@ -218,7 +218,7 @@ class HostedUploadCardTest {
     @Test
     fun theTripNoticePublishesOnlyAfterTheTick() = runComposeUiTest {
         val calls = mutableListOf<String>()
-        var question by mutableStateOf(DeviceConfigDialog.PublishTrips())
+        var question by mutableStateOf(DeviceConfigDialog.PublishTrips(UploadTarget()))
         setContent { MaterialTheme { DeviceConfigDialogs(question, stored = null, onConfirm = { calls += "publish" }, onUploadAnyway = {}, onDismiss = { calls += "private" }) } }
         waitUntil("the text loads", 30_000) { onAllNodesWithText("Publish its trips").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithText("Publish its trips").assertIsNotEnabled()
@@ -226,7 +226,7 @@ class HostedUploadCardTest {
         onNodeWithText("I understand that this can show where I live", substring = true).performScrollTo().performClick()
         onNodeWithText("Publish its trips").assertIsEnabled().performClick()
         assertEquals(listOf("private", "publish"), calls)
-        question = DeviceConfigDialog.PublishTrips(DeviceConfigDialog.UploadConsent(UploadStart.ON, UploadTarget(), trips = true))
+        question = DeviceConfigDialog.PublishTrips(UploadTarget(), UploadStart.ON)
         waitForIdle()
         onNodeWithText("Publish its trips").assertIsNotEnabled()
     }

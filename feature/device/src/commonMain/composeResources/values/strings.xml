@@ -163,6 +163,7 @@
     <string name="location_locating">Getting location</string>
     <string name="location_use_phone">Use phone location</string>
     <string name="location_clear">Clear location</string>
+    <string name="location_upload_unread">The app could not read where this sensor uploads its files, so the change to Moving was not sent. Try again.</string>
     <string name="location_save">Save on device</string>
     <string name="config_problem_site">A site value is not valid. Check the site fields.</string>
     <string name="config_problem_field">This value is not allowed here.</string>
@@ -197,12 +198,15 @@
     <string name="trips_title">Publish where this sensor goes?</string>
     <string name="trips_what">Set to Moving, this sensor records the time, the readings and the area it is in, about 0.74 km², every 10 seconds. All of that becomes public.</string>
     <string name="trips_shows">Together the areas show your trips. People can work out where you live and work, when you leave and when nobody is home.</string>
-    <string name="trips_names">The site name, organisation, link, description and deployment ID typed for this sensor become public next to the trips. Change them first if they name you. Files already made keep their deployment ID.</string>
+    <string name="trips_names">The site name, organisation, link, description, sensor serial number and deployment ID typed for this sensor become public next to the trips. Change them first if they name you. Files already made keep their serial number and deployment ID. Trips alone can also show who somebody is, without any name.</string>
     <string name="trips_copies">Anyone can copy the files. %1$s You can stop at any time and ask Walkthru.Earth to remove them, but copies stay.</string>
     <string name="trips_final">They cannot be taken back.</string>
     <string name="trips_license">Walkthru.Earth publishes them for research and education. The license is CC BY 4.0, so anyone may use them for any purpose, also for business.</string>
     <string name="trips_others">Everyone who carries this sensor or travels with it must know and agree.</string>
     <string name="trips_ask_first">Ask Walkthru.Earth first. Set the sensor to Moving only when it tells you that its yes is active. Files made while Moving before that are never published there.</string>
+    <string name="trips_old_software">Older sensor software, such as v0.1.0, stops all uploads at the first file without an active yes, and a change back to Fixed does not start them again. Update the sensor first. If the uploads have stopped already, update the sensor, or copy that file from its card and take it off the card.</string>
+    <string name="trips_upload_stays_on">Upload is on for this sensor and stays on when you close this, so new trips can still go up. To stop that, turn off Upload files on the Cloud upload card.</string>
+    <string name="trips_leave_on">Leave it as it is</string>
     <string name="trips_tick">I understand that this can show where I live and that it cannot be taken back</string>
     <string name="trips_keep_private">Keep private</string>
     <string name="trips_publish">Publish its trips</string>

@@ -50,7 +50,14 @@ data class DeviceLocationDraft(
     }
 }
 
-enum class DeviceLocationResult { SAVED, FAILED, NOT_CONFIRMED }
+enum class DeviceLocationResult {
+    SAVED,
+    FAILED,
+    NOT_CONFIRMED,
+
+    /** The app could not read where the sensor uploads, so it did not send the change to Moving. */
+    UPLOAD_UNREAD,
+}
 
 data class DeviceLocationState(
     val supported: Boolean? = null,

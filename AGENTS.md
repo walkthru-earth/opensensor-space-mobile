@@ -57,7 +57,8 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
   and sends nothing when that fails. Another phone, or a command line, can still move the target between that read and the
   request, and the board cannot refuse it (`docs/devices-and-discovery.md`). A hosted place is for sensors whose page 9 has `public_endpoint`, set to
   Fixed, or to Moving with a GNSS receiver. A moving sensor there needs one more yes, to the notice about its trips with its tick
-  (`DeviceConfigDialog.PublishTrips`), on the tap on Moving and on every turn on. The notice promises no hiding of a home area. `:core:thing` keeps
+  (`DeviceConfigDialog.PublishTrips`), on the tap on Moving and on every turn on and retry. One rule holds for both (`TripRule`). The target
+  is read at that tap and again after the yes, and a target that cannot be read sends nothing. The notice promises no hiding of a home area. `:core:thing` keeps
   the gate for any publishing by the phone (`PublishGate`, `UploadConsent`), which clears nothing without the
   owner's consent for that Thing.
 - Write keys (`up.s3.key_id`, `up.s3.secret`, `up.sc.key`, `up.az.sas`) pass through the phone only on
