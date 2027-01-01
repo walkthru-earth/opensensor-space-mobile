@@ -27,7 +27,7 @@ import kotlin.test.assertTrue
 class IosBluetoothReconnectTest {
     private val address = "synthetic-peripheral"
     private val thing = "f3b1c2d4-0000-4000-8000-000000000001"
-    private val info = """{"proto":3,"thing":"$thing","dev":"aabbccddeeff"}"""
+    private val hello = """{"proto":3,"thing":"$thing","dev":"aabbccddeeff"}"""
 
     private class NoRecords : KnownRecordStorage {
         override suspend fun load(): Result<List<KnownRecord>> = Result.success(emptyList())
@@ -59,7 +59,7 @@ class IosBluetoothReconnectTest {
         check(devices.sensorOpened(address, "Kitchen", thing, "aabbccddeeff").accepted)
         if (wifi) {
             state.lanSessionNoticed("kitchen", true, false, CompanionNotice.LAN_CONNECTED, 0, 0, 0, 0.0)
-            state.lanInfoReceived("kitchen", info)
+            state.lanInfoReceived("kitchen", hello)
         }
         if (radioOn) state.bluetoothNoticed(available = true, notice = null)
         lateinit var page: Page
@@ -92,7 +92,7 @@ class IosBluetoothReconnectTest {
         val page = page { connectionStarted(address) }
         assertEquals(TransportKind.LAN, page.source.snapshot.value.transport)
         page.source.reconnectOverBluetooth()
-        page.push { check(receiveInfo(info)) }
+        page.push { check(receiveInfo(hello)) }
         assertEquals(TransportKind.BLE, page.source.snapshot.value.transport)
         // A link lost later has its own words on the page.
         page.push { connectionClosedNoticed(CompanionNotice.SENSOR_DISCONNECTED) }
