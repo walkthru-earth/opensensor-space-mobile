@@ -364,7 +364,10 @@ compares. Apple asks for the types [in the manifest too](https://developer.apple
   ([firmware pull request 339](https://github.com/walkthru-earth/opensensor-space-firmware/pull/339)).
 - What Cloudflare, which runs the gateway, keeps about a sensor that uploads. It sees the IP address of the sensor's
   network, and the policy says so. The gateway turns its own request log off (`observability` in
-  `gateway/wrangler.toml`). What Cloudflare itself logs, and for how long, was not checked.
+  `gateway/wrangler.toml`). The public pages of Cloudflare, read on 2027-01-01, answer a part of the rest. The
+  [statistics of the domain](https://developers.cloudflare.com/waf/analytics/security-analytics/) hold a sample of the requests for up to 31 days on
+  each plan below Enterprise, and we can filter it by IP address. The account was not looked at. What Cloudflare keeps for itself
+  follows its own privacy policy and was not checked.
 - What stays at Source Cooperative after a removal. Its [infrastructure page](https://docs.source.coop/infrastructure), read
   on 2026-12-28, says that versioning is "Enabled on all buckets", "Non-current versions automatically deleted after 90
   days" and incomplete uploads "Cleaned up after 7 days". It does not say what happens to a deleted file or product, who can
@@ -378,9 +381,11 @@ compares. Apple asks for the types [in the manifest too](https://developer.apple
 ### The button for a place
 
 A tap opens a page in the browser. When the person comes back, the app itself sends the Thing UUID and a random receipt to
-`place.opensensor.space`, which Walkthru.Earth runs at Cloudflare, also without a yes, as the app cannot know that. Without a yes the service
-keeps nothing. After a yes and its key it keeps one line for the sensor with its UUID, the time and a check value of the yes, and no name or
-network address. So these answers count as soon as an app with the button is in a store, also when
+`place.opensensor.space`. It does so also without a yes, as the app cannot know that. Walkthru.Earth runs this service at Cloudflare.
+Without a yes the service stores neither the UUID nor the receipt. It counts requests by IP address over 10 seconds, and the statistics of
+Cloudflare can hold the IP address for up to 31 days. After a yes the service asks GitHub and Source Cooperative whether the UUID is public
+already. With the key it stores one line for the sensor with its UUID, the version of the key, a check value of the yes, the time and the number of the notice,
+and no name or network address. So these answers count as soon as an app with the button is in a store, also when
 the answers above for the hosted files are still open. They are our reading, for the owner and the lawyer to confirm.
 
 | Question | Play, Data safety | App Store, privacy label |
@@ -388,7 +393,7 @@ the answers above for the hosted files are still open. They are our reading, for
 | Type | Device or other IDs, collected | Device ID |
 | Purpose | App functionality, beside Analytics for the scanner | App Functionality |
 | Required or optional | Optional for this use. The answer for the type stays Required because of the scanner | Not asked |
-| Shared | No. Cloudflare works for us as a service provider | Not asked |
+| Shared | No, in our reading. Cloudflare works for us as a service provider. **Open for the lawyer**, as after a yes our service also asks GitHub and Source Cooperative about the UUID | Not asked |
 | Encrypted in transit | Yes, HTTPS | Not asked |
 | Processed ephemerally | No, the line stays | Not asked |
 | Linked to the user | Not asked | Yes, as the public files with the same UUID can hold a name |

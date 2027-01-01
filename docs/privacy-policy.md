@@ -168,11 +168,18 @@ What is different.
   paired Bluetooth. It keeps the random number encrypted on the phone until the first file went up or you
   remove the sensor from the app. An iPhone keeps it when you delete the app, and the app deletes it when it starts for the
   first time after you install it again.
-- **What our service keeps of that.** Without a yes, nothing. After a yes and its key, one line for the sensor, with the Thing ID, the
-  version of its key, a check value of your yes, the time, and the number of the notice that was on the page. No name and no network address. The line can stay after we took the files
-  down, so that the place stays ended. When you say yes and no key follows, the service keeps only a check value of that yes, the
-  number of the notice and the time, with no ID. It deletes them with the next yes of anybody, once an hour has passed. The service runs at Cloudflare, and both see your IP address. On the page Cloudflare also
-  checks that a person says yes and not a program.
+- **What our service keeps of that.** Without a yes, it stores neither the Thing ID nor the random number. After a yes
+  and its key, it stores one line for the sensor, with the Thing ID, the version of its key, a check value of your yes,
+  the time, and the number of the notice that was on the page. That line has no name and no network address. It can stay
+  after we took the files down, so that the place stays ended. When you say yes and no key follows, the service keeps
+  only a check value of that yes, the number of the notice and the time, with no ID. It deletes them with the next yes
+  of anybody, once an hour has passed. A backup can hold them for up to 30 days more.
+- **Who else sees something of that.** After a yes, our service asks GitHub and Source Cooperative whether the Thing ID
+  is public already. The service runs at Cloudflare, and both see your IP address, also without a yes. The service
+  counts requests by IP address over 10 seconds, so that nobody sends too many, and writes no log of its own. When our
+  page opens, Cloudflare checks that a person is there and not a program. For up to 31 days, Cloudflare shows us
+  statistics of the requests and of this check, which can hold your IP address, the time, the page or address that was
+  asked for and the browser. What Cloudflare keeps for itself follows its own privacy policy.
 - **Storage keys.** The phone holds the keys you type in memory and sends them to your sensor over
   paired Bluetooth. It never stores them, logs them or reads them back. The sensor keeps them.
 
