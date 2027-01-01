@@ -189,8 +189,8 @@ internal class HostedPlaceController(
 
     private val shown = MutableStateFlow(false)
 
-    /** What the desk of a store said about itself. It holds until the card closes or the next visit is due, also when the link is lost meanwhile. */
-    private var said: Pair<HostedPlace, DeskState>? = null
+    /** The last answer of a desk about itself, asked for once each time the card opens and once for each visit that comes due. */
+    private var said: DeskSaid? = null
 
     /** The sensor and store whose first file need no watch, as this phone has no try there that reached the board. */
     private var unwatched: Want? = null
@@ -211,7 +211,6 @@ internal class HostedPlaceController(
                     // While the card stays open the page comes back by itself when it is due, also for a visit that began since.
                     state.map { it.visitAt }.atEachTurn(nowEpochS) {
                         job?.join()
-                        said = null
                         look(want)
                     }
                 }
@@ -225,7 +224,8 @@ internal class HostedPlaceController(
 
     /** The upload card came on the screen or left it. */
     fun show(shown: Boolean) {
-        if (!shown) said = null
+        // Also at the start, as a question that was under way can end after the card closed.
+        if (shown != this.shown.value) said = null
         this.shown.value = shown
         if (!shown && state.value.step in ENDS) step(null)
     }
@@ -309,6 +309,9 @@ internal class HostedPlaceController(
 
     private fun ended(): Boolean = ended(upload.state.value.status)
 
+    private suspend fun stateOf(place: HostedPlace, visits: PlaceVisits): DeskState =
+        (said?.takeIf { it.holds(place, visits.at, nowEpochS()) } ?: DeskSaid(place, ports.desk(place).state(), nowEpochS()).also { said = it }).state
+
     /**
      * What the card says while the board needs a key. Somebody who said yes already gets it whatever the desk says about itself, so the desk is
      * asked only when a visit is due. [refused] says that it gave none just now.
@@ -316,7 +319,7 @@ internal class HostedPlaceController(
     private suspend fun page(place: HostedPlace, visits: PlaceVisits, refused: Boolean): PlaceStep? = when (visits.now(nowEpochS(), ended())) {
         PageTime.OPEN -> if (refused) PlaceStep.REFUSED else PlaceStep.PAGE
         PageTime.WAITS -> PlaceStep.LATER
-        PageTime.DUE -> when (said?.takeIf { it.first == place }?.second ?: ports.desk(place).state().also { said = place to it }) {
+        PageTime.DUE -> when (stateOf(place, visits)) {
             DeskState.OPEN -> if (ended()) PlaceStep.KEY_ENDED else PlaceStep.OFFER
             DeskState.FULL -> PlaceStep.FULL
             DeskState.CLOSED, DeskState.UNKNOWN -> if (ended() || visits.at != null) PlaceStep.PAGE_CLOSED else PlaceStep.TESTS_CLOSED.takeIf { place == HostedPlace.DEVELOPMENT }
