@@ -1,5 +1,6 @@
 package space.opensensor.device
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -15,6 +16,7 @@ import kotlinx.datetime.format.DateTimeComponents
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.history.Metrics
 import space.opensensor.data.protocol.ConfigFields
 import space.opensensor.data.protocol.ParquetVerify
@@ -522,6 +524,188 @@ class TripsControllerTest {
         c.showUpload(true)
         advanceTimeBy(5_000)
         assertEquals(asked + 1, desk.count("/v1/state"))
+    }
+
+    private fun marks() = vault.texts.getValue("$THING trips").substringAfterLast(' ')
+
+    /** The app can be closed at any step, and the next start goes on from what the phone noted and the board holds. */
+    @Test
+    fun aRestartWithThePageOpenGoesOn() = runTest {
+        val source = source()
+        app(source).page()
+        val again = app(source)
+        assertEquals(PlaceStep.PAGE, again.step)
+        again.goOnWithTrips()
+        advanceTimeBy(5_000)
+        assertEquals(PlaceStep.TRIPS_AGREED, again.step)
+    }
+
+    @Test
+    fun aRestartWhileTheKeyGoesToTheBoardGoesOn() = runTest {
+        val source = source()
+        val c = app(source)
+        c.page()
+        source.gate = CompletableDeferred()
+        back(c)
+        assertEquals(PlaceStep.SENDING, c.step)
+        scope?.cancel()
+        source.gate = null
+        val again = app(source)
+        assertEquals(PlaceStep.PAGE, again.step)
+        again.goOnWithTrips()
+        advanceTimeBy(5_000)
+        assertEquals(PlaceStep.TRIPS_AGREED, again.step)
+        now = FROM_S + 900
+        move(again)
+        assertEquals(PlaceStep.TRIPS_ON, again.step)
+        assertEquals(true, source.target?.on)
+    }
+
+    @Test
+    fun aRestartAfterTheKeyAndBeforeTheTimeNeedsNoSecondKey() = runTest {
+        val source = source()
+        val c = app(source)
+        c.page()
+        source.takesClock = false
+        back(c)
+        assertEquals(PlaceStep.SENSOR_BUSY, c.step)
+        source.takesClock = true
+        val again = app(source)
+        assertEquals(PlaceStep.PAGE, again.step)
+        again.goOnWithTrips()
+        advanceTimeBy(5_000)
+        now = FROM_S + 900
+        move(again)
+        assertEquals(PlaceStep.TRIPS_ON, again.step)
+        assertEquals(true, source.target?.on)
+        assertEquals(1, desk.count("/v1/key"))
+    }
+
+    @Test
+    fun aRestartAfterALostKeySaysSoAgain() = runTest {
+        desk.noKey = true
+        val source = source()
+        val c = app(source)
+        c.page()
+        back(c)
+        val again = app(source)
+        assertEquals(PlaceStep.PAGE, again.step)
+        again.goOnWithTrips()
+        advanceTimeBy(5_000)
+        assertEquals(PlaceStep.KEY_LOST, again.step)
+        desk.noKey = false
+        again.page()
+        back(again)
+        assertEquals(PlaceStep.TRIPS_AGREED, again.step)
+    }
+
+    @Test
+    fun aRestartBetweenMovingAndTheUploadNeedsOneTap() = runTest {
+        val source = source()
+        val c = agreed(source)
+        source.gate = CompletableDeferred()
+        move(c)
+        scope?.cancel()
+        source.gate = null
+        assertEquals(ThingMobility.MOVING, source.mobility)
+        val again = app(source)
+        assertEquals(PlaceStep.TRIPS_OFF, again.step)
+        move(again)
+        assertEquals(PlaceStep.TRIPS_ON, again.step)
+        assertEquals(1, source.mobilitySent.size)
+    }
+
+    @Test
+    fun aRestartOnHoldSaysSoAgainAndEndsWithIt() = runTest {
+        val source = source()
+        move(agreed(source))
+        desk.noTime = true
+        source.status = source.status.copy(state = UploadState.BACKOFF, err = UploadError.SERVER)
+        val again = app(source)
+        assertEquals(PlaceStep.TRIPS_HELD, again.step)
+        desk.noTime = false
+        says(source, again) { copy(state = UploadState.IDLE, err = null) }
+        assertEquals(PlaceStep.TRIPS_ON, again.step)
+    }
+
+    /** What the card says after Not now is what the board says, with no word of Fixed for a sensor on Moving. */
+    @Test
+    fun notNowAfterNoAnswerGoesBackToWhereTheSensorIs() = runTest {
+        for ((mobility, step) in listOf(ThingMobility.MOVING to PlaceStep.TRIPS_OFF, ThingMobility.FIXED to PlaceStep.TRIPS_AGREED)) {
+            vault.texts.clear()
+            desk.offline = false
+            now = START_S
+            val source = source().apply { this.mobility = mobility }
+            val c = agreed(source)
+            desk.offline = true
+            move(c)
+            advanceTimeBy(900_000)
+            assertEquals(PlaceStep.NO_ANSWER, c.step)
+            c.leaveTrips()
+            advanceTimeBy(5_000)
+            assertEquals(step, c.step, "$mobility")
+            assertEquals(FROM_S, c.state.value.trips.from)
+        }
+    }
+
+    /** The board turned upload on and nobody heard it. So the card names the link and says nothing of the upload. */
+    @Test
+    fun aLinkThatEndsWithTheUploadIsNotToldAsUploadOff() = runTest {
+        val source = source()
+        val c = agreed(source)
+        val up = source.snapshot.value
+        source.afterWrite = { if (it[ConfigFields.UP_ON] == "1") source.snapshot.value = up.copy(connection = ConnectionState.Disconnected) }
+        source.silentOn = ConfigFields.UP_ON
+        move(c)
+        assertEquals(PlaceStep.NEEDS_BLUETOOTH, c.step)
+        assertEquals(true, source.target?.on)
+        source.afterWrite = null
+        source.snapshot.value = up
+        advanceTimeBy(20_000)
+        assertEquals(PlaceStep.TRIPS_ON, c.step, "with no tap")
+        assertEquals(PlaceStep.TRIPS_ON, app(source).step)
+    }
+
+    @Test
+    fun aLostAnswerOnALinkThatStaysIsReadFromTheBoard() = runTest {
+        val source = source()
+        val c = agreed(source)
+        source.silentOn = ConfigFields.UP_ON
+        move(c)
+        assertEquals(PlaceStep.TRIPS_ON, c.step)
+        assertEquals(true, source.target?.on)
+    }
+
+    /** Another phone set it to Fixed a moment before, and the button is for the upload alone. */
+    @Test
+    fun turnUploadOnNeverSetsTheSensorToMoving() = runTest {
+        val source = source().apply { mobility = ThingMobility.MOVING }
+        val c = agreed(source)
+        source.mobility = ThingMobility.FIXED
+        move(c)
+        assertEquals(PlaceStep.TRIPS_FIXED, c.step)
+        assertEquals(emptyList(), source.mobilitySent)
+        assertEquals(false, source.target?.on)
+    }
+
+    /** Somebody turned upload on and off by the switch before Moving, so it is theirs and the tap leaves it off. */
+    @Test
+    fun theSwitchOfTheCardEndsWhatTheAppWouldTurnOn() = runTest {
+        val source = source()
+        val c = agreed(source)
+        assertEquals("u", marks())
+        c.setUploadOn(true)
+        advanceTimeBy(3_000)
+        c.confirm()
+        advanceTimeBy(5_000)
+        assertEquals(true, source.target?.on)
+        assertEquals("-", marks())
+        c.setUploadOn(false)
+        advanceTimeBy(5_000)
+        val again = app(source)
+        move(again)
+        assertEquals(PlaceStep.TRIPS_OFF, again.step)
+        assertEquals(false, source.target?.on)
     }
 
     @Test

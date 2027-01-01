@@ -391,7 +391,7 @@ class DeviceConfigController(
     private val hosted = place?.let { HostedPlaceController(scope, it, checkNotNull(look), state, { now }, upload, stores, ::askUpload, placeState) }
 
     private val trips = place?.takeIf { it.trips }?.let {
-        TripsController(scope, it, checkNotNull(look), state, upload, checkNotNull(hosted), TripsBoard(::setClock, ::moveForTrips), nowEpochS, ::askUpload, tripsState)
+        TripsController(scope, it, checkNotNull(look), state, { now }, upload, checkNotNull(hosted), TripsBoard(::setClock, ::moveForTrips), nowEpochS, ::askUpload, tripsState)
     }
 
     private suspend fun setClock(): Boolean = try {
@@ -405,15 +405,16 @@ class DeviceConfigController(
     /**
      * Sets the sensor to Moving after the yes on the page for trips, whose notice is the one of [DeviceConfigDialog.PublishTrips].
      * So it asks nothing more, but only for [draft], read from the board right before. Page 1 has to say Moving after it.
+     * With [only] it sends nothing. It gives what the board says then, null when that is not known.
      */
-    private suspend fun moveForTrips(draft: UploadDraft): Boolean {
-        val target = upload.readNow()?.target?.takeIf { it.complete == true && it.holds(draft) } ?: return false
-        val here = rereadLocation() ?: return false
-        if (TripRule.of(target, here.gnssReceiver, ticked = true) != TripRule.MAY_GO) return false
-        if (here.mobility == ThingMobility.MOVING) return true
-        if (!canSendMobility(ThingMobility.MOVING, ownRead = true)) return false
+    private suspend fun moveForTrips(draft: UploadDraft, only: Boolean): ThingMobility? {
+        val target = upload.readNow()?.target?.takeIf { it.complete == true && it.holds(draft) } ?: return null
+        val here = rereadLocation() ?: return null
+        if (TripRule.of(target, here.gnssReceiver, ticked = true) != TripRule.MAY_GO) return null
+        if (here.mobility == ThingMobility.MOVING || only) return here.mobility
+        if (!canSendMobility(ThingMobility.MOVING, ownRead = true)) return null
         sendMobility(ThingMobility.MOVING).join()
-        return location.value.mobility == ThingMobility.MOVING
+        return location.value.mobility
     }
 
     /** Takes [place] for the form and the button of this sensor. Nothing for one that sent a file to a store already, or while a key is on its way. */

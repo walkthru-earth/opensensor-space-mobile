@@ -896,7 +896,7 @@ of walkthru-earth/opensensor-registry. `TripsController` follows it, and `TripsB
 - **The note of the phone** (`TripsNote`) has the time, whether the page is open, whether the sensor was on Moving with a yes, and whether the key came by this
   way with its upload still to be turned on. It is written before each of these steps goes on, so the app can end at any moment. What the board says counts more.
 - **The words follow the switch.** Moving with upload off says that no trip goes up and has *Turn upload on*. That is also what a sensor shows that was on
-  Moving before the yes. When the time is still ahead, as after a second yes, the card says from when on trips count.
+  Moving before the yes. When the link ends with that tap nobody knows whether the board took it, so the card names the link alone until the board is read again. When the time is still ahead, as after a second yes, the card says from when on trips count.
 - **Never by itself.** The button waits until 15 minutes after that time, as a Fixed sensor writes the place where it stood into its file of 15 minutes. Only a tap sets the sensor to Moving.
 - **The desk says no.** With no time before, or after the yes ended, the card offers the page again. While the board gets errors of the gateway for
   a sensor that had its time, a maintainer may hold it, so the card says that it waits. After a second page, a tap on *I said yes* and another no it says that this phone gets no yes.
