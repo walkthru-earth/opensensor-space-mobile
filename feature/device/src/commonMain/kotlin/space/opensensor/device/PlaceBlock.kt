@@ -35,6 +35,7 @@ import space.opensensor.device.resources.place_fault
 import space.opensensor.device.resources.place_full
 import space.opensensor.device.resources.place_go_on
 import space.opensensor.device.resources.place_needs_bluetooth
+import space.opensensor.device.resources.place_needs_new_key
 import space.opensensor.device.resources.place_needs_pairing
 import space.opensensor.device.resources.place_no_answer
 import space.opensensor.device.resources.place_no_browser
@@ -110,6 +111,7 @@ internal fun placeWords(step: PlaceStep): PlaceWords = when (step) {
     PlaceStep.NO_STORE -> PlaceWords(Res.string.place_no_store, warns = true, taps = listOf(PlaceTap.OPEN_PAGE to SharedRes.string.action_try_again))
     PlaceStep.NO_BROWSER -> PlaceWords(Res.string.place_no_browser, warns = true, taps = listOf(PlaceTap.OPEN_PAGE to SharedRes.string.action_try_again))
     PlaceStep.ENDED -> PlaceWords(Res.string.place_ended, warns = true)
+    PlaceStep.NEEDS_NEW_KEY -> PlaceWords(Res.string.place_needs_new_key, warns = true)
     PlaceStep.ON -> PlaceWords(Res.string.place_on)
     PlaceStep.NEEDS_UPDATE, PlaceStep.OTHER_PHONE, PlaceStep.CLOCK_WRONG, PlaceStep.TRIPS_AGREED, PlaceStep.TRIPS_SETTING, PlaceStep.TRIPS_ON, PlaceStep.TRIPS_FIXED, PlaceStep.TRIPS_ENDED, PlaceStep.TRIPS_HELD, PlaceStep.TRIPS_NOT_HERE -> tripsWords(step)
 }
