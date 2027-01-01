@@ -494,6 +494,40 @@ class OpenAqAggregatesFeedTest {
         assertEquals(FeedSnapshot(partition), feed.snapshot())
     }
 
+    /** An app that still asks the address before, once its files are deleted there. */
+    @Test
+    fun `a feed whose files are gone serves what it kept and throws without it`() = runTest {
+        val blocks = BlockCache(MemoryBlockStore(), quotaBytes = { 1L shl 30 })
+        val first = OpenAqAggregatesFeed(store, root = root, clock = clock, blocks = blocks)
+        val readAt = clock.ms
+        val partition = first.latest()!!
+        val expected = first.cells(partition, FeedWindow.DAY, 5, ranges = null)
+        store.objects.clear()
+        val later = OpenAqAggregatesFeed(store, root = root, clock = clock, blocks = blocks)
+        assertEquals(FeedSnapshot(partition, cachedAtEpochMs = readAt), later.snapshot())
+        assertEquals(expected.rows, later.cells(partition, FeedWindow.DAY, 5, ranges = null).rows)
+        // A resolution that was never read has no cells to show.
+        assertEquals(404, assertFailsWith<HttpRangeException> { later.cells(partition, FeedWindow.DAY, 6, ranges = null) }.status)
+        assertEquals(404, assertFailsWith<HttpRangeException> { OpenAqAggregatesFeed(store, root = root, clock = clock).snapshot() }.status)
+    }
+
+    /** After an update that moves the feed, the copy of the address before is not used, and the new one is read and kept. */
+    @Test
+    fun `a feed that moved reads its files at the new address and keeps them there`() = runTest {
+        val blocks = BlockCache(MemoryBlockStore(), quotaBytes = { 1L shl 30 })
+        val before = OpenAqAggregatesFeed(store, root = root, clock = clock, blocks = blocks)
+        val expected = before.cells(before.latest()!!, FeedWindow.DAY, 5, ranges = null)
+        val moved = "https://example.test/archive/openaq-aggregates"
+        for ((url, file) in store.objects.toMap()) store.objects[url.replace(root, moved)] = file
+        store.requests.clear()
+        val after = OpenAqAggregatesFeed(store, root = moved, clock = clock, blocks = blocks)
+        assertEquals(expected.rows, after.cells(after.latest()!!, FeedWindow.DAY, 5, ranges = null).rows)
+        assertTrue(store.requests.all { it.first.startsWith("$moved/") }, "${store.requests}")
+        assertTrue(store.requests.any { it.first.endsWith(".parquet") })
+        val cold = OpenAqAggregatesFeed(offline, root = moved, clock = clock, blocks = blocks)
+        assertEquals(expected.rows, cold.cells(cold.latest()!!, FeedWindow.DAY, 5, ranges = null).rows)
+    }
+
     @Test
     fun `the kept index belongs to its root`() = runTest {
         val blocks = BlockCache(MemoryBlockStore(), quotaBytes = { 1L shl 30 })

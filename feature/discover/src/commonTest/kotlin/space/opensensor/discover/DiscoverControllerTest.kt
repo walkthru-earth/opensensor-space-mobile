@@ -977,6 +977,37 @@ class DiscoverControllerTest {
         }
     }
 
+    /** A server that answers 404 for every address, as when the files of the feed were moved or deleted. */
+    private class GoneEngine : HttpRangeEngine {
+        val urls = mutableListOf<String>()
+
+        override suspend fun get(url: String, range: String?, ifRange: String?, ifNoneMatch: String?, limit: BodyLimit): HttpRangeResponse {
+            urls += url
+            return HttpRangeResponse(404, null, null, null, ByteArray(0))
+        }
+    }
+
+    @Test
+    fun aFeedThatIsGoneIsSaidWithRetryAndLeavesTheOwnThings() = runTest {
+        val engine = GoneEngine()
+        val c = controller(OpenAqAggregatesFeed(engine))
+        c.showOwnThings(listOf(ownThing()))
+        settle()
+        val root = OpenAqAggregatesFeed.DEFAULT_ROOT
+        assertEquals(listOf("$root/collection.json", "$root/manifest.json"), engine.urls, "one try, no loop")
+        repeat(2) {
+            val s = c.state.value
+            assertTrue(s.loadFailed)
+            assertFalse(s.loading)
+            assertNothingPublic(s)
+            assertEquals(SheetBody.LOAD_FAILED, s.sheetBody(showAll = false, simple = true))
+            assertEquals("Rooftop", s.own.single().thing.name)
+            assertTrue(s.ownGeoJson.contains("[-122.0,37.0]"), "the own pin stays on the map")
+            c.retry()
+            settle()
+        }
+    }
+
     @Test
     fun ownThingsAreRebuiltOnlyWhenTheirKeysChange() = runTest {
         val grid = CountingGrid()

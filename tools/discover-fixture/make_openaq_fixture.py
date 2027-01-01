@@ -7,8 +7,7 @@
 
     uv run tools/discover-fixture/make_openaq_fixture.py
 
-The live collection is
-`https://data.source.coop/walkthru-earth/opensensor-space/openaq-aggregates/`, written by DuckDB:
+The live collection is at `OpenAqAggregatesFeed.DEFAULT_ROOT` in :core:publicfeed, written by DuckDB:
 
     manifest.json                    as_of (YYYY-MM-DD), generation, outputs, cell_properties
     cells/h3_res=<1..9>/data.parquet one row per h3_index and station local date
