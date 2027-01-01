@@ -96,7 +96,10 @@ internal class DeviceUploadController(
     /** A save that still waits for page 11 ([testInTheWay]). Nothing has left, so [close] ends it. */
     private var waitingSave: Job? = null
 
-    /** A plan left for the board, and it is not known yet whether the board stored it. A refusal or a good read of the target settles it. */
+    /**
+     * The plan of the open form left for the board, and it is not known yet whether the board stored it. A refusal or a
+     * good read of the target settles it, and a form opened anew was never sent.
+     */
     private var sentUnsettled = false
 
     /**
@@ -312,6 +315,7 @@ internal class DeviceUploadController(
         val thing = thing()
         val preset = UploadPreset.of(stored, thing)
         formOf = sensor()
+        sentUnsettled = false
         val draft = when (preset) {
             null -> null
             // Its values are the app's, so a page the owner changed since shows here and goes with Save.
