@@ -1054,6 +1054,32 @@ class DeviceUploadControllerTest {
         }
     }
 
+    /** That rule is for the form that was sent. One opened after it was never sent, so its typing is kept like any other. */
+    @Test
+    fun aFormOpenedAnewAfterASaveThatWasNotConfirmedComesBackOnANewLink() = runTest {
+        val source = UploadSource().apply { snapshot.value = snapshot.value.copy(info = snapshot.value.info?.copy(thing = THING)) }
+        val c = controller(source)
+        c.openUploadForm()
+        c.awsForm()
+        source.afterWrite = { if (ConfigFields.UP_COMMIT in it) source.readsBeforeFailure = 0 }
+        assertTrue(c.saveUpload(keys))
+        advanceTimeBy(60_000)
+        assertEquals(DeviceUploadResult.NOT_CONFIRMED, c.state.value.upload.result)
+        c.closeUploadForm()
+        c.openUploadForm()
+        c.chooseUploadPreset(UploadPreset.CUSTOM)
+        c.editUpload(UploadField.BUCKET, "typed-after")
+        val typed = assertNotNull(c.state.value.upload.form)
+        val sent = source.sent.size
+
+        source.readsBeforeFailure = null
+        source.changeLink()
+        advanceTimeBy(60_000)
+        assertEquals(true, c.state.value.upload.supported)
+        assertEquals(typed, c.state.value.upload.form)
+        assertEquals(sent, source.sent.size, "nothing is sent by itself")
+    }
+
     @Test
     fun theOpenFormWaitsForAGoodRead() = runTest {
         val source = wifiSource()
