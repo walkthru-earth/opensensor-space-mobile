@@ -7,7 +7,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -20,6 +19,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import space.opensensor.designsystem.BodyText
 import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.FloatingControl
 import space.opensensor.designsystem.InfoNote
@@ -67,8 +67,8 @@ internal fun StorePicker(state: DeviceConfigUiState, onAction: (DeviceConfigActi
                         DropdownMenuItem(
                             text = {
                                 Column {
-                                    Text(stringResource(storeName(place)))
-                                    Text(stringResource(storeHint(place), place.product), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    FitText(stringResource(storeName(place)))
+                                    BodyText(stringResource(storeHint(place), place.product), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             },
                             onClick = {
@@ -110,5 +110,5 @@ private fun StoreLockNote(state: DeviceConfigUiState) {
     val used = state.stores.used ?: return
     val uriHandler = LocalUriHandler.current
     InfoNote(stringResource(Res.string.upload_store_used, stringResource(storeName(used))))
-    TextButton(onClick = { runCatching { uriHandler.openUri(FACTORY_RESET_GUIDE) } }) { Text(stringResource(Res.string.upload_store_new_id)) }
+    TextButton(onClick = { runCatching { uriHandler.openUri(FACTORY_RESET_GUIDE) } }) { FitText(stringResource(Res.string.upload_store_new_id)) }
 }

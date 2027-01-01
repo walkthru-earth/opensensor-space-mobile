@@ -409,6 +409,11 @@ internal class DeviceUploadController(
         if (UploadPreset.atGateway(base) && HostedRefusal.of(s.stored, location()) != null) return false
         // A sensor ID is never in both stores. The card says why here too.
         val place = HostedPlace.of(base)
+        if (place != null && s.thing != null && !stores().loaded) {
+            // The phone has not read its own notes yet, which takes a moment.
+            notify(DeviceConfigNotice.Device(DeviceMessage.Busy))
+            return false
+        }
         if (atOtherStore(place)) return false
         val sent = s.draftWith(secrets) ?: return false
         val now = nowEpochS()

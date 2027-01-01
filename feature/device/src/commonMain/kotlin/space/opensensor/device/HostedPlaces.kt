@@ -97,7 +97,7 @@ enum class HostedPlace(
         fun of(draft: UploadDraft): HostedPlace? = when (draft.kind) {
             UploadKind.SOURCE_COOP -> entries.firstOrNull { draft.scAccount == ACCOUNT && draft.scProduct == it.product }
             UploadKind.S3 -> entries.firstOrNull { UploadPreset.hostOf(draft.endpoint) == it.gateway }
-                ?: entries.firstOrNull { draft.bucket == ACCOUNT && draft.publicEndpoint == UploadRules.SOURCE_COOP_URL && draft.prefix.trim('/').substringBefore('/') == it.product }
+                ?: entries.firstOrNull { draft.bucket == ACCOUNT && UploadRules.readsAtSourceCoop(draft.publicEndpoint, draft.endpoint) && draft.prefix.trim('/').substringBefore('/') == it.product }
             UploadKind.AZURE_SAS -> null
         }
 

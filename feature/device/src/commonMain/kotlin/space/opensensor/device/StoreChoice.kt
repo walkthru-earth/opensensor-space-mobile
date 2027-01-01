@@ -59,6 +59,9 @@ internal class StoreKeeper(
 
     private var watched: Watched? = null
 
+    /** The vault did not take the store that took a file, so the next look writes it again. */
+    private var unkept = false
+
     /** What an earlier screen or start of the app kept with [mark]. */
     private var marked: PlaceTry.Sent? = null
 
@@ -67,6 +70,7 @@ internal class StoreKeeper(
             snapshot.map { it.info?.thing }.filterNotNull().distinctUntilChanged().collectLatest { thing ->
                 watched = null
                 marked = null
+                unkept = false
                 _state.value = StoreChoice(thing)
                 marked = receipts?.marked(thing)
                 val used = receipts?.used(thing)
@@ -88,9 +92,10 @@ internal class StoreKeeper(
     /** The store took a file of [thing]. The first one stays, as the sensor never belongs to two. */
     private suspend fun use(thing: String, place: HostedPlace) {
         val s = _state.value
-        if (s.thing != thing || s.used != null) return
-        _state.value = s.copy(used = place)
-        receipts?.use(thing, place)
+        if (s.thing != thing || (s.used != null && !unkept)) return
+        val used = s.used ?: place
+        _state.value = s.copy(used = used)
+        unkept = receipts?.use(thing, used) == false
     }
 
     /**
@@ -109,6 +114,7 @@ internal class StoreKeeper(
         val now = sentOf(status)
         val seen = watched?.takeIf { it.gen == stored.gen } ?: Watched(stored.gen, watched?.last ?: marked ?: NOTHING, now).also { watched = it }
         seen.last = now
+        if (unkept) _state.value.used?.let { use(upload.thing ?: return, it) }
         val place = HostedPlace.of(stored) ?: return
         if (now.isAfter(seen.before) || (stored.on == true && (status.taken ?: 0) > 0)) upload.thing?.let { use(it, place) }
     }

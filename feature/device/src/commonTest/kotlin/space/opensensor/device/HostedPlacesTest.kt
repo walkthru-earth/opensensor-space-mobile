@@ -190,6 +190,17 @@ class HostedPlacesTest {
         assertEquals(setOf("another store"), vault.texts.keys, "nothing of a sensor that is forgotten stays")
     }
 
+    /** With no address for people the board writes to source.coop itself, and people read there too. */
+    @Test
+    fun aTargetStraightAtSourceCoopIsKnownByItsProduct() {
+        for (place in HostedPlace.entries) {
+            for (endpoint in listOf("https://data.source.coop", "https://data.source.coop:443")) {
+                assertEquals(place, HostedPlace.of(place.draft(THING).copy(endpoint = endpoint, publicEndpoint = "")))
+            }
+            assertNull(HostedPlace.of(place.draft(THING).copy(endpoint = "https://example.org", publicEndpoint = "")))
+        }
+    }
+
     @Test
     fun whatWentUpBeforeIsKeptUntilAStoreIsKnown() = runTest {
         val vault = MemoryVault()

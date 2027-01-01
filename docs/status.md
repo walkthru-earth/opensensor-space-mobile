@@ -400,7 +400,7 @@ Other checks owed, with no open issue of their own.
   A native reader checks the Arabic.
 - **Before the button for a place goes out.** Not run on any phone. Tests on a computer against a stand in for the desk only
   (`HostedPlaceControllerTest`, `PlaceBlockTest`, `EncryptedPlaceVaultTest`), and the Keychain store of the iPhone was only compiled.
-  Set the level to Developer and choose the store for tests on the card, and open the desk for tests first. A debug build asks the same desks as a release. Run the whole list once on an Android phone and
+  Set the level to Developer and choose the store for tests on the card, and the desk and the gateway for tests are open since 2027-01-01. A debug build asks the same desks as a release. Run the whole list once on an Android phone and
   once on an iPhone. The board is paired over Bluetooth, set to Fixed, with a location and no storage.
   1. **The whole way.** Open Cloud upload and tap Open the page. The four characters on the page are the ones in the app. Say
      yes and come back. The app goes on with no tap and says that upload is on. A file arrives in the store for tests.
@@ -418,7 +418,9 @@ Other checks owed, with no open issue of their own.
      new sensor and does not ask whether the person said yes.
   8. **Nothing where nothing belongs.** With a sensor set to Moving, with one that has a storage, with Show public sensors off and with
      the desk closed, the card has no button.
-  9. **The words.** Look at each step above in English and Arabic at the largest text size, and with TalkBack or VoiceOver. A native
+  9. **After the first file.** Open the card again once a file of step 1 arrived. It shows the place and goes on with no old try. Then
+     remove the sensor from the app and add it again. Turning upload off and on still works, as the sensor keeps its key.
+  10. **The words.** Look at each step above in English and Arabic at the largest text size, and with TalkBack or VoiceOver. A native
      reader checks the Arabic (`place_offer_title` to `place_on`) and the two parts about the service in
      [privacy-policy-ar.md](privacy-policy-ar.md), which are machine drafted.
   Record the date, commit, phone, board and firmware commit, and the result of each step. Turn upload off at the end.

@@ -52,7 +52,7 @@ class StoreChoiceTest {
     }
 
     /** A fresh start of the app over the same [vault]. */
-    private fun TestScope.app(source: UploadSource, vault: MemoryVault = this@StoreChoiceTest.vault): DeviceConfigController {
+    private fun TestScope.app(source: UploadSource, vault: PlaceVault = this@StoreChoiceTest.vault): DeviceConfigController {
         scope?.cancel()
         val scope = CoroutineScope(backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext[Job]) + UnconfinedTestDispatcher(testScheduler))
         this@StoreChoiceTest.scope = scope
@@ -379,6 +379,34 @@ class StoreChoiceTest {
         advanceTimeBy(1_000)
         fileGoesUp(c, source)
         assertEquals(PUBLIC, c.state.value.stores.used)
+        assertEquals(emptyMap(), vault.texts)
+        // The next look writes it, also when the storage is forgotten by then.
+        vault.fails = false
+        forget(c, source)
+        assertEquals(PUBLIC, app(source).state.value.stores.used)
+    }
+
+    /** A vault can need a moment, and until then nobody knows where the sensor belongs. */
+    @Test
+    fun noSaveAtAStoreBeforeThePhoneReadItsNotes() = runTest {
+        val source = source()
+        PlaceReceipts(vault) { ByteArray(32) }.use(THING, PUBLIC)
+        val slow = CompletableDeferred<Unit>()
+        val c = app(
+            source,
+            object : PlaceVault by vault {
+                override suspend fun read(thing: String): String? = slow.await().let { vault.read(thing) }
+            }
+        )
+        c.openUploadForm()
+        typeOther(c, TESTS)
+        val typed = UploadSecrets("id-placeholder", "example-secret-placeholder")
+        assertFalse(c.saveUpload(typed))
+        slow.complete(Unit)
+        advanceTimeBy(1_000)
+        assertTrue(c.state.value.formAtOtherStore)
+        assertFalse(c.saveUpload(typed))
+        assertEquals(emptyList(), source.sent)
     }
 
     @Test
