@@ -25,6 +25,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowChoreographer
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.TransportKind
+import space.opensensor.data.history.Metrics
 import space.opensensor.data.protocol.UploadStatus
 import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.designsystem.OpenSensorTheme
@@ -40,6 +41,10 @@ import kotlin.test.assertTrue
 @Config(sdk = [36])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PlaceBlockTest {
+    init {
+        Metrics.install(emptyList())
+    }
+
     private val actions = mutableListOf<DeviceConfigAction>()
 
     private fun state(step: PlaceStep?, upload: DeviceUploadState = DeviceUploadState(supported = true, stored = UploadTarget(on = false, complete = false, gen = 0, publicEndpoint = ""), status = UploadStatus()), transport: TransportKind = TransportKind.BLE) =
@@ -74,9 +79,16 @@ class PlaceBlockTest {
         return answer
     }
 
+    private fun trips(step: PlaceStep?, from: Long? = System.currentTimeMillis() / 1000, stays: Boolean = false) = state(null).copy(snapshot = UploadSource().snapshot.value, trips = TripsState(step, "0c13", stays, from))
+
     private fun everyStepHasWords(language: String) {
+        everyStepHasWords(PlaceStep.entries.filter { !it.tripsAlone }, language) { state(it) }
+        everyStepHasWords(PlaceStep.entries - setOf(PlaceStep.ON, PlaceStep.TESTS_CLOSED), "$language-trips") { trips(it) }
+    }
+
+    private fun everyStepHasWords(steps: List<PlaceStep>, language: String, state: (PlaceStep) -> DeviceConfigUiState) {
         val plain = drawn(state(null)) { it.words() }
-        val said = PlaceStep.entries.associateWith { step ->
+        val said = steps.associateWith { step ->
             drawn(state(step), "$language-$step") { nodes ->
                 val words = nodes.words() - plain.toSet()
                 assertTrue(words.size >= 2, "$step says $words")
@@ -100,8 +112,10 @@ class PlaceBlockTest {
     /** A step with no button ends by itself, or nobody here can change it. */
     @Test
     fun whatAPersonCanChangeHasAButton() {
-        val none = PlaceStep.entries.filter { placeWords(it).taps.isEmpty() }.toSet()
+        val none = PlaceStep.entries.filter { !it.tripsAlone && placeWords(it).taps.isEmpty() }.toSet()
         assertEquals(setOf(PlaceStep.FULL, PlaceStep.TESTS_CLOSED, PlaceStep.ASKING, PlaceStep.SLOW, PlaceStep.FAULT, PlaceStep.SENDING, PlaceStep.NOT_FOR_THIS, PlaceStep.ENDED, PlaceStep.ON), none)
+        val trips = PlaceStep.entries.filter { it.tripsAlone && tripsWords(it).taps.isEmpty() }.toSet()
+        assertEquals(setOf(PlaceStep.NEEDS_UPDATE, PlaceStep.OTHER_PHONE, PlaceStep.TRIPS_SETTING, PlaceStep.TRIPS_ON, PlaceStep.TRIPS_HELD), trips)
     }
 
     private fun tap(nodes: List<SemanticsNode>, words: String) {
@@ -139,5 +153,38 @@ class PlaceBlockTest {
         drawn(state(PlaceStep.NEEDS_BLUETOOTH, upload = DeviceUploadState())) { assertTrue(title in it.words()) }
         assertTrue(DeviceSection.Upload in state(PlaceStep.NEEDS_BLUETOOTH, upload = DeviceUploadState()).sections)
         assertFalse(DeviceSection.Upload in state(null, upload = DeviceUploadState()).sections)
+    }
+
+    private fun canTap(nodes: List<SemanticsNode>, words: String) =
+        nodes.single { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == words } && SemanticsActions.OnClick in node.config }.config.getOrNull(SemanticsProperties.Disabled) == null
+
+    /** A Fixed sensor writes where it stood into its file of 15 minutes, so nobody can set it to Moving before that. */
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h1400dp-xhdpi")
+    fun theButtonForMovingWaitsForItsTime() {
+        val now = System.currentTimeMillis() / 1000
+        drawn(trips(PlaceStep.TRIPS_AGREED, now - 600)) { assertFalse(canTap(it, "Set to Moving now")) }
+        drawn(trips(PlaceStep.TRIPS_AGREED, now - 901)) {
+            assertTrue(canTap(it, "Set to Moving now"))
+            tap(it, "Set to Moving now")
+        }
+        assertEquals(listOf<DeviceConfigAction>(DeviceConfigAction.TripsMove), actions)
+        actions.clear()
+        drawn(trips(PlaceStep.OFFER)) { tap(it, "Open the page") }
+        assertIs<DeviceConfigAction.TripsOpenPage>(actions.single())
+        actions.clear()
+        drawn(trips(PlaceStep.PAGE)) { tap(it, "Not now") }
+        assertEquals(listOf<DeviceConfigAction>(DeviceConfigAction.TripsLeave), actions)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h1400dp-xhdpi")
+    fun aSensorWithAPublicPlaceIsToldThatItStays() {
+        val stays = "This sensor has a public place already"
+        drawn(trips(PlaceStep.OFFER, stays = true)) { nodes -> assertTrue(nodes.words().any { it.startsWith(stays) }) }
+        drawn(trips(PlaceStep.OFFER)) { nodes -> assertFalse(nodes.words().any { it.startsWith(stays) }) }
+        // A way under way to a place for a fixed sensor is the only one on the card.
+        drawn(trips(PlaceStep.OFFER).copy(place = HostedPlaceState(PlaceStep.PAGE, "0c13"))) { assertFalse("Public trips" in it.words()) }
+        assertTrue(DeviceSection.Upload in trips(PlaceStep.NEEDS_BLUETOOTH).copy(upload = DeviceUploadState()).sections)
     }
 }

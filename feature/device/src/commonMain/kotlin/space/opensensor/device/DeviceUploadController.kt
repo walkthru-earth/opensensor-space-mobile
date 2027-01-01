@@ -517,15 +517,18 @@ internal class DeviceUploadController(
      *
      * [before] gets page 11 right before the first request and says whether the phone kept it. [took] runs once the
      * board has the key, so the caller forgets it at once. Null when the link ended in between.
+     *
+     * With [trips] the yes was to the page for a sensor that moves. That one needs a receiver for its position and may be
+     * on Moving, and upload stays off until [turnOnTrips].
      */
-    suspend fun givePlace(draft: UploadDraft, before: suspend (UploadStatus) -> Boolean, took: () -> Unit, ask: (UploadQuestion) -> Unit): PlaceGiven? {
+    suspend fun givePlace(draft: UploadDraft, before: suspend (UploadStatus) -> Boolean, took: () -> Unit, ask: (UploadQuestion) -> Unit, trips: Boolean = false): PlaceGiven? {
         val s = _state.value
         if (s.working || s.testing || s.form != null || !ui().canEdit || ui().snapshot.syncRunning) return PlaceGiven.NOT_NOW
         var given: PlaceGiven? = null
         _state.value = s.copy(working = true, result = null, rejected = null)
         launchOnLink { gen ->
             given = try {
-                placed(gen, draft, before, took, ask)
+                placed(gen, draft, before, took, ask, trips)
             } finally {
                 update(gen) { it.copy(working = false) }
             }
@@ -533,7 +536,7 @@ internal class DeviceUploadController(
         return given
     }
 
-    private suspend fun placed(gen: Int, draft: UploadDraft, before: suspend (UploadStatus) -> Boolean, took: () -> Unit, ask: (UploadQuestion) -> Unit): PlaceGiven {
+    private suspend fun placed(gen: Int, draft: UploadDraft, before: suspend (UploadStatus) -> Boolean, took: () -> Unit, ask: (UploadQuestion) -> Unit, trips: Boolean): PlaceGiven {
         val status = freshStatus() ?: return PlaceGiven.NOT_NOW
         when (testInTheWay(status)) {
             null -> Unit
@@ -542,7 +545,8 @@ internal class DeviceUploadController(
         }
         val here = freshLocation() ?: return PlaceGiven.NOT_NOW
         val stored = freshTarget() ?: return PlaceGiven.NOT_NOW
-        if (!here.fixedInPlace || stored.publicEndpoint == null || (stored.hasTarget && !UploadPreset.atWalkthru(stored))) return PlaceGiven.NOT_FOR_THIS
+        val fits = if (trips) here.gnssReceiver else here.fixedInPlace
+        if (!fits || stored.publicEndpoint == null || (stored.hasTarget && !UploadPreset.atWalkthru(stored))) return PlaceGiven.NOT_FOR_THIS
         // A sensor ID is never in both stores, and another phone may have set up the other one.
         val other = HostedPlace.of(stored.takeIf { it.hasTarget })?.takeIf { it != HostedPlace.of(draft) }
         if (other != null && (stored.complete == true || status.lastOk != null)) return PlaceGiven.NOT_FOR_THIS
@@ -576,8 +580,24 @@ internal class DeviceUploadController(
         took()
         if (gen != generation || !same()) return PlaceGiven.ON_BOARD
         unchecked = null
+        if (trips) return PlaceGiven.ON_BOARD
         started(gen, UploadStart.ON, agreed = target, tripsAgreed = false, ask)?.join()
         return if (_state.value.result == DeviceUploadResult.TURNED_ON) PlaceGiven.ON else PlaceGiven.ON_BOARD
+    }
+
+    /**
+     * Turns upload on for a sensor that was just set to Moving, while the board holds [draft]. The yes on the page for trips was to
+     * its own notice and to exactly this target, so it counts as the answer to both questions of [begin]. For any other target
+     * [ask] gets the normal question.
+     */
+    suspend fun turnOnTrips(draft: UploadDraft, ask: (UploadQuestion) -> Unit) {
+        val s = _state.value
+        if (s.working || s.testing || !ui().canEdit) return
+        _state.value = s.copy(working = true, result = null, rejected = null)
+        launchOnLink { gen ->
+            val target = freshTarget()?.takeIf { it.holds(draft) }
+            started(gen, UploadStart.ON, agreed = target, tripsAgreed = target != null, ask)?.join()
+        }.join()
     }
 
     /** What a refusal means for a key the phone still holds. */

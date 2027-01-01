@@ -20,7 +20,7 @@ interface HttpJsonEngine {
     }
 }
 
-/** The [status] and the text of an answer. It prints the status alone. */
-class HttpJsonAnswer(val status: Int, val body: String) {
+/** The [status] and the text of an answer, and the clock of the server as its header `date` has it. It prints the status alone. */
+class HttpJsonAnswer(val status: Int, val body: String, val date: String? = null) {
     override fun toString(): String = "HttpJsonAnswer($status)"
 }

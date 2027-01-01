@@ -261,7 +261,8 @@ private fun MovingNote(state: DeviceConfigUiState) {
     when {
         // The open form gives this reason itself.
         state.unplacedAtGateway -> if (state.upload.form == null) WarningNote(stringResource(refusalText(HostedRefusal.NO_RECEIVER)))
-        state.movingAtGateway -> WarningNote(stringResource(Res.string.upload_moving_hosted_note))
+        // With a yes to public trips the card says below what it means, and nobody has to ask first.
+        state.movingAtGateway && state.trips.step != PlaceStep.TRIPS_ON -> WarningNote(stringResource(Res.string.upload_moving_hosted_note))
         state.mayUploadATrack -> WarningNote(stringResource(Res.string.upload_moving_note))
     }
 }
@@ -287,9 +288,10 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             title,
             info = InfoContent(title, stringResource(Res.string.upload_explain), stringResource(Res.string.upload_gap_effect), stringResource(Res.string.upload_key_advice), stringResource(Res.string.upload_keys_on_ble)),
         )
-        if (!upload.shown && state.place.step != null) {
+        if (!upload.shown && (state.place.step != null || state.trips.step != null)) {
             // The link is gone in the middle of the way to a place, which goes on with the next one.
             PlaceBlock(state, onAction)
+            TripsBlock(state, onAction)
             return@BrandCard
         }
         if (upload.supported != true) {
@@ -393,6 +395,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
         UploadResultLine(upload)
 
         PlaceBlock(state, onAction)
+        TripsBlock(state, onAction)
         val form = upload.form
         if (form == null) {
             Spacer(Modifier.height(12.dp))

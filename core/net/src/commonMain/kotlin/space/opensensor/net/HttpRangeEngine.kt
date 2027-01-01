@@ -37,6 +37,7 @@ class HttpRangeResponse(
     val contentRange: String?,
     val cacheControl: String?,
     val body: ByteArray,
+    val date: String? = null,
 )
 
 /** The server answered [status], which a range read cannot use. The message carries no query string. */

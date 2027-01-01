@@ -483,4 +483,25 @@
     <string name="place_no_browser">The phone could not open the page. Check that it has a browser, then try again.</string>
     <string name="place_ended">The place of this sensor has ended, so nothing goes up any more. The sensor keeps its files. Questions go to %1$s.</string>
     <string name="place_on">Upload is on now. Files that are already on the sensor go up too. The switch above turns it off.</string>
+    <string name="trips_block_title">Public trips</string>
+    <string name="trips_offer">This sensor can publish its trips at the store for tests. They become public for everyone, and everyone who carries it has to agree. A page opens in your browser. Read it there, say yes if you want that, and come back to the app.</string>
+    <string name="trips_stays">This sensor has a public place already. Its files there stay public, and the trips get the same ID. They can start and end at that place, which may be your home. Only a factory reset gives a new ID.</string>
+    <string name="trips_not_now">Not now</string>
+    <string name="trips_asking">Asking from when trips count. Stay on this screen and near the sensor.</string>
+    <string name="trips_no_answer">No answer. Check the internet on this phone, then try again.</string>
+    <string name="trips_refused">There is no yes for the trips of this sensor. Open the page again and say yes there, that is safe. Use the phone that set up its place. Questions go to %1$s.</string>
+    <string name="trips_fault">The app made a mistake, so trips cannot start. Update the app or write to %1$s.</string>
+    <string name="trips_not_for_this">This sensor cannot publish trips now. It needs a GPS receiver, and its storage has to be empty or its place at the store for tests.</string>
+    <string name="trips_needs_update">This sensor can publish its trips after an update. Update it to v0.3.0 or later first.</string>
+    <string name="trips_other_phone">Another phone set up the place of this sensor, so this one cannot ask for its trips. Use that phone, or write to %1$s.</string>
+    <string name="trips_clock_wrong">The clock of this phone is wrong, so the sensor was not changed. Set the time of the phone to automatic, then try again.</string>
+    <string name="trips_agreed">Trips count from %2$s. Nobody should carry the sensor before %3$s, as its files still say where it stood. Until then you can close the app. After that, set it to Moving here. Files made while Moving before %2$s never go up, but the phone can copy them.</string>
+    <string name="trips_move">Set to Moving now</string>
+    <string name="trips_setting">Setting the sensor to Moving. Stay near it.</string>
+    <string name="trips_on">The sensor is set to Moving and its trips count. Each file goes up 24 to 48 hours after it was made, or later. To stop, turn off Upload files above. Setting it to Fixed is not enough, as trips that wait on the card still go up. To end your yes, write to %1$s.</string>
+    <string name="trips_fixed">The sensor is set to Fixed again. Trips that wait on its card still go up. To stop that, turn off Upload files above. Your yes still counts until you write to %1$s.</string>
+    <string name="trips_ended">There is no yes for trips any more, so new trips do not go up. Open the page again if you want to say yes once more. Questions go to %1$s.</string>
+    <string name="trips_ready">Trips count since %2$s. Set the sensor to Moving here when you want to start. Files made while Moving before that never go up, but the phone can copy them.</string>
+    <string name="trips_held">The place of this sensor is on hold for now, so its files wait on the sensor. It goes on by itself, and you do not have to say yes again.</string>
+    <string name="trips_not_here">This phone cannot get the yes for the trips of this sensor. Write to %1$s.</string>
 </resources>

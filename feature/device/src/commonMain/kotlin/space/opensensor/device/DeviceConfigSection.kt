@@ -187,6 +187,16 @@ sealed interface DeviceConfigAction {
     /** Goes on with the place, with the key that is here or a request for one. */
     data object PlaceGoOn : DeviceConfigAction
 
+    /** Opens the page with the notice for a sensor that moves, as [PlaceOpenPage] does. */
+    class TripsOpenPage(val language: PlaceLanguage, val open: (link: String) -> Boolean) : DeviceConfigAction
+
+    /** Asks from when on trips count. */
+    data object TripsGoOn : DeviceConfigAction
+
+    /** Sets the sensor to Moving, after that time. */
+    data object TripsMove : DeviceConfigAction
+    data object TripsLeave : DeviceConfigAction
+
     /** The GPS line came on the screen or left it. */
     data class GpsShown(val shown: Boolean) : DeviceConfigAction
 
@@ -268,6 +278,10 @@ fun DeviceConfigController.onAction(action: DeviceConfigAction): Boolean {
         is DeviceConfigAction.UploadShown -> showUpload(action.shown)
         is DeviceConfigAction.PlaceOpenPage -> openPlacePage(action.language, action.open)
         DeviceConfigAction.PlaceGoOn -> goOnWithPlace()
+        is DeviceConfigAction.TripsOpenPage -> openTripsPage(action.language, action.open)
+        DeviceConfigAction.TripsGoOn -> goOnWithTrips()
+        DeviceConfigAction.TripsMove -> startTrips()
+        DeviceConfigAction.TripsLeave -> leaveTrips()
         is DeviceConfigAction.GpsShown -> showGps(action.shown)
         DeviceConfigAction.UploadOpen -> openUploadForm()
         is DeviceConfigAction.UploadPresetChosen -> chooseUploadPreset(action.preset)

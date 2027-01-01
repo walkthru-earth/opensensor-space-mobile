@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
@@ -16,6 +17,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.datetime.TimeZone
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.designsystem.InfoNote
@@ -23,6 +25,7 @@ import space.opensensor.designsystem.OutlinePillButton
 import space.opensensor.designsystem.PillButton
 import space.opensensor.designsystem.WarningNote
 import space.opensensor.designsystem.appLocale
+import space.opensensor.designsystem.rememberNowMillis
 import space.opensensor.device.resources.Res
 import space.opensensor.device.resources.lan_reconnect_ble
 import space.opensensor.device.resources.place_asking
@@ -52,6 +55,28 @@ import space.opensensor.device.resources.place_slow
 import space.opensensor.device.resources.place_test_waits
 import space.opensensor.device.resources.place_tests_closed
 import space.opensensor.device.resources.place_waiting
+import space.opensensor.device.resources.trips_agreed
+import space.opensensor.device.resources.trips_asking
+import space.opensensor.device.resources.trips_block_title
+import space.opensensor.device.resources.trips_clock_wrong
+import space.opensensor.device.resources.trips_ended
+import space.opensensor.device.resources.trips_fault
+import space.opensensor.device.resources.trips_fixed
+import space.opensensor.device.resources.trips_held
+import space.opensensor.device.resources.trips_move
+import space.opensensor.device.resources.trips_needs_update
+import space.opensensor.device.resources.trips_no_answer
+import space.opensensor.device.resources.trips_not_for_this
+import space.opensensor.device.resources.trips_not_here
+import space.opensensor.device.resources.trips_not_now
+import space.opensensor.device.resources.trips_offer
+import space.opensensor.device.resources.trips_on
+import space.opensensor.device.resources.trips_other_phone
+import space.opensensor.device.resources.trips_ready
+import space.opensensor.device.resources.trips_refused
+import space.opensensor.device.resources.trips_setting
+import space.opensensor.device.resources.trips_stays
+import space.opensensor.device.resources.upload_store_new_id
 import space.opensensor.strings.resources.action_try_again
 import space.opensensor.strings.resources.Res as SharedRes
 
@@ -59,7 +84,7 @@ import space.opensensor.strings.resources.Res as SharedRes
 internal const val PLACE_EMAIL = "hi@walkthru.earth"
 
 /** What the person can do at a [PlaceStep], the main thing first. */
-internal enum class PlaceTap { OPEN_PAGE, GO_ON, RECONNECT }
+internal enum class PlaceTap { OPEN_PAGE, GO_ON, RECONNECT, MOVE, LEAVE }
 
 /** The sentence of each step and the ways on from it. Steps with no way on end by themselves or need nobody. */
 internal class PlaceWords(val text: StringResource, val warns: Boolean = false, val runs: Boolean = false, val taps: List<Pair<PlaceTap, StringResource>> = emptyList())
@@ -86,6 +111,33 @@ internal fun placeWords(step: PlaceStep): PlaceWords = when (step) {
     PlaceStep.NO_BROWSER -> PlaceWords(Res.string.place_no_browser, warns = true, taps = listOf(PlaceTap.OPEN_PAGE to SharedRes.string.action_try_again))
     PlaceStep.ENDED -> PlaceWords(Res.string.place_ended, warns = true)
     PlaceStep.ON -> PlaceWords(Res.string.place_on)
+    PlaceStep.NEEDS_UPDATE, PlaceStep.OTHER_PHONE, PlaceStep.CLOCK_WRONG, PlaceStep.TRIPS_AGREED, PlaceStep.TRIPS_SETTING, PlaceStep.TRIPS_ON, PlaceStep.TRIPS_FIXED, PlaceStep.TRIPS_ENDED, PlaceStep.TRIPS_HELD, PlaceStep.TRIPS_NOT_HERE -> tripsWords(step)
+}
+
+private val NOT_NOW = PlaceTap.LEAVE to Res.string.trips_not_now
+
+/** The same for the way to public trips ([TripsController]). The times are the second and third value of a sentence. */
+internal fun tripsWords(step: PlaceStep): PlaceWords = when (step) {
+    PlaceStep.OFFER -> PlaceWords(Res.string.trips_offer, taps = listOf(PlaceTap.OPEN_PAGE to Res.string.place_open))
+    PlaceStep.PAGE -> PlaceWords(Res.string.place_page, taps = listOf(PlaceTap.GO_ON to Res.string.place_said_yes, PlaceTap.OPEN_PAGE to Res.string.place_open_again, NOT_NOW))
+    PlaceStep.ASKING -> PlaceWords(Res.string.trips_asking, runs = true)
+    PlaceStep.NO_ANSWER -> PlaceWords(Res.string.trips_no_answer, warns = true, taps = listOf(PlaceTap.GO_ON to SharedRes.string.action_try_again, NOT_NOW))
+    PlaceStep.REFUSED -> PlaceWords(Res.string.trips_refused, warns = true, taps = listOf(PlaceTap.OPEN_PAGE to Res.string.place_open_again, PlaceTap.GO_ON to Res.string.place_said_yes, NOT_NOW))
+    PlaceStep.NOT_TAKEN -> PlaceWords(Res.string.place_not_taken, warns = true, taps = listOf(PlaceTap.OPEN_PAGE to Res.string.place_open_again, NOT_NOW))
+    PlaceStep.NO_BROWSER -> PlaceWords(Res.string.place_no_browser, warns = true, taps = listOf(PlaceTap.OPEN_PAGE to SharedRes.string.action_try_again, NOT_NOW))
+    PlaceStep.FAULT -> PlaceWords(Res.string.trips_fault, warns = true)
+    PlaceStep.NOT_FOR_THIS -> PlaceWords(Res.string.trips_not_for_this, warns = true)
+    PlaceStep.NEEDS_UPDATE -> PlaceWords(Res.string.trips_needs_update)
+    PlaceStep.OTHER_PHONE -> PlaceWords(Res.string.trips_other_phone)
+    PlaceStep.CLOCK_WRONG -> PlaceWords(Res.string.trips_clock_wrong, warns = true, taps = listOf(PlaceTap.GO_ON to SharedRes.string.action_try_again))
+    PlaceStep.TRIPS_AGREED -> PlaceWords(Res.string.trips_agreed, taps = listOf(PlaceTap.MOVE to Res.string.trips_move))
+    PlaceStep.TRIPS_SETTING -> PlaceWords(Res.string.trips_setting, runs = true)
+    PlaceStep.TRIPS_ON -> PlaceWords(Res.string.trips_on)
+    PlaceStep.TRIPS_FIXED -> PlaceWords(Res.string.trips_fixed, taps = listOf(PlaceTap.MOVE to Res.string.trips_move))
+    PlaceStep.TRIPS_ENDED -> PlaceWords(Res.string.trips_ended, warns = true, taps = listOf(PlaceTap.OPEN_PAGE to Res.string.place_open_again))
+    PlaceStep.TRIPS_HELD -> PlaceWords(Res.string.trips_held)
+    PlaceStep.TRIPS_NOT_HERE -> PlaceWords(Res.string.trips_not_here, warns = true, taps = listOf(NOT_NOW))
+    else -> placeWords(step)
 }
 
 /** The steps in which the page is the next thing, so the person compares the characters of the sensor there. */
@@ -105,34 +157,87 @@ internal fun PlaceBlock(state: DeviceConfigUiState, onAction: (DeviceConfigActio
         if (state.place.open && state.level.developer) StorePicker(state, onAction, modifier.padding(top = 12.dp))
         return
     }
-    val words = placeWords(step)
-    val uriHandler = LocalUriHandler.current
-    val language = if (appLocale().language == "ar") PlaceLanguage.ARABIC else PlaceLanguage.ENGLISH
     Column(modifier.fillMaxWidth().padding(top = 12.dp).testTag("place-block"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(Res.string.place_offer_title), style = MaterialTheme.typography.titleSmall)
         StorePicker(state, onAction)
-        val text = stringResource(words.text, PLACE_EMAIL)
-        // A step follows the one before with no tap, so a screen reader says each one.
-        val spoken = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-        if (words.warns) WarningNote(text, spoken) else InfoNote(text, spoken)
-        if (step in SHOWS_END) InfoNote(stringResource(Res.string.place_end, state.place.end))
-        if (words.runs) LinearProgressIndicator(Modifier.fillMaxWidth())
-        val taps = words.taps.filter { (tap, _) -> tap != PlaceTap.RECONNECT || (state.ready && !state.overBle) }
-        if (taps.isNotEmpty()) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                taps.forEachIndexed { i, (tap, label) ->
-                    val click = {
-                        onAction(
-                            when (tap) {
-                                PlaceTap.OPEN_PAGE -> DeviceConfigAction.PlaceOpenPage(language) { link -> runCatching { uriHandler.openUri(link) }.isSuccess }
-                                PlaceTap.GO_ON -> DeviceConfigAction.PlaceGoOn
-                                PlaceTap.RECONNECT -> DeviceConfigAction.ReconnectOverBluetooth
-                            },
-                        )
-                    }
-                    if (i == 0) PillButton(stringResource(label), click, arrow = false) else OutlinePillButton(stringResource(label), click)
-                }
-            }
+        StepOnTheWay(state, placeWords(step), state.place.end.takeIf { step in SHOWS_END }) { tap, language, open ->
+            onAction(
+                when (tap) {
+                    PlaceTap.OPEN_PAGE -> DeviceConfigAction.PlaceOpenPage(language, open)
+                    PlaceTap.RECONNECT -> DeviceConfigAction.ReconnectOverBluetooth
+                    else -> DeviceConfigAction.PlaceGoOn
+                },
+            )
+        }
+    }
+}
+
+/**
+ * The way to public trips at the store for tests ([TripsController]), under the same rules. It is hidden while the person is
+ * on the way to a place for a fixed sensor. The button that sets the sensor to Moving waits for [TripsState.readyAt].
+ */
+@Composable
+internal fun TripsBlock(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -> Unit, modifier: Modifier = Modifier) {
+    val trips = state.trips
+    val step = trips.step ?: return
+    if (state.upload.form != null || state.place.step?.underWay == true) return
+    // The other block has said it already.
+    if (step == state.place.step && step in SAID_ONCE) return
+    val uriHandler = LocalUriHandler.current
+    val zone = TimeZone.currentSystemDefault()
+    val times = listOf(trips.from, trips.readyAt).map { at -> at?.let { formatEpoch(it, zone, "EEE d MMM HH:mm") }.orEmpty() }
+    val ready = trips.readyAt?.let { rememberNowMillis(periodMs = READY_TICK_MS) / 1000 >= it } == true
+    Column(modifier.fillMaxWidth().padding(top = 12.dp).testTag("trips-block"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(Res.string.trips_block_title), style = MaterialTheme.typography.titleSmall)
+        // The time can be over already, and then nobody has to wait.
+        val words = tripsWords(step).let { if (ready && step == PlaceStep.TRIPS_AGREED) PlaceWords(Res.string.trips_ready, taps = it.taps) else it }
+        StepOnTheWay(state, words, trips.end.takeIf { step in SHOWS_END || step == PlaceStep.TRIPS_ENDED }, times, canMove = ready && state.canEdit) { tap, language, open ->
+            onAction(
+                when (tap) {
+                    PlaceTap.OPEN_PAGE -> DeviceConfigAction.TripsOpenPage(language, open)
+                    PlaceTap.MOVE -> DeviceConfigAction.TripsMove
+                    PlaceTap.LEAVE -> DeviceConfigAction.TripsLeave
+                    PlaceTap.RECONNECT -> DeviceConfigAction.ReconnectOverBluetooth
+                    else -> DeviceConfigAction.TripsGoOn
+                },
+            )
+        }
+        if (trips.stays && step in setOf(PlaceStep.OFFER, PlaceStep.PAGE)) {
+            InfoNote(stringResource(Res.string.trips_stays))
+            TextButton(onClick = { runCatching { uriHandler.openUri(FACTORY_RESET_GUIDE) } }) { Text(stringResource(Res.string.upload_store_new_id)) }
+        }
+    }
+}
+
+/** The same sentence on both ways. */
+private val SAID_ONCE = setOf(PlaceStep.FULL, PlaceStep.ENDED, PlaceStep.NEEDS_NEW_KEY)
+
+private const val READY_TICK_MS = 10_000L
+
+/** The sentence of a step, the last characters of the sensor ID as [end], and the ways on. Nothing else of the link is shown. */
+@Composable
+private fun StepOnTheWay(
+    state: DeviceConfigUiState,
+    words: PlaceWords,
+    end: String?,
+    times: List<String> = emptyList(),
+    canMove: Boolean = true,
+    onTap: (PlaceTap, PlaceLanguage, open: (link: String) -> Boolean) -> Unit,
+) {
+    val uriHandler = LocalUriHandler.current
+    val language = if (appLocale().language == "ar") PlaceLanguage.ARABIC else PlaceLanguage.ENGLISH
+    val text = stringResource(words.text, PLACE_EMAIL, *times.toTypedArray())
+    // A step follows the one before with no tap, so a screen reader says each one.
+    val spoken = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+    if (words.warns) WarningNote(text, spoken) else InfoNote(text, spoken)
+    if (end != null) InfoNote(stringResource(Res.string.place_end, end))
+    if (words.runs) LinearProgressIndicator(Modifier.fillMaxWidth())
+    val taps = words.taps.filter { (tap, _) -> tap != PlaceTap.RECONNECT || (state.ready && !state.overBle) }
+    if (taps.isEmpty()) return
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        taps.forEachIndexed { i, (tap, label) ->
+            val click = { onTap(tap, language) { link -> runCatching { uriHandler.openUri(link) }.isSuccess } }
+            if (i == 0) PillButton(stringResource(label), click, arrow = false, enabled = tap != PlaceTap.MOVE || canMove) else OutlinePillButton(stringResource(label), click)
         }
     }
 }

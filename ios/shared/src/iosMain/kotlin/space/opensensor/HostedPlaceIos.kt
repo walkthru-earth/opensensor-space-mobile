@@ -6,6 +6,7 @@ import platform.Foundation.NSFileManager
 import space.opensensor.device.HostedPlace
 import space.opensensor.device.HostedPlacePorts
 import space.opensensor.device.OFFERS_HOSTED_PLACE
+import space.opensensor.device.OFFERS_TRIPS
 import space.opensensor.device.PlaceDesk
 import space.opensensor.device.PlaceReceipt
 import space.opensensor.device.PlaceReceipts
@@ -46,6 +47,6 @@ internal object HostedPlaceIos {
     val ports: HostedPlacePorts? by lazy {
         if (!OFFERS_HOSTED_PLACE) return@lazy null
         val engine = UrlSessionJsonEngine.create()
-        HostedPlacePorts(HostedPlace.entries.map { PlaceDesk(it, engine) }, receipts, settingsRepository.showPublicSensors)
+        HostedPlacePorts(HostedPlace.entries.map { PlaceDesk(it, engine) }, receipts, settingsRepository.showPublicSensors, trips = OFFERS_TRIPS)
     }
 }

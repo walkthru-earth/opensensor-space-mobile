@@ -48,6 +48,7 @@ import space.opensensor.data.protocol.FieldType
 import space.opensensor.data.protocol.PairMode
 import space.opensensor.data.protocol.SetupAck
 import space.opensensor.data.protocol.ThingMobility
+import space.opensensor.data.protocol.UploadDraft
 import space.opensensor.data.protocol.UploadField
 import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.data.protocol.WifiState
@@ -257,6 +258,8 @@ class DeviceConfigController(
 
     private val placeState = MutableStateFlow(HostedPlaceState())
 
+    private val tripsState = MutableStateFlow(TripsState())
+
     private val forms = combine(location, site, board, phoneFix, upload.state, ::Forms)
 
     /** A store that cannot be read counts as nothing confirmed, so at worst the warning shows once more. */
@@ -271,10 +274,10 @@ class DeviceConfigController(
         },
         refusedConfirmed,
         sights,
-        placeState,
+        combine(placeState, tripsState, ::Pair),
         stores.state,
-    ) { drawn, confirmed, seen, place, _ ->
-        drawn.copy(place = place, stores = stores.of(drawn.snapshot.info?.thing), refusedConfirmed = confirmed?.at(drawn.upload.stored?.gen), gps = drawn.snapshot.info?.thing?.let(seen::get))
+    ) { drawn, confirmed, seen, (place, trips), _ ->
+        drawn.copy(place = place, trips = trips, stores = stores.of(drawn.snapshot.info?.thing), refusedConfirmed = confirmed?.at(drawn.upload.stored?.gen), gps = drawn.snapshot.info?.thing?.let(seen::get))
     }.stateIn(scope, SharingStarted.Eagerly, DeviceConfigUiState(source.snapshot.value))
 
     /** Keeps the GPS line up to date, and the cell the area map offers from the same read. */
@@ -375,13 +378,42 @@ class DeviceConfigController(
 
     private val now: DeviceConfigUiState get() = DeviceConfigUiState(source.snapshot.value, state.value.level)
 
-    private val hosted = place?.let { HostedPlaceController(scope, it, state, { now }, upload, stores, ::askUpload, placeState) }
+    private val look = place?.let { DeskLook(it, time) }
+
+    private val hosted = place?.let { HostedPlaceController(scope, it, checkNotNull(look), state, { now }, upload, stores, ::askUpload, placeState) }
+
+    private val trips = place?.takeIf { it.trips }?.let {
+        TripsController(scope, it, checkNotNull(look), state, upload, checkNotNull(hosted), TripsBoard(::setClock, ::moveForTrips), nowEpochS, ::askUpload, tripsState)
+    }
+
+    private suspend fun setClock(): Boolean = try {
+        source.readWhenFree { source.setClock() }
+    } catch (_: Exception) {
+        // One that timed out by itself ends here too. Only a cancel of this job goes on.
+        currentCoroutineContext().ensureActive()
+        false
+    }
+
+    /**
+     * Sets the sensor to Moving after the yes on the page for trips, whose notice is the one of [DeviceConfigDialog.PublishTrips].
+     * So it asks nothing more, but only for [draft], read from the board right before. Page 1 has to say Moving after it.
+     */
+    private suspend fun moveForTrips(draft: UploadDraft): Boolean {
+        val target = upload.readNow()?.target?.takeIf { it.complete == true && it.holds(draft) } ?: return false
+        val here = rereadLocation() ?: return false
+        if (TripRule.of(target, here.gnssReceiver, ticked = true) != TripRule.MAY_GO) return false
+        if (here.mobility == ThingMobility.MOVING) return true
+        if (!canSendMobility(ThingMobility.MOVING, ownRead = true)) return false
+        sendMobility(ThingMobility.MOVING).join()
+        return location.value.mobility == ThingMobility.MOVING
+    }
 
     /** Takes [place] for the form and the button of this sensor. Nothing for one that sent a file to a store already, or while a key is on its way. */
     fun chooseStore(place: HostedPlace) {
         val s = state.value
         if (place == s.store || !s.canChooseStore) return
         hosted?.storeChanges()
+        trips?.reset()
         stores.pick(place)
     }
 
@@ -398,6 +430,26 @@ class DeviceConfigController(
     /** The app is in front, or is not any more. After the page it goes on by itself. */
     fun placeInFront(front: Boolean) {
         if (front) hosted?.cameBack() else hosted?.wentAway()
+        if (front) trips?.cameBack() else trips?.wentAway()
+    }
+
+    /** Opens the page with the notice for a sensor that moves ([TripsController.openPage]). */
+    fun openTripsPage(language: PlaceLanguage, open: (link: String) -> Boolean) {
+        trips?.openPage(language, open)
+    }
+
+    /** Asks from when on trips count, and gives the sensor its place first when it has none. */
+    fun goOnWithTrips() {
+        trips?.goOn()
+    }
+
+    /** Sets the sensor to Moving, once its trips count. */
+    fun startTrips() {
+        trips?.move()
+    }
+
+    fun leaveTrips() {
+        trips?.leave()
     }
 
     fun refresh() {
@@ -865,12 +917,12 @@ class DeviceConfigController(
         }
     }
 
-    private fun sendMobility(mobility: ThingMobility) {
+    private fun sendMobility(mobility: ThingMobility): Job {
         val loc = location.value
         val patch = ConfigPatch.build { thingMobility(mobility) }
         location.value = loc.copy(working = true, result = null)
         val epoch = linkEpoch
-        scope.launch {
+        return scope.launch {
             // The readback goes on the current form, so a country found during the write stays.
             // A new link reset the form meanwhile, so the write leaves it alone.
             try {
@@ -967,6 +1019,7 @@ class DeviceConfigController(
     private fun leaveTests() {
         if (state.value.level.developer) return
         hosted?.storeChanges()
+        trips?.reset()
         stores.pick(HostedPlace.PRODUCTION)
     }
 
@@ -1067,6 +1120,7 @@ class DeviceConfigController(
     fun showUpload(shown: Boolean) {
         upload.show(shown)
         hosted?.show(shown)
+        trips?.show(shown)
     }
 
     /** The GPS line came on the screen or left it. Only while it shows is page 1 read again. */

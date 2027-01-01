@@ -62,6 +62,12 @@ data class PlaceTry(val receipt: PlaceReceipt, val sent: Sent? = null, val done:
 data class PlaceMark(val place: HostedPlace, val gen: Long, val seen: PlaceTry.Sent)
 
 /**
+ * What this phone keeps of a yes to public trips. Trips count [from] then on, in Unix seconds, null while nobody heard it yet and after the
+ * yes ended. [moved] once the app set the sensor to Moving for it. The answer of the desk always counts more.
+ */
+data class TripsNote(val from: Long?, val moved: Boolean)
+
+/**
  * What this phone keeps of a sensor and the two stores, over the [vault]. One try for each store, and the store that took
  * a file ([used]), which stays when the try is done. Until there is one, the times of the last file and test from
  * before the sensor was set up for a store ([marked]) are in its place.
@@ -115,12 +121,35 @@ class PlaceReceipts(private val vault: PlaceVault, private val random: () -> Byt
         if (marked(thing) != null) quietly { vault.remove(usedName(thing)) }
     }
 
+    /**
+     * What the vault said. [note] is null for a sensor whose page for trips was never opened here. With [left] the person opened it and wants
+     * no trips, so the receipt there is no try to get a place either.
+     */
+    class Trips(val note: TripsNote?, val left: Boolean)
+
+    /** Null when the vault cannot be read. */
+    suspend fun trips(thing: String): Trips? = quietly {
+        val parts = vault.read(tripsName(thing)).orEmpty().split(' ')
+        val known = parts.size == 3 && parts[0] == FORM
+        val left = known && parts[2] == LEFT
+        Trips(if (known && !left) TripsNote(parts[1].toLongOrNull(), parts[2] == MOVED) else null, left)
+    }
+
+    /** False when the vault did not take it. */
+    suspend fun keepTrips(thing: String, note: TripsNote): Boolean = quietly { vault.write(tripsName(thing), "$FORM ${note.from ?: NONE} ${if (note.moved) MOVED else NONE}") } != null
+
+    suspend fun leaveTrips(thing: String): Boolean = quietly { vault.write(tripsName(thing), "$FORM $NONE $LEFT") } != null
+
+    suspend fun dropTrips(thing: String): Boolean = quietly { vault.remove(tripsName(thing)) } != null
+
     /** The person removed the sensor from the app, or the board has a new ID, so nothing of it stays. False when something may be left. */
-    suspend fun forget(thing: String): Boolean = (HostedPlace.entries.map { nameOf(thing, it) } + usedName(thing)).map { quietly { vault.remove(it) } != null }.all { it }
+    suspend fun forget(thing: String): Boolean = (HostedPlace.entries.map { nameOf(thing, it) } + usedName(thing) + tripsName(thing)).map { quietly { vault.remove(it) } != null }.all { it }
 
     private fun nameOf(thing: String, place: HostedPlace) = if (place == HostedPlace.PRODUCTION) thing else "$thing ${place.product}"
 
     private fun usedName(thing: String) = "$thing store"
+
+    private fun tripsName(thing: String) = "$thing trips"
 
     /** An error of a store can hold what it was given, so none goes on. */
     private suspend fun <T : Any> quietly(block: suspend () -> T): T? = try {
@@ -149,5 +178,7 @@ class PlaceReceipts(private val vault: PlaceVault, private val random: () -> Byt
         const val FORM = "1"
         const val NONE = "-"
         const val DONE = "done"
+        const val MOVED = "moved"
+        const val LEFT = "left"
     }
 }

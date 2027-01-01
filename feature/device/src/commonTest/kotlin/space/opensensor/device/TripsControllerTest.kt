@@ -1,0 +1,448 @@
+package space.opensensor.device
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.testTimeSource
+import kotlinx.datetime.format
+import kotlinx.datetime.format.DateTimeComponents
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import space.opensensor.data.history.Metrics
+import space.opensensor.data.protocol.ConfigFields
+import space.opensensor.data.protocol.ParquetVerify
+import space.opensensor.data.protocol.ThingMobility
+import space.opensensor.data.protocol.UploadError
+import space.opensensor.data.protocol.UploadState
+import space.opensensor.data.protocol.UploadStatus
+import space.opensensor.data.protocol.UploadTarget
+import space.opensensor.data.protocol.sha256Hex
+import space.opensensor.net.HttpJsonAnswer
+import space.opensensor.net.HttpJsonEngine
+import space.opensensor.net.HttpTransportException
+import space.opensensor.settings.DetailLevel
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Instant
+
+private const val THING = "3f2b9c1e-6a7d-4e58-9b1c-2d4f6a8e0c13"
+private const val START_S = 1_900_000_000L
+private const val FROM_S = 1_900_000_800L
+private val TESTS = HostedPlace.DEVELOPMENT
+
+/** The desk of development with the rules of "A sensor that moves" in docs/desk.md. */
+private class TripsDesk(private val now: () -> Long) : HttpJsonEngine {
+    var moving: String? = "open"
+    val yes = mutableSetOf<String>()
+    val asked = mutableListOf<String>()
+
+    /** A key was made and no file was sent yet, or one was and only a maintainer has the next key. */
+    var noKey = false
+
+    /** A maintainer holds the sensor, or gave it a new key. */
+    var noTime = false
+    var offline = false
+    var clockOff = 0L
+
+    override suspend fun send(url: String, json: String?): HttpJsonAnswer {
+        asked += url.substringAfter("https://place-dev.opensensor.space", "another host")
+        if (offline) throw HttpTransportException("offline")
+        if (json == null) return HttpJsonAnswer(200, """{"state":"open"${moving?.let { ""","moving":"$it"""" }.orEmpty()}}""")
+        val body = Json.parseToJsonElement(json).jsonObject.mapValues { it.value.jsonPrimitive.content }
+        val proof = ParquetVerify.sha256Hex("${body["thing"]}.${body["receipt"]}".encodeToByteArray())
+        if (proof !in yes) return HttpJsonAnswer(403, """{"error":"refused"}""")
+        if (if (url.endsWith("/v1/key")) noKey else noTime) return HttpJsonAnswer(403, """{"error":"refused"}""")
+        if (url.endsWith("/v1/key")) return HttpJsonAnswer(200, """{"secret":"key-of-the-desk"}""")
+        return HttpJsonAnswer(200, """{"from":"${Instant.fromEpochSeconds(FROM_S)}"}""", Instant.fromEpochSeconds(now() + clockOff).format(DateTimeComponents.Formats.RFC_1123))
+    }
+
+    fun count(path: String) = asked.count { it == path }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class TripsControllerTest {
+    init {
+        Metrics.install(emptyList())
+    }
+
+    private var now = START_S
+    private val desk = TripsDesk { now }
+    private val vault = MemoryVault()
+    private val links = mutableListOf<String>()
+    private var made = 0
+    private var scope: CoroutineScope? = null
+
+    private fun source(fw: String = "idf-cores3-parquet-v6.51") = UploadSource().apply {
+        snapshot.value = snapshot.value.copy(info = snapshot.value.info?.copy(thing = THING, fw = fw))
+        target = UploadTarget(on = false, complete = false, gen = 0, publicEndpoint = "")
+        mobility = ThingMobility.FIXED
+        receiver = true
+    }
+
+    /** A fresh start of the app over the same [vault] with the card open. */
+    private fun TestScope.app(source: UploadSource, vault: PlaceVault = this@TripsControllerTest.vault, trips: Boolean = true, place: HostedPlace = TESTS): DeviceConfigController {
+        scope?.cancel()
+        val scope = CoroutineScope(backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext[Job]) + UnconfinedTestDispatcher(testScheduler))
+        this@TripsControllerTest.scope = scope
+        val receipts = PlaceReceipts(vault) { ByteArray(32) { made.toByte() }.also { made++ } }
+        return DeviceConfigController(
+            scope,
+            source,
+            MutableStateFlow(DetailLevel.DEVELOPER),
+            templates = MutableStateFlow(emptyList()),
+            nowEpochS = { now },
+            time = testTimeSource,
+            place = HostedPlacePorts(HostedPlace.entries.map { PlaceDesk(it, desk) }, receipts, MutableStateFlow(true), trips),
+            receipts = receipts,
+        ).also {
+            it.chooseStore(place)
+            it.showUpload(true)
+            advanceTimeBy(1_000)
+        }
+    }
+
+    private val DeviceConfigController.step get() = state.value.trips.step
+
+    private fun DeviceConfigController.page(yes: Boolean = true) {
+        openTripsPage(PlaceLanguage.ENGLISH) { links.add(it) }
+        placeInFront(false)
+        if (yes) desk.yes += links.last().substringAfter("#proof=").substringBefore('&')
+    }
+
+    private fun TestScope.back(c: DeviceConfigController) {
+        c.placeInFront(true)
+        advanceTimeBy(1_000)
+    }
+
+    private fun TestScope.move(c: DeviceConfigController) {
+        c.startTrips()
+        advanceTimeBy(5_000)
+    }
+
+    @Test
+    fun aNewSensorGetsItsPlaceAndMovesOnlyAfterItsTimeAndByATap() = runTest {
+        val source = source()
+        val c = app(source)
+        assertEquals(TripsState(PlaceStep.OFFER, "0c13"), c.state.value.trips)
+        c.page()
+        assertTrue(links.single().startsWith("https://place-dev.opensensor.space/moving/#proof=") && links.single().endsWith("&end=0c13&lang=en"))
+        back(c)
+        assertEquals(TripsState(PlaceStep.TRIPS_AGREED, "0c13", stays = true, from = FROM_S), c.state.value.trips)
+        assertEquals(FROM_S + 900, c.state.value.trips.readyAt)
+        assertEquals(1, source.clockSets)
+        assertTrue(checkNotNull(source.target).let { it.holds(TESTS.draft(THING)) && it.complete == true && it.on == false })
+        assertTrue(source.sent.none { it[ConfigFields.UP_ON] == "1" }, "upload stays off")
+
+        for (early in listOf(START_S, FROM_S, FROM_S + 899)) {
+            now = early
+            move(c)
+            assertEquals(PlaceStep.TRIPS_AGREED, c.step)
+        }
+        assertEquals(emptyList(), source.mobilitySent)
+        now = FROM_S + 900
+        advanceTimeBy(3_600_000)
+        assertEquals(emptyList(), source.mobilitySent, "never by itself")
+        move(c)
+        assertEquals(PlaceStep.TRIPS_ON, c.step)
+        assertEquals(ThingMobility.MOVING, source.mobility)
+        assertEquals(true, source.target?.on)
+        assertNull(c.dialog.value, "the yes on the page is the yes")
+        assertEquals(1, desk.count("/v1/key"))
+
+        val seen = c.state.value.toString()
+        assertFalse("key-of-the-desk" in seen || links.any { it in seen } || vault.texts.values.any { text -> text.split(' ').any { it.length == 43 && it in seen } })
+    }
+
+    @Test
+    fun aSensorWithItsPlaceFromThisPhoneKeepsItsKey() = runTest {
+        val source = source().apply { cell = "883f5a98b7fffff" }
+        val c = app(source)
+        c.openPlacePage(PlaceLanguage.ENGLISH) { links.add(it) }
+        desk.yes += links.last().substringAfter("#proof=").substringBefore('&')
+        c.goOnWithPlace()
+        advanceTimeBy(5_000)
+        assertEquals(PlaceStep.ON, c.state.value.place.step)
+        source.status = source.status.copy(state = UploadState.IDLE, lastOk = START_S)
+        c.retryUploadRead()
+        advanceTimeBy(5_000)
+        c.setUploadOn(false)
+        advanceTimeBy(5_000)
+        desk.yes.clear()
+
+        val again = app(source)
+        assertEquals(PlaceStep.OFFER, again.step)
+        assertTrue(again.state.value.trips.stays)
+        again.page()
+        back(again)
+        assertEquals(PlaceStep.TRIPS_AGREED, again.step)
+        now = FROM_S + 900
+        move(again)
+        assertEquals(PlaceStep.TRIPS_ON, again.step)
+        assertEquals(1, desk.count("/v1/key"), "the one of the fixed way")
+        assertEquals(links.map { it.substringAfter('#') }.toSet().size, 1, "the same receipt")
+        assertEquals(false, source.target?.on, "the person turned it off")
+    }
+
+    @Test
+    fun aPhoneWithNoReceiptSaysThatAnotherOneDidIt() = runTest {
+        val source = source()
+        val first = app(source, MemoryVault())
+        first.page()
+        back(first)
+        assertEquals(PlaceStep.TRIPS_AGREED, first.step)
+        links.clear()
+        val c = app(source)
+        assertEquals(PlaceStep.OTHER_PHONE, c.step)
+        c.page(yes = false.also { links += "" })
+        assertEquals(listOf(""), links)
+    }
+
+    @Test
+    fun thereIsNoButtonWhereTripsCannotGo() = runTest {
+        assertEquals(PlaceStep.NEEDS_UPDATE, app(source("idf-cores3-parquet-v6.50")).step)
+        for (said in listOf("closed", "other", null)) {
+            desk.moving = said
+            assertNull(app(source()).step, "$said")
+        }
+        desk.moving = "full"
+        assertEquals(PlaceStep.FULL, app(source()).step)
+        desk.moving = "open"
+        assertNull(app(source().apply { receiver = false }).step, "no receiver")
+        assertNull(app(source().apply { target = target?.copy(publicEndpoint = null) }).step, "old firmware")
+        assertNull(app(source().apply { commitFromAnotherLink("mine") }).step, "a store of its own")
+        assertNull(app(source(), place = HostedPlace.PRODUCTION).step, "the public network")
+        desk.asked.clear()
+        val off = app(source(), trips = false)
+        off.page(yes = false.also { links += "" })
+        off.goOnWithTrips()
+        advanceTimeBy(60_000)
+        assertNull(off.step)
+        assertEquals(emptyList(), desk.asked, "with the switch in the code off")
+    }
+
+    @Test
+    fun aPhoneWithAWrongClockSetsNothing() = runTest {
+        for (off in listOf(-121L, 121L)) {
+            vault.texts.clear()
+            val source = source()
+            val c = app(source)
+            c.page()
+            desk.clockOff = off
+            back(c)
+            assertEquals(PlaceStep.CLOCK_WRONG, c.step)
+            assertEquals(0, source.clockSets)
+            desk.clockOff = 0
+            c.goOnWithTrips()
+            advanceTimeBy(5_000)
+            assertEquals(PlaceStep.TRIPS_AGREED, c.step)
+            assertEquals(1, source.clockSets)
+        }
+    }
+
+    @Test
+    fun aBoardThatDoesNotTakeItsClockOrMovingIsAskedAgain() = runTest {
+        val source = source()
+        val c = app(source)
+        c.page()
+        source.takesClock = false
+        back(c)
+        assertEquals(PlaceStep.SENSOR_BUSY, c.step)
+        source.takesClock = true
+        c.goOnWithTrips()
+        advanceTimeBy(5_000)
+        assertEquals(PlaceStep.TRIPS_AGREED, c.step)
+        now = FROM_S + 900
+        source.locationFails = true
+        move(c)
+        assertEquals(PlaceStep.SENSOR_BUSY, c.step)
+        assertEquals(false, source.target?.on)
+    }
+
+    @Test
+    fun theTimeStaysAfterARestartAndADayWithNoNetwork() = runTest {
+        val source = source()
+        app(source).run {
+            page()
+            back(this)
+        }
+        desk.offline = true
+        val c = app(source)
+        assertEquals(TripsState(PlaceStep.TRIPS_AGREED, "0c13", stays = true, from = FROM_S), c.state.value.trips)
+        now = FROM_S + 900
+        c.startTrips()
+        advanceTimeBy(600_000)
+        assertEquals(PlaceStep.NO_ANSWER, c.step)
+        assertEquals(emptyList(), source.mobilitySent, "the desk has to say it again")
+    }
+
+    @Test
+    fun aYesThatEndedShowsWithTheFirstRefusedFile() = runTest {
+        val source = source()
+        val c = app(source)
+        c.page()
+        back(c)
+        now = FROM_S + 900
+        move(c)
+        val asked = desk.count("/v1/moving")
+        fun refused(count: Long) {
+            source.status = source.status.copy(state = UploadState.IDLE, refused = count)
+            c.retryUploadRead()
+            advanceTimeBy(5_000)
+        }
+        refused(1)
+        assertEquals(PlaceStep.TRIPS_ON, c.step)
+        assertEquals(asked + 1, desk.count("/v1/moving"))
+        desk.yes.clear()
+        refused(1)
+        assertEquals(asked + 1, desk.count("/v1/moving"), "no new file was refused")
+        refused(2)
+        assertEquals(PlaceStep.TRIPS_ENDED, c.step)
+        assertNull(c.state.value.trips.from)
+        assertEquals(PlaceStep.TRIPS_ENDED, app(source).step)
+    }
+
+    @Test
+    fun fixedAgainSaysSoAndNotNowBringsTheOtherWayBack() = runTest {
+        val source = source().apply { cell = "883f5a98b7fffff" }
+        val c = app(source)
+        assertEquals(PlaceStep.OFFER, c.state.value.place.step)
+        c.page(yes = false)
+        assertNull(c.state.value.place.step, "one way at a time")
+        back(c)
+        assertEquals(PlaceStep.REFUSED, c.step)
+        c.leaveTrips()
+        advanceTimeBy(5_000)
+        assertEquals(PlaceStep.OFFER, c.state.value.place.step)
+        app(source).run {
+            assertEquals(PlaceStep.OFFER, step)
+            assertEquals(PlaceStep.OFFER, state.value.place.step)
+            openPlacePage(PlaceLanguage.ENGLISH) { true }
+        }
+        assertEquals(PlaceStep.PAGE, app(source).state.value.place.step, "now that way was started")
+
+        val moved = app(source)
+        moved.page()
+        back(moved)
+        now = FROM_S + 900
+        move(moved)
+        assertEquals(PlaceStep.TRIPS_ON, moved.step)
+        source.mobility = ThingMobility.FIXED
+        assertEquals(PlaceStep.TRIPS_FIXED, app(source).step)
+    }
+
+    /** The answer with the key got lost. The time says that there was one, and a new yes brings the next key. */
+    @Test
+    fun aTimeWithNoKeyBringsThePageOnceMore() = runTest {
+        for (again in listOf(true, false)) {
+            vault.texts.clear()
+            desk.yes.clear()
+            desk.noKey = true
+            val source = source()
+            val c = app(source)
+            c.page()
+            back(c)
+            assertEquals(PlaceStep.NOT_TAKEN, c.step)
+            desk.noKey = !again
+            c.page()
+            back(c)
+            assertEquals(if (again) PlaceStep.TRIPS_AGREED else PlaceStep.NEEDS_NEW_KEY, c.step)
+            assertEquals(again, source.target?.complete)
+        }
+    }
+
+    @Test
+    fun aTimeThatIsOverNeedsNoWait() = runTest {
+        now = FROM_S + 5_000
+        val source = source()
+        val c = app(source)
+        c.page()
+        back(c)
+        assertEquals(PlaceStep.TRIPS_AGREED, c.step)
+        move(c)
+        assertEquals(PlaceStep.TRIPS_ON, c.step)
+    }
+
+    @Test
+    fun aPhoneThatGetsNoYesAlsoAfterASecondPageIsToldSo() = runTest {
+        desk.noTime = true
+        desk.noKey = true
+        val c = app(source())
+        c.page()
+        back(c)
+        assertEquals(PlaceStep.REFUSED, c.step)
+        c.goOnWithTrips()
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.REFUSED, c.step, "the page comes first")
+        c.page()
+        back(c)
+        assertEquals(PlaceStep.REFUSED, c.step, "nobody said yet that there was a yes")
+        c.goOnWithTrips()
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.TRIPS_NOT_HERE, c.step)
+        val pages = links.size
+        c.page(yes = false)
+        assertEquals(pages, links.size)
+    }
+
+    /** The desk says no here too, and a new yes would be for nothing. */
+    @Test
+    fun aSensorOnHoldWaitsAndAsksAgainAfterIt() = runTest {
+        for (ends in listOf(false, true)) {
+            vault.texts.clear()
+            desk.noTime = false
+            now = START_S
+            val source = source()
+            val c = app(source)
+            c.page()
+            back(c)
+            now = FROM_S + 900
+            move(c)
+            fun says(change: UploadStatus.() -> UploadStatus) {
+                source.status = source.status.change()
+                c.retryUploadRead()
+                advanceTimeBy(5_000)
+            }
+            desk.noTime = true
+            says { copy(state = UploadState.BACKOFF, err = UploadError.SERVER, refused = 1) }
+            assertEquals(PlaceStep.TRIPS_HELD, c.step)
+            val asked = desk.count("/v1/moving")
+            says { copy(refused = 2) }
+            assertEquals(PlaceStep.TRIPS_HELD, c.step)
+            assertEquals(asked, desk.count("/v1/moving"))
+            desk.noTime = ends
+            says { copy(state = UploadState.IDLE, err = null) }
+            assertEquals(if (ends) PlaceStep.TRIPS_ENDED else PlaceStep.TRIPS_ON, c.step)
+            assertEquals(asked + 1, desk.count("/v1/moving"))
+        }
+    }
+
+    @Test
+    fun aSensorThatSentAFileAndLostItsPlaceGetsNoButton() = runTest {
+        val source = source()
+        val c = app(source)
+        c.page()
+        back(c)
+        source.status = source.status.copy(state = UploadState.IDLE, lastOk = START_S)
+        c.retryUploadRead()
+        advanceTimeBy(5_000)
+        source.target = UploadTarget(on = false, complete = false, gen = 9, publicEndpoint = "")
+        source.status = source.status.copy(state = UploadState.OFF, lastOk = null)
+        assertEquals(PlaceStep.NEEDS_NEW_KEY, app(source).step)
+    }
+
+    @Test
+    fun onlyFirmwareThatWaitsForTheDayIsNamed() {
+        for (fw in listOf("idf-cores3-parquet-v6.51", "idf-cores3-parquet-v7.0", "idf-waveshare-parquet-v2.45", "idf-crowpanel-parquet-v0.21", "idf-epaper397-parquet-v0.100")) assertTrue(TripsFirmware.waits(fw), fw)
+        for (fw in listOf(null, "", "v0.3.0", "idf-cores3-parquet-v6.50", "idf-cores3-parquet-v5.99", "idf-waveshare-parquet-v2.44", "idf-other-parquet-v9.9", "idf-cores3-parquet-v6.51-dev")) assertFalse(TripsFirmware.waits(fw), "$fw")
+    }
+}

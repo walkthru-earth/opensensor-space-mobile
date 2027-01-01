@@ -255,6 +255,15 @@ internal class UploadSource(transport: TransportKind = TransportKind.BLE, pair: 
         return answer.copy().takeUnless { peekRefused }
     }
 
+    /** How often the phone set the clock of the board, and whether the board takes that. */
+    var clockSets = 0
+    var takesClock = true
+
+    override suspend fun setClock(): Boolean {
+        if (takesClock) clockSets++
+        return takesClock
+    }
+
     /** Holds each write until completed, when set. */
     var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 

@@ -1787,6 +1787,13 @@ class DeviceLinkOwner @Inject constructor(
         } finally { endCommand() }
     }
 
+    /** `SET_TIME` with the clock of this phone, also when the board has one. */
+    suspend fun setClock(): Boolean {
+        val session = interactiveSession() ?: throw IllegalStateException("Connect to the device first")
+        if (!tryBeginCommand()) throw IllegalStateException("link busy")
+        try { return session.synchronizeClock() != null } finally { endCommand() }
+    }
+
     /** The owner site from pages 5 and 6, or null when the board has no site keys. */
     suspend fun readSite(): space.opensensor.model.ThingSite? {
         val session = interactiveSession() ?: throw IllegalStateException("Connect to the device first")

@@ -12,6 +12,7 @@ import space.opensensor.data.local.security.KeystoreText
 import space.opensensor.device.HostedPlace
 import space.opensensor.device.HostedPlacePorts
 import space.opensensor.device.OFFERS_HOSTED_PLACE
+import space.opensensor.device.OFFERS_TRIPS
 import space.opensensor.device.PlaceDesk
 import space.opensensor.device.PlaceReceipt
 import space.opensensor.device.PlaceReceipts
@@ -42,7 +43,7 @@ object PlaceModule {
     fun provideHostedPlaceOffer(receipts: PlaceReceipts, settings: SettingsRepository): HostedPlaceOffer = HostedPlaceOffer(
         if (OFFERS_HOSTED_PLACE) {
             val engine = OkHttpJsonEngine.create()
-            HostedPlacePorts(HostedPlace.entries.map { PlaceDesk(it, engine) }, receipts, settings.showPublicSensors)
+            HostedPlacePorts(HostedPlace.entries.map { PlaceDesk(it, engine) }, receipts, settings.showPublicSensors, trips = OFFERS_TRIPS)
         } else {
             null
         },

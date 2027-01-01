@@ -24,6 +24,8 @@ class HostedPlacePorts(
     val receipts: PlaceReceipts,
     /** "Show public sensors", which turns off every request of the app to the internet, so these too. */
     val allowed: Flow<Boolean>,
+    /** Also offers public trips of a moving sensor ([OFFERS_TRIPS]). */
+    val trips: Boolean = false,
 ) {
     private val desks = desks.associateBy { it.place }
 
@@ -94,10 +96,48 @@ enum class PlaceStep {
 
     /** The sensor has its place and its upload is on. */
     ON,
+
+    // The rest is for trips alone ([TripsController]).
+
+    /** The firmware does not wait for the day that the store names. */
+    NEEDS_UPDATE,
+
+    /** The sensor has its place and this phone has no receipt for it, so nobody can ask for its trips here. */
+    OTHER_PHONE,
+
+    /** The clock of this phone is off, so it may not set the one of the sensor. */
+    CLOCK_WRONG,
+
+    /** There is a yes. After its time and the wait the person sets the sensor to Moving ([TripsState.readyAt]). */
+    TRIPS_AGREED,
+
+    /** The sensor gets its clock and is set to Moving. */
+    TRIPS_SETTING,
+
+    /** The sensor is on Moving and its trips count. */
+    TRIPS_ON,
+
+    /** The sensor is on Fixed again. Trips that wait on its card still go up. */
+    TRIPS_FIXED,
+
+    /** The desk says that there is no yes any more. */
+    TRIPS_ENDED,
+
+    /** The desk says no while a maintainer holds the sensor. It goes on by itself. */
+    TRIPS_HELD,
+
+    /** The desk says no also after a new yes, so this phone gets none for this sensor. */
+    TRIPS_NOT_HERE,
     ;
 
     /** A key may be on its way, or is here and not on the board yet. The store stays the same until that is known. */
-    val holdsStore: Boolean get() = this in setOf(ASKING, WAITING, SLOW, NO_ANSWER, SENDING, NEEDS_BLUETOOTH, NEEDS_PAIRING, SENSOR_BUSY, TEST_WAITS)
+    val holdsStore: Boolean get() = this in setOf(ASKING, WAITING, SLOW, NO_ANSWER, SENDING, NEEDS_BLUETOOTH, NEEDS_PAIRING, SENSOR_BUSY, TEST_WAITS, TRIPS_SETTING)
+
+    /** Only [TripsController] has this one. */
+    val tripsAlone: Boolean get() = this >= NEEDS_UPDATE
+
+    /** A person is on this way, so the other one is not offered beside it. */
+    val underWay: Boolean get() = holdsStore || this in setOf(PAGE, REFUSED, NOT_TAKEN, NO_BROWSER, NO_STORE, CLOCK_WRONG)
 }
 
 /**
@@ -121,6 +161,36 @@ internal enum class PlaceGiven {
     ON,
 }
 
+/** Where the person is after that. Null when the board has the place. */
+internal val PlaceGiven.step: PlaceStep? get() = when (this) {
+    PlaceGiven.NOT_NOW -> PlaceStep.SENSOR_BUSY
+    PlaceGiven.TEST_WAITS -> PlaceStep.TEST_WAITS
+    PlaceGiven.NEEDS_BLUETOOTH -> PlaceStep.NEEDS_BLUETOOTH
+    PlaceGiven.NEEDS_PAIRING -> PlaceStep.NEEDS_PAIRING
+    PlaceGiven.NOT_FOR_THIS -> PlaceStep.NOT_FOR_THIS
+    PlaceGiven.REFUSED -> PlaceStep.NOT_TAKEN
+    PlaceGiven.ON_BOARD, PlaceGiven.ON -> null
+}
+
+internal fun DeviceConfigUiState.carriesTo(thing: String): Boolean = ready && uploadSecretsAllowed && snapshot.info?.thing == thing
+
+/** Asks the desk until it says something. Null when that is not what was asked for, and then [step] got what it is. */
+internal suspend fun <T : Any> askPatiently(step: (PlaceStep) -> Unit, ask: suspend () -> DeskAnswer<T>): T? {
+    for (pause in HostedPlaceController.PAUSES_S + null) {
+        step(PlaceStep.ASKING)
+        val (next, wait) = when (val answer = ask()) {
+            is DeskAnswer.Given -> return answer.value
+            DeskAnswer.Refused -> PlaceStep.REFUSED to null
+            DeskAnswer.Wrong -> PlaceStep.FAULT to null
+            DeskAnswer.Slow -> if (pause == null) PlaceStep.NO_ANSWER to null else PlaceStep.SLOW to maxOf(pause, HostedPlaceController.SLOW_S)
+            DeskAnswer.None -> if (pause == null) PlaceStep.NO_ANSWER to null else PlaceStep.WAITING to pause
+        }
+        step(next)
+        delay((wait ?: return null) * 1_000)
+    }
+    return null
+}
+
 /**
  * The way from a new sensor to a place at the store of Walkthru.Earth, with nothing typed. It follows "What the app
  * does" in docs/desk.md of walkthru-earth/opensensor-registry, which also says what each answer means.
@@ -132,6 +202,7 @@ internal enum class PlaceGiven {
 internal class HostedPlaceController(
     private val scope: CoroutineScope,
     private val ports: HostedPlacePorts,
+    private val look: DeskLook,
     /** The state of the card as it is drawn, and the one that holds right now. */
     private val drawn: Flow<DeviceConfigUiState>,
     private val now: () -> DeviceConfigUiState,
@@ -254,12 +325,16 @@ internal class HostedPlaceController(
         val (thing, place) = want
         at = place
         // Without its receipt a try cannot go on, and a new receipt gets no key for a day.
-        val started = (ports.receipts.find(thing, place) ?: return).kept?.done == false
+        val kept = (ports.receipts.find(thing, place) ?: return).kept
+        // The same receipt is for the way to trips there, and that one goes on by itself.
+        val trips = if (ports.trips && place.takesTrips) ports.receipts.trips(thing) ?: return else null
+        if (trips?.note != null) return step(null)
+        val started = kept?.done == false && trips?.left != true
         // The key ended after the first file, and then the desk has no new key for the receipt.
         if (ended(upload.state.value.status) && !started) return step(PlaceStep.ENDED)
         // Somebody who said yes already gets the key whatever the desk says about itself, and the yes ends after an hour.
         if (started) return step(PlaceStep.PAGE)
-        val desk = ports.desk(place).state()
+        val desk = look.of(place).state
         if (of != thing || job?.isActive == true || state.value.step !in LOOKS) return
         step(
             when (desk) {
@@ -268,6 +343,11 @@ internal class HostedPlaceController(
                 DeskState.CLOSED, DeskState.UNKNOWN -> PlaceStep.TESTS_CLOSED.takeIf { place == HostedPlace.DEVELOPMENT }
             },
         )
+    }
+
+    /** The way to trips is not wanted any more, so this one may be offered again. */
+    suspend fun again() {
+        if (shown.value && ports.allowed.first()) drawn.first().let(::candidate)?.let { look(it) }
     }
 
     /**
@@ -283,6 +363,7 @@ internal class HostedPlaceController(
         held = null
         job = scope.launch {
             val kept = ports.receipts.findOrMake(thing, place) ?: return@launch step(PlaceStep.NO_STORE)
+            if (ports.trips && place.takesTrips) ports.receipts.dropTrips(thing)
             step(PlaceStep.PAGE)
             val opened = try {
                 open(place.page(thing, kept.receipt, language))
@@ -326,8 +407,6 @@ internal class HostedPlaceController(
         }
     }
 
-    private fun DeviceConfigUiState.carriesTo(thing: String): Boolean = ready && uploadSecretsAllowed && snapshot.info?.thing == thing
-
     /** Asks the desk until it says something. Null when that is no key, and then [state] says what. */
     private suspend fun keyOf(thing: String, place: HostedPlace): Held? {
         if (!ports.allowed.first()) {
@@ -344,19 +423,7 @@ internal class HostedPlaceController(
             step(PlaceStep.OFFER)
             return null
         }
-        for (pause in PAUSES_S + null) {
-            step(PlaceStep.ASKING)
-            val (next, wait) = when (val answer = ports.desk(place).key(thing, kept.receipt)) {
-                is KeyAnswer.Given -> return Held(thing, answer.key).also { held = it }
-                KeyAnswer.Refused -> PlaceStep.REFUSED to null
-                KeyAnswer.Wrong -> PlaceStep.FAULT to null
-                KeyAnswer.Slow -> if (pause == null) PlaceStep.NO_ANSWER to null else PlaceStep.SLOW to maxOf(pause, SLOW_S)
-                KeyAnswer.Nothing -> if (pause == null) PlaceStep.NO_ANSWER to null else PlaceStep.WAITING to pause
-            }
-            step(next)
-            delay((wait ?: return null) * 1_000)
-        }
-        return null
+        return askPatiently(::step) { ports.desk(place).key(thing, kept.receipt) }?.let { key -> Held(thing, key).also { held = it } }
     }
 
     private suspend fun give(key: Held, place: HostedPlace) {
@@ -366,22 +433,17 @@ internal class HostedPlaceController(
         val given = upload.givePlace(draft, before = { status -> keepSent(key.thing, place, status) }, took = { held = null }, ask = ask)
         step(
             when (given) {
-                PlaceGiven.NOT_NOW -> PlaceStep.SENSOR_BUSY
-                PlaceGiven.TEST_WAITS -> PlaceStep.TEST_WAITS
-                PlaceGiven.NEEDS_BLUETOOTH -> PlaceStep.NEEDS_BLUETOOTH
-                PlaceGiven.NEEDS_PAIRING -> PlaceStep.NEEDS_PAIRING
-                PlaceGiven.NOT_FOR_THIS -> PlaceStep.NOT_FOR_THIS
-                PlaceGiven.REFUSED -> PlaceStep.NOT_TAKEN
-                PlaceGiven.ON_BOARD -> null
                 PlaceGiven.ON -> PlaceStep.ON
                 // The link ended. What the board has shows with the next one.
                 null -> if (held == null) null else PlaceStep.NEEDS_BLUETOOTH
+                else -> given.step
             },
         )
         if (given == PlaceGiven.REFUSED || given == PlaceGiven.NOT_FOR_THIS) held = null
     }
 
-    private suspend fun keepSent(thing: String, place: HostedPlace, status: UploadStatus): Boolean {
+    /** Keeps what page 11 says right before the key goes to the board. False when the phone could not. */
+    suspend fun keepSent(thing: String, place: HostedPlace, status: UploadStatus): Boolean {
         val kept = ports.receipts.find(thing, place)?.kept ?: return false
         unwatched = null
         return ports.receipts.keep(thing, place, kept.copy(sent = PlaceTry.Sent(status.lastOk, status.test?.at)))
@@ -414,13 +476,13 @@ internal class HostedPlaceController(
         const val LINK_WAIT_MS = 10_000L
 
         /** The steps in which the next request waits and a tap sends it at once. */
-        private val PAUSES = setOf(PlaceStep.WAITING, PlaceStep.SLOW)
+        val PAUSES = setOf(PlaceStep.WAITING, PlaceStep.SLOW)
 
         /** The last words of a way, which stay until the card leaves the screen. */
         private val ENDS = setOf(PlaceStep.ON, PlaceStep.NOT_FOR_THIS)
 
         /** The steps in which a card that opens asks the desk again. In all others something is under way. */
         private val LOOKS = setOf(null, PlaceStep.OFFER, PlaceStep.FULL, PlaceStep.TESTS_CLOSED, PlaceStep.ENDED)
-        private val UUID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+        val UUID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
     }
 }
