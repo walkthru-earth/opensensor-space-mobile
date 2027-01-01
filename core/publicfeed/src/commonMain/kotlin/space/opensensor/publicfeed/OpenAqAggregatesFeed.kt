@@ -288,7 +288,12 @@ class OpenAqAggregatesFeed(
     )
 
     companion object {
-        const val DEFAULT_ROOT: String = "https://data.source.coop/walkthru-earth/opensensor-space/openaq-aggregates"
+        /**
+         * The one place that holds the address of the feed. The weekly `live-key-drift` workflow reads it from this line.
+         * It is the archive since 2027-01-01, with the same files as the root of the public product before. What a phone
+         * kept is named by its address, so nothing of the address before is used and it leaves [blocks] as the oldest.
+         */
+        const val DEFAULT_ROOT: String = "https://data.source.coop/walkthru-earth/opensensor-space-dev/archive/air-quality-archive/openaq-aggregates"
         const val MANIFEST: String = "manifest.json"
 
         /** How long an answer of [latest] stands before the Collection or manifest is read again. */
