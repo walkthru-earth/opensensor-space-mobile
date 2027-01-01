@@ -807,7 +807,23 @@ class HostedPlaceControllerTest {
         assertEquals(HostedPlace.DEVELOPMENT, c.state.value.store)
     }
 
-    /** The gateway and the desk for tests may not be there yet. That has words, and the public network has none as before. */
+    /** The sensor sent files to a store of its owner, who forgot it then. The board still counts them. */
+    @Test
+    fun aFileFromBeforeTheButtonDoesNotCountOnANewScreen() = runTest {
+        val source = source()
+        source.status = source.status.copy(lastOk = NOW_S - 10)
+        val c = opened(source)
+        c.openPlacePage(PlaceLanguage.ENGLISH) { links.add(it) }
+        c.placeInFront(false)
+        desk.sayYes(links.single())
+        c.placeInFront(true)
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.ON, c.step)
+        assertNull(c.state.value.stores.used)
+        assertNull(opened(source).state.value.stores.used)
+    }
+
+    /** The desk for tests may be closed or give no answer. That has words, and the public network has none as before. */
     @Test
     fun aStoreForTestsThatIsNotThereSaysSo() = runTest {
         for (state in listOf("closed", "other")) {

@@ -22,11 +22,13 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.TransportKind
+import space.opensensor.data.history.Metrics
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.S3Target
 import space.opensensor.data.protocol.ThingMobility
 import space.opensensor.data.protocol.UploadDraft
 import space.opensensor.data.protocol.UploadError
+import space.opensensor.data.protocol.UploadKind
 import space.opensensor.data.protocol.UploadStatus
 import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.designsystem.OpenSensorTheme
@@ -49,6 +51,10 @@ private const val NOTE = "This is the store for tests."
 @Config(sdk = [36])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class StorePickerTest {
+    init {
+        Metrics.install(emptyList())
+    }
+
     private val actions = mutableListOf<DeviceConfigAction>()
 
     private fun stored(draft: UploadDraft) = UploadTarget(
@@ -122,10 +128,54 @@ class StorePickerTest {
         assertEquals(true, drawn({ CloudUploadCard(typed, onAction = {}) }) { nodes -> nodes.single { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Save" } && SemanticsActions.OnClick in node.config }.config.contains(SemanticsProperties.Disabled) })
     }
 
-    /** The host of the store for tests has no address before its owner sets it up. */
+    private fun off(state: DeviceConfigUiState, label: String): Boolean = drawn({ CloudUploadCard(state, onAction = {}) }) { nodes ->
+        nodes.first { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == label } && SemanticsActions.OnClick in node.config }.config.contains(SemanticsProperties.Disabled)
+    }
+
+    /** The sensor still sends to the store for tests while the form is for something else. */
     @Test
     @Config(qualifiers = "en-rUS-w411dp-h2400dp-xhdpi")
-    fun aHostThatIsNotThereYetHasClearWords() {
+    fun theNoteStaysWhileTheFormIsForAnotherProvider() {
+        val tests = stored(HostedPlace.DEVELOPMENT.draft(THING))
+        for (level in DetailLevel.entries) {
+            assertEquals(1, card(state(level, tests, UploadForm(UploadPreset.CUSTOM, UploadDraft(UploadKind.S3)))).count { it.startsWith(NOTE) }, "$level")
+            assertEquals(1, card(state(level, tests, hosted(HostedPlace.DEVELOPMENT))).count { it.startsWith(NOTE) }, "$level")
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h2400dp-xhdpi")
+    fun belowDeveloperTheCardSaysHowToLeaveTheStoreForTests() {
+        val way = "Tap Forget storage, then Set up storage"
+        for (level in DetailLevel.entries) {
+            assertEquals(level != DetailLevel.DEVELOPER, card(state(level, stored(HostedPlace.DEVELOPMENT.draft(THING)))).any { way in it }, "$level")
+            assertFalse(card(state(level, stored(HostedPlace.PRODUCTION.draft(THING)))).any { way in it }, "$level")
+            val used = StoreChoice(THING, loaded = true, used = HostedPlace.DEVELOPMENT)
+            assertFalse(card(state(level, stored(HostedPlace.DEVELOPMENT.draft(THING)), stores = used)).any { way in it }, "$level")
+        }
+    }
+
+    /** Another phone set up the store that this sensor does not belong to. */
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h2400dp-xhdpi")
+    fun aTargetAtTheOtherStoreSaysWhyNothingStarts() {
+        val used = StoreChoice(THING, loaded = true, used = HostedPlace.PRODUCTION)
+        for (level in DetailLevel.entries) {
+            val at = state(level, stored(HostedPlace.DEVELOPMENT.draft(THING)), stores = used)
+            val words = card(at)
+            assertTrue(words.any { "set up for the store “For tests”" in it && "belongs to the other one" in it }, "$level")
+            assertEquals(1, words.count { "factory reset" in it && "“Public network”" in it }, "$level")
+            assertTrue(off(at, "Test upload"), "$level")
+            assertFalse(off(at, "Forget storage"), "$level")
+            val home = state(level, stored(HostedPlace.PRODUCTION.draft(THING)), stores = used)
+            assertFalse(card(home).any { "belongs to the other one" in it }, "$level")
+            assertFalse(off(home, "Test upload"), "$level")
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h2400dp-xhdpi")
+    fun aHostThatIsNotFoundHasClearWords() {
         assertEquals(Res.string.upload_err_dns_tests, errorText(UploadError.DNS, null, gateway = true, tests = true))
         assertEquals(Res.string.upload_err_dns, errorText(UploadError.DNS, null, gateway = true))
         assertTrue(card(state(DetailLevel.SIMPLE, stored(HostedPlace.DEVELOPMENT.draft(THING)), status = UploadStatus(err = UploadError.DNS))).any { it.startsWith("Could not find the store for tests") })
@@ -148,8 +198,12 @@ class StorePickerTest {
         for (state in listOf(
             state(DetailLevel.DEVELOPER, stored(HostedPlace.DEVELOPMENT.draft(THING))),
             state(DetailLevel.DEVELOPER, stores = StoreChoice(THING, loaded = true, used = HostedPlace.PRODUCTION)),
+            state(DetailLevel.DEVELOPER, stored(HostedPlace.DEVELOPMENT.draft(THING)), stores = StoreChoice(THING, loaded = true, used = HostedPlace.PRODUCTION)),
         )) {
-            val words = drawn({ StorePicker(state, onAction = {}) }) { it.words() }
+            val words = drawn({
+                StorePicker(state, onAction = {})
+                StoredAtOtherStoreNote(state)
+            }) { it.words() }
             assertTrue(words.size >= 3, "$words")
             assertFalse(words.any { '%' in it || english.containsMatchIn(it) }, "$words")
         }

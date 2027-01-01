@@ -186,6 +186,28 @@ class HostedPlacesTest {
         assertEquals(setOf("another store"), vault.texts.keys, "nothing of a sensor that is forgotten stays")
     }
 
+    @Test
+    fun whatWentUpBeforeIsKeptUntilAStoreIsKnown() = runTest {
+        val vault = MemoryVault()
+        val receipts = PlaceReceipts(vault) { ByteArray(32) }
+        assertNull(receipts.marked(THING))
+        for (seen in listOf(PlaceTry.Sent(null, null), PlaceTry.Sent(5, null), PlaceTry.Sent(7, 6))) {
+            assertTrue(receipts.mark(THING, seen))
+            assertEquals(seen, receipts.marked(THING))
+            assertNull(receipts.used(THING))
+        }
+        vault.fails = true
+        assertFalse(receipts.mark(THING, PlaceTry.Sent(8, 8)))
+        assertNull(receipts.marked(THING))
+        vault.fails = false
+        receipts.use(THING, HostedPlace.DEVELOPMENT)
+        assertTrue(receipts.mark(THING, PlaceTry.Sent(9, 9)))
+        assertEquals(HostedPlace.DEVELOPMENT, receipts.used(THING), "a known store stays")
+        assertNull(receipts.marked(THING))
+        assertTrue(receipts.forget(THING))
+        assertEquals(emptyMap(), vault.texts)
+    }
+
     /** A second receipt would get no key for a day, so a store that fails once must not lead to one. */
     @Test
     fun aStoreThatFailsMakesNoNewReceipt() = runTest {

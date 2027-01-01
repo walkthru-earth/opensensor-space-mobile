@@ -394,8 +394,9 @@ Other checks owed, with no open issue of their own.
   second yes. On a board without a receiver the tap turns upload off first. Look at the notice at the largest text size.
   A native reader checks its Arabic and the Arabic of the other texts about moving and refused files, which are machine drafted.
 - The choice between the public network and the store for tests in Cloud upload. Tests on a computer only (`StoreChoiceTest`, `StorePickerTest`,
-  `HostedPlaceControllerTest`). The gateway for tests was not deployed on 2027-01-01. Once it is, set the level to Developer, choose the store for
+  `HostedPlaceControllerTest`). The gateway for tests is deployed since 2027-01-01, and no phone and no board has run this. Set the level to Developer, choose the store for
   tests, save a key of it and run a test upload. Then the list must be off with the reason, also after *Forget storage* and after the app was closed. Before a test or a file the other store can still be chosen.
+  Once more with a board that sent files to a store of its owner. Save the store for tests, leave the screen and open it again with no restart of the board. The list must still be on.
   A native reader checks the Arabic.
 - A place with nothing typed, **off** in the code and not run on any phone. Tests on a computer against a stand in for the
   desk only (`HostedPlaceControllerTest`, `PlaceBlockTest`, `EncryptedPlaceVaultTest`). The Keychain store of the iPhone was

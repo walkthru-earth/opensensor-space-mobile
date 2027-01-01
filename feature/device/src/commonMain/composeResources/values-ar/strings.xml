@@ -258,10 +258,12 @@
     <string name="upload_store_tests">للتجارب</string>
     <string name="upload_store_tests_hint">%1$s. للتجربة بس. ملفاته كمان منشورة لأي حد وممكن تتمسح في أي وقت.</string>
     <string name="upload_store_tests_note">ده مخزن التجارب. ملفاته كمان منشورة لأي حد، وممكن تتمسح في أي وقت. الحساس اللي هيفضل شغّال مكانه الشبكة العامة.</string>
+    <string name="upload_store_tests_leave">طول ما مفيش ولا ملف اترفع هناك، الحساس ده لسه ممكن يتنقل. اضغط على «نسيان التخزين» وبعدها «إعداد التخزين»، وهيبقى على الشبكة العامة.</string>
     <string name="upload_store_leaves">الحساس مضبوط دلوقتي على مخزن «%1$s». على حد علم الموبايل ده، مفيش ولا ملف اترفع هناك. الحفظ هينقله للمخزن التاني. بعد أول ملف الحساس بيفضل في مكانه.</string>
     <string name="upload_store_used">الحساس ده بعت ملفات لمخزن «%1$s» من قبل كده. معرّف الحساس الواحد ما بيبقاش في المخزنين أبدًا، فالمخزن التاني محتاج معرّف جديد. إعادة ضبط المصنع عن طريق منفذ USB هي بس اللي بتدّيله معرّف جديد. وهي كمان بتمسح إعداداته والواي فاي والاقتران. الملفات اللي على الكارت بتفضل.</string>
     <string name="upload_store_new_id">طريقة إعادة ضبط الحساس</string>
     <string name="upload_store_other">القيم دي بتودّي للمخزن التاني، فمش هينفع تتحفظ على الحساس ده.</string>
+    <string name="upload_store_stored_other">الحساس مضبوط دلوقتي على مخزن «%1$s»، ومكانه المخزن التاني. الموبايل ده مش هيبدأ رفع ولا اختبار هناك. لو «رفع الملفات» شغّال، اقفله. «تغيير التخزين» بيرجّعه لمخزنه.</string>
     <string name="upload_hosted_needs_update">لازم الأول تحديث برنامج الحساس ده</string>
     <string name="upload_hosted_mobility_unknown">التطبيق ما قدرش يقرا الحساس ده مضبوط على ثابت ولا متنقل</string>
     <string name="upload_hosted_no_receiver">الحساس ده مضبوط على متنقل ومفيهوش GPS، فملفاته مش هيبقى فيها أي موقع. المكان ده ينفع له بس لو اتضبط على ثابت.</string>
@@ -408,7 +410,7 @@
     <string name="upload_err_server">حصل خطأ في التخزين</string>
     <string name="upload_err_sts">مفتاح الجلسة ما وصلش</string>
     <string name="upload_err_dns">الحساس ما لقاش التخزين</string>
-    <string name="upload_err_dns_tests">الحساس ما لقاش مخزن التجارب. ممكن يكون لسه ما اتجهّزش. الملفات فاضلة على الحساس.</string>
+    <string name="upload_err_dns_tests">الحساس ما لقاش مخزن التجارب. الملفات فاضلة على الحساس.</string>
     <string name="upload_err_connect">الوصول للتخزين ما نجحش</string>
     <string name="upload_err_tls">الاتصال الآمن ما نجحش</string>
     <string name="upload_err_timeout">التخزين ما ردّش في الوقت</string>

@@ -52,7 +52,7 @@ class StoreChoiceTest {
     }
 
     /** A fresh start of the app over the same [vault]. */
-    private fun TestScope.app(source: UploadSource): DeviceConfigController {
+    private fun TestScope.app(source: UploadSource, vault: MemoryVault = this@StoreChoiceTest.vault): DeviceConfigController {
         scope?.cancel()
         val scope = CoroutineScope(backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext[Job]) + UnconfinedTestDispatcher(testScheduler))
         this@StoreChoiceTest.scope = scope
@@ -251,6 +251,121 @@ class StoreChoiceTest {
         assertNull(c.state.value.stores.used)
         fileGoesUp(c, source, NOW_S + 1)
         assertEquals(TESTS, c.state.value.stores.used)
+    }
+
+    /** Nothing was sent to the store for tests, so the phone must not say so, as its words lead to a factory reset. */
+    @Test
+    fun aFileFromBeforeTheTargetDoesNotCountOnANewScreenEither() = runTest {
+        for (how in listOf("read back", "closed before the read back", "a file while the save ran")) {
+            vault.texts.clear()
+            val source = source().apply {
+                commitFromAnotherLink("mine")
+                target = target?.copy(on = true, publicEndpoint = "")
+                status = status.copy(lastOk = NOW_S - 10, test = UploadTest(UploadTestState.DONE, UploadTestResult.OK, at = NOW_S - 20))
+            }
+            val c = app(source)
+            c.chooseStore(TESTS)
+            c.hostedForm()
+            source.afterWrite = { lines ->
+                if (ConfigFields.UP_COMMIT in lines) {
+                    if (how == "closed before the read back") source.readsBeforeFailure = 0
+                    if (how == "a file while the save ran") source.status = source.status.copy(lastOk = NOW_S - 5)
+                }
+            }
+            c.saveUpload(secret)
+            advanceTimeBy(60_000)
+            source.afterWrite = null
+            source.readsBeforeFailure = null
+            assertEquals(TESTS, HostedPlace.of(source.target), how)
+            assertNull(c.state.value.stores.used, how)
+            val again = app(source)
+            advanceTimeBy(1_000)
+            assertNull(again.state.value.stores.used, how)
+            assertTrue(again.state.value.canChooseStore, how)
+            fileGoesUp(again, source, NOW_S + 1)
+            assertEquals(TESTS, again.state.value.stores.used, how)
+        }
+    }
+
+    /** It went to the store before, so the sensor belongs there, and nothing starts at the new one. */
+    @Test
+    fun aFileThatGoesUpWhileTheSaveRunsBelongsToTheStoreBefore() = runTest {
+        val source = source()
+        val c = app(source)
+        c.hostedForm()
+        c.saveUpload(secret)
+        advanceTimeBy(1_000)
+        c.openUploadForm()
+        c.chooseStore(TESTS)
+        source.afterWrite = { if (ConfigFields.UP_COMMIT in it) source.status = source.status.copy(lastOk = NOW_S) }
+        c.saveUpload(secret)
+        advanceTimeBy(1_000)
+        source.afterWrite = null
+        assertEquals(PUBLIC, c.state.value.stores.used)
+        assertEquals(TESTS, c.state.value.storedAtOtherStore)
+    }
+
+    /** Another phone, which does not know where this sensor belongs, set up the other store. */
+    @Test
+    fun nothingStartsAtTheStoreThatTheSensorDoesNotBelongTo() = runTest {
+        for (place in HostedPlace.entries) {
+            val other = HostedPlace.entries.single { it != place }
+            vault.texts.clear()
+            val source = source()
+            val otherPhone = MemoryVault()
+            app(source, otherPhone).run {
+                chooseStore(other)
+                hostedForm()
+                saveUpload(secret)
+            }
+            advanceTimeBy(1_000)
+            assertEquals(other, HostedPlace.of(source.target))
+            PlaceReceipts(vault) { ByteArray(32) }.use(THING, place)
+            val c = app(source)
+            advanceTimeBy(1_000)
+            assertEquals(other, c.state.value.storedAtOtherStore)
+            source.sent.clear()
+            for (start in listOf({ c.setUploadOn(true) }, { c.testUpload() }, { c.retryUpload() })) {
+                start()
+                advanceTimeBy(1_000)
+                assertNull(c.dialog.value)
+                assertFalse(c.state.value.upload.working || c.state.value.upload.testing)
+            }
+            assertEquals(emptyList(), source.sent)
+            // Off always works, and the form leads back.
+            source.target = source.target?.copy(on = true)
+            c.setUploadOn(false)
+            advanceTimeBy(1_000)
+            assertEquals(false, source.target?.on)
+            c.openUploadForm()
+            assertEquals(place, c.drafted)
+            assertTrue(c.saveUpload(secret))
+            advanceTimeBy(1_000)
+            assertEquals(place, HostedPlace.of(source.target))
+            assertNull(c.state.value.storedAtOtherStore)
+            c.setUploadOn(true)
+            advanceTimeBy(1_000)
+            assertTrue(c.dialog.value is DeviceConfigDialog.UploadConsent)
+        }
+    }
+
+    /** `last_ok` is empty after a restart of the board, and `taken` is not. */
+    @Test
+    fun filesThatTheStoreHasAlreadyCountAfterARestartOfTheBoard() = runTest {
+        val source = source()
+        app(source).run {
+            hostedForm()
+            saveUpload(secret)
+        }
+        advanceTimeBy(1_000)
+        source.status = source.status.copy(lastOk = null, taken = 2)
+        val off = app(source)
+        advanceTimeBy(1_000)
+        assertNull(off.state.value.stores.used, "right after a commit it can be the number of the target before")
+        source.target = source.target?.copy(on = true)
+        val on = app(source)
+        advanceTimeBy(1_000)
+        assertEquals(PUBLIC, on.state.value.stores.used)
     }
 
     @Test

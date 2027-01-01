@@ -233,6 +233,7 @@ import space.opensensor.device.resources.upload_state_wait_network
 import space.opensensor.device.resources.upload_state_wait_storage
 import space.opensensor.device.resources.upload_store
 import space.opensensor.device.resources.upload_store_tests
+import space.opensensor.device.resources.upload_store_tests_leave
 import space.opensensor.device.resources.upload_store_tests_note
 import space.opensensor.device.resources.upload_style_path
 import space.opensensor.device.resources.upload_style_virtual
@@ -306,7 +307,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             checked = upload.switchOn,
             onCheckedChange = { onAction(DeviceConfigAction.UploadOn(it)) },
             // Off goes out in any case, also while a test runs or the card is stale.
-            enabled = state.canEdit && !upload.working && (upload.switchOn || (!upload.testing && upload.hasTarget && !upload.stale && !state.unplacedAtGateway)),
+            enabled = state.canEdit && !upload.working && (upload.switchOn || (!upload.testing && upload.hasTarget && !upload.stale && !state.unplacedAtGateway && state.storedAtOtherStore == null)),
         )
         UploadStatusLine(upload)
         if (upload.stale) {
@@ -331,11 +332,15 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             StatLine(stringResource(Res.string.upload_field_prefix), drawnValue(stored?.prefix?.ifEmpty { NO_VALUE } ?: NO_VALUE))
             stored?.publicEndpoint?.ifEmpty { null }?.let { StatLine(stringResource(Res.string.upload_field_public_endpoint), drawnValue(it)) }
         }
-        // At each level. The form and the way to a place say it themselves.
-        if (tests && upload.form == null && state.place.step == null) {
+        // At each level. The form of a hosted place and the way to one say it themselves, and every other form does not.
+        val saidBelow = state.store == HostedPlace.DEVELOPMENT && (upload.form?.preset == UploadPreset.HOSTED || (upload.form == null && state.place.step != null))
+        if (tests && !saidBelow) {
             StatLine(stringResource(Res.string.upload_store), stringResource(Res.string.upload_store_tests))
             WarningNote(stringResource(Res.string.upload_store_tests_note))
         }
+        // Developer has the list for it.
+        if (tests && upload.form == null && !state.level.developer && state.stores.loaded && state.stores.used == null) InfoNote(stringResource(Res.string.upload_store_tests_leave))
+        StoredAtOtherStoreNote(state)
         status?.let { st ->
             st.queued?.let { StatLine(stringResource(Res.string.upload_queued), it.toString()) }
             if (state.level.detailed) st.done?.let { StatLine(stringResource(Res.string.upload_done), it.toString()) }
@@ -364,7 +369,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
                     }
                     // The same request as Try again now, which a stopped upload shows itself.
                     if (upload.switchOn && upload.form == null && st.state != UploadState.STOPPED) {
-                        TextButton(onClick = { onAction(DeviceConfigAction.UploadRetry) }, enabled = state.canEdit && !busy && !upload.stale && !state.unplacedAtGateway) {
+                        TextButton(onClick = { onAction(DeviceConfigAction.UploadRetry) }, enabled = state.canEdit && !busy && !upload.stale && !state.unplacedAtGateway && state.storedAtOtherStore == null) {
                             Text(stringResource(Res.string.upload_refused_again))
                         }
                     }
@@ -378,7 +383,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
         }
 
         // Not on an old read. [DeviceUploadController.begin] reads again in any case.
-        val canStart = state.canEdit && !busy && !upload.stale
+        val canStart = state.canEdit && !busy && !upload.stale && state.storedAtOtherStore == null
         UploadTestPanel(upload, canStart, gateway, tests, onAction)
         UploadResultLine(upload)
 
@@ -994,7 +999,7 @@ internal fun refusalText(refusal: HostedRefusal): StringResource = when (refusal
  * The words for [error]. The gateway of Walkthru.Earth answers with codes of its own for what it does not take
  * (opensensor-registry `gateway/src/files.ts`), and [code] then says more than the class of the error. Any store
  * may answer [http] 400 with [NOT_ACCEPTED] ("Refused files" in the profile). Newer firmware steps over that file and
- * counts it ([UploadStatus.refused]), v0.1.0 stops at it. The host of the store for [tests] has no address before it is set up.
+ * counts it ([UploadStatus.refused]), v0.1.0 stops at it. [tests] names the store for tests.
  */
 internal fun errorText(error: UploadError, code: String?, gateway: Boolean, http: Int? = null, tests: Boolean = false): StringResource = if (http == 400 && code == NOT_ACCEPTED) {
     Res.string.upload_err_not_accepted

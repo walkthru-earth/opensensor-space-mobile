@@ -230,7 +230,7 @@ class DeviceConfigController(
         ownerPage = { site.value.takeIf { it.supported == true && !it.stale }?.stored?.url },
         location = { location.value },
         stores = ::storesNow,
-        watch = { noteStore(it) },
+        mark = { markStore(it) },
         freshLocation = ::rereadLocation,
         nowEpochS = nowEpochS,
         time = time,
@@ -239,8 +239,8 @@ class DeviceConfigController(
 
     private val stores: StoreKeeper = StoreKeeper(scope, receipts, source.snapshot, upload.state)
 
-    private suspend fun noteStore(read: DeviceUploadState) {
-        stores.watch(read)
+    private suspend fun markStore(read: DeviceUploadState) {
+        stores.mark(read)
     }
 
     private fun storesNow(): StoreChoice = stores.of(source.snapshot.value.info?.thing)
