@@ -191,6 +191,35 @@ class StorePickerTest {
         }
     }
 
+    private fun question(start: UploadStart, draft: UploadDraft): String {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        controller.get().setContent { OpenSensorTheme { DeviceConfigDialogs(DeviceConfigDialog.UploadConsent(start, stored(draft)), stored = null, onConfirm = {}, onUploadAnyway = {}, onDismiss = {}) } }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+        val dialog = checkNotNull(org.robolectric.shadows.ShadowDialog.getLatestDialog()?.window?.decorView)
+        val words = checkNotNull(root(dialog)).semanticsOwner.getAllSemanticsNodes(mergingEnabled = true).words().joinToString("\n")
+        controller.pause().stop().destroy()
+        shadowOf(Looper.getMainLooper()).idle()
+        return words
+    }
+
+    /** A person who wants to try something has to know it before the tap, as only a factory reset leads back. */
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h2400dp-xhdpi")
+    fun theQuestionSaysThatATestOrAFileBindsTheSensor() {
+        for ((place, name) in listOf(HostedPlace.PRODUCTION to "Public network", HostedPlace.DEVELOPMENT to "For tests")) {
+            val way = "this sensor belongs to the store “$name”. It can then move to the other one only after a factory reset."
+            assertTrue("If the test goes well, $way" in question(UploadStart.TEST, place.draft(THING)))
+            assertTrue("After its first file, $way" in question(UploadStart.ON, place.draft(THING)))
+        }
+        assertFalse("factory reset" in question(UploadStart.ON, HostedPlace.PRODUCTION.draft(THING).copy(endpoint = "https://s3.example.org", publicEndpoint = "", bucket = "mine")))
+    }
+
+    @Test
+    @Config(qualifiers = "ar-rEG-w411dp-h2400dp-xhdpi")
+    fun theQuestionSaysItInArabicToo() {
+        for (start in UploadStart.entries) assertTrue("إعادة ضبط المصنع" in question(start, HostedPlace.DEVELOPMENT.draft(THING)), "$start")
+    }
+
     @Test
     @Config(qualifiers = "ar-rEG-w411dp-h2400dp-xhdpi")
     fun theWordsAreThereInArabic() {

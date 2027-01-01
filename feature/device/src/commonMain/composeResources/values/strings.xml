@@ -250,8 +250,10 @@
     <string name="upload_store_tests">For tests</string>
     <string name="upload_store_tests_hint">%1$s. To try things out. Its files are public too and can go at any time.</string>
     <string name="upload_store_tests_note">This is the store for tests. Its files are public too, and they can be deleted at any time. Use the public network for a sensor that stays.</string>
-    <string name="upload_store_tests_leave">As long as no file has gone there, this sensor can still move. Tap Forget storage, then Set up storage, and it gets the public network.</string>
-    <string name="upload_store_leaves">The sensor is set up for the store “%1$s” now. As far as this phone knows, no file has gone there. Save moves it to the other store. After its first file it stays where it is.</string>
+    <string name="upload_store_test_binds">If the test goes well, this sensor belongs to the store “%1$s”. It can then move to the other one only after a factory reset.</string>
+    <string name="upload_store_file_binds">After its first file, this sensor belongs to the store “%1$s”. It can then move to the other one only after a factory reset.</string>
+    <string name="upload_store_tests_leave">As long as no file and no good test has gone there, this sensor can still move. Tap Forget storage, then Set up storage, and it gets the public network.</string>
+    <string name="upload_store_leaves">The sensor is set up for the store “%1$s” now. As far as this phone knows, no file has gone there. Save moves it to the other store. After its first file or good test it stays where it is.</string>
     <string name="upload_store_used">This sensor already sent files to the store “%1$s”. One sensor id is never in both stores, so for the other one it needs a new id. Only a factory reset over the USB port gives it one. That also deletes its settings, Wi-Fi and pairing. The files on its card stay.</string>
     <string name="upload_store_new_id">How to reset the sensor</string>
     <string name="upload_store_other">These values lead to the other store, so they cannot be saved on this sensor.</string>

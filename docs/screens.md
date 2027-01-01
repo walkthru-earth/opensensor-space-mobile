@@ -693,7 +693,7 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
   so the form shows them and takes the secret access key only. At the Developer level a list above them chooses between the public network and the
   store for tests (`StorePicker`), and it is off with the reason for a sensor that already sent a file to one of them. Each level sees a note while it is the store for tests, also while the form is open for another provider, and below Developer one on how to leave it. For a sensor that another phone set up for the store it does not
   belong to, the card says so and turning on, *Test upload* and the retry are off. The question before upload
-  has the note on the store for tests too. [The two stores](devices-and-discovery.md#the-two-stores). It is not offered while the Thing UUID is not known. It
+  has the note on the store for tests too. That question and the ones before a test and a retry end with the sentence that the sensor then belongs to that store. [The two stores](devices-and-discovery.md#the-two-stores). It is not offered while the Thing UUID is not known. It
   stays in the list, but off and with the reason, while page 9 has no `public_endpoint` (the sensor needs an update) while the app could not read the mobility, and while the sensor is set to Moving with no GNSS receiver (`HostedRefusal`). A stored
   target reads as this preset only when it holds exactly these values, never overwrite, the CA and the page of the owner
   aside. Every save at a place of Walkthru.Earth turns upload off, also a change of values there, so the owner

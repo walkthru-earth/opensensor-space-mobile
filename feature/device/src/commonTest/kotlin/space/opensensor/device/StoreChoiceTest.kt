@@ -16,6 +16,8 @@ import space.opensensor.data.history.Metrics
 import space.opensensor.data.protocol.ConfigFields
 import space.opensensor.data.protocol.ThingMobility
 import space.opensensor.data.protocol.UploadField
+import space.opensensor.data.protocol.UploadState
+import space.opensensor.data.protocol.UploadStatus
 import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.data.protocol.UploadTest
 import space.opensensor.data.protocol.UploadTestResult
@@ -52,7 +54,7 @@ class StoreChoiceTest {
     }
 
     /** A fresh start of the app over the same [vault]. */
-    private fun TestScope.app(source: UploadSource, vault: MemoryVault = this@StoreChoiceTest.vault): DeviceConfigController {
+    private fun TestScope.app(source: UploadSource, vault: PlaceVault = this@StoreChoiceTest.vault): DeviceConfigController {
         scope?.cancel()
         val scope = CoroutineScope(backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext[Job]) + UnconfinedTestDispatcher(testScheduler))
         this@StoreChoiceTest.scope = scope
@@ -253,16 +255,27 @@ class StoreChoiceTest {
         assertEquals(TESTS, c.state.value.stores.used)
     }
 
+    /** A board that uploads to a store of its owner, with files waiting. */
+    private fun uploadsElsewhere() = source().apply {
+        commitFromAnotherLink("mine")
+        target = target?.copy(on = true, publicEndpoint = "")
+        status = status.copy(state = UploadState.UPLOADING, lastOk = NOW_S - 10, test = UploadTest(UploadTestState.DONE, UploadTestResult.OK, at = NOW_S - 20))
+    }
+
+    /** Page 11 says [change] from now on, and the card reads it. */
+    private fun TestScope.page11(c: DeviceConfigController, source: UploadSource, change: UploadStatus.() -> UploadStatus) {
+        source.status = source.status.change()
+        c.retryUploadRead()
+        advanceTimeBy(1_000)
+    }
+
     /** Nothing was sent to the store for tests, so the phone must not say so, as its words lead to a factory reset. */
     @Test
     fun aFileFromBeforeTheTargetDoesNotCountOnANewScreenEither() = runTest {
-        for (how in listOf("read back", "closed before the read back", "a file while the save ran")) {
+        for (how in listOf("read back", "closed before the read back", "a file while the save ran", "a file still on its way", "closed while a file is on its way")) {
+            val late = "on its way" in how
             vault.texts.clear()
-            val source = source().apply {
-                commitFromAnotherLink("mine")
-                target = target?.copy(on = true, publicEndpoint = "")
-                status = status.copy(lastOk = NOW_S - 10, test = UploadTest(UploadTestState.DONE, UploadTestResult.OK, at = NOW_S - 20))
-            }
+            val source = uploadsElsewhere()
             val c = app(source)
             c.chooseStore(TESTS)
             c.hostedForm()
@@ -270,6 +283,8 @@ class StoreChoiceTest {
                 if (ConfigFields.UP_COMMIT in lines) {
                     if (how == "closed before the read back") source.readsBeforeFailure = 0
                     if (how == "a file while the save ran") source.status = source.status.copy(lastOk = NOW_S - 5)
+                    // The board ends the file that it sends, and says so only then.
+                    if (!late) source.status = source.status.copy(state = UploadState.OFF)
                 }
             }
             c.saveUpload(secret)
@@ -278,12 +293,95 @@ class StoreChoiceTest {
             source.readsBeforeFailure = null
             assertEquals(TESTS, HostedPlace.of(source.target), how)
             assertNull(c.state.value.stores.used, how)
+            if (how == "a file still on its way") {
+                page11(c, source) { copy(lastOk = NOW_S - 5) }
+                assertNull(c.state.value.stores.used, how)
+                page11(c, source) { copy(state = UploadState.OFF) }
+                assertNull(c.state.value.stores.used, how)
+            }
+            if (late) source.status = source.status.copy(state = UploadState.OFF, lastOk = NOW_S - 5)
             val again = app(source)
             advanceTimeBy(1_000)
             assertNull(again.state.value.stores.used, how)
             assertTrue(again.state.value.canChooseStore, how)
-            fileGoesUp(again, source, NOW_S + 1)
+            source.target = source.target?.copy(on = true)
+            page11(again, source) { copy(state = UploadState.UPLOADING) }
+            assertNull(again.state.value.stores.used, how)
+            page11(again, source) { copy(lastOk = NOW_S + 1) }
             assertEquals(TESTS, again.state.value.stores.used, how)
+        }
+    }
+
+    /** Upload was turned on right before the save, so `off` on page 11 is the old answer and a first file can be on its way. */
+    @Test
+    fun offRightAfterATurnOnProvesNothing() = runTest {
+        val source = uploadsElsewhere().apply { status = status.copy(state = UploadState.OFF) }
+        val c = app(source)
+        c.chooseStore(TESTS)
+        c.hostedForm()
+        c.saveUpload(secret)
+        advanceTimeBy(1_000)
+        assertEquals(TESTS, HostedPlace.of(source.target))
+        page11(c, source) { copy(state = UploadState.OFF, lastOk = NOW_S - 5) }
+        assertNull(c.state.value.stores.used)
+        assertNull(app(source).state.value.stores.used)
+    }
+
+    /** It went to the public network, and the sensor was moved meanwhile. It counts for neither of the two. */
+    @Test
+    fun aFirstFileOnItsWayToOneStoreDoesNotCountForTheOther() = runTest {
+        val source = source()
+        val c = app(source)
+        c.hostedForm()
+        c.saveUpload(secret)
+        advanceTimeBy(1_000)
+        source.target = source.target?.copy(on = true)
+        page11(c, source) { copy(state = UploadState.UPLOADING) }
+        c.openUploadForm()
+        c.chooseStore(TESTS)
+        c.saveUpload(secret)
+        advanceTimeBy(1_000)
+        page11(c, source) { copy(state = UploadState.OFF, lastOk = NOW_S) }
+        assertEquals(TESTS, HostedPlace.of(source.target))
+        assertNull(c.state.value.stores.used)
+        assertNull(app(source).state.value.stores.used)
+    }
+
+    /** Another phone set it up, so nobody knows where the older files went, and one can still be on its way. */
+    @Test
+    fun whatWasThereAtTheFirstLookDoesNotCount() = runTest {
+        val source = source()
+        app(source, MemoryVault()).run {
+            chooseStore(TESTS)
+            hostedForm()
+            saveUpload(secret)
+        }
+        advanceTimeBy(1_000)
+        source.target = source.target?.copy(on = true)
+        source.status = source.status.copy(state = UploadState.UPLOADING, lastOk = NOW_S, taken = 2)
+        val c = app(source)
+        advanceTimeBy(1_000)
+        assertNull(c.state.value.stores.used)
+        page11(c, source) { copy(lastOk = NOW_S + 1) }
+        assertNull(c.state.value.stores.used)
+        page11(c, source) { copy(lastOk = NOW_S + 2) }
+        assertEquals(TESTS, c.state.value.stores.used)
+    }
+
+    /** A test has a time of its own, and the board starts none at another target. */
+    @Test
+    fun aGoodTestCountsAtOnceAndAFailedOneNever() = runTest {
+        for ((result, used) in listOf(UploadTestResult.OK to TESTS, UploadTestResult.FAILED to null)) {
+            vault.texts.clear()
+            val source = uploadsElsewhere()
+            val c = app(source)
+            c.chooseStore(TESTS)
+            c.hostedForm()
+            c.saveUpload(secret)
+            advanceTimeBy(1_000)
+            assertNull(c.state.value.stores.used)
+            page11(c, source) { copy(test = UploadTest(UploadTestState.DONE, result, at = NOW_S)) }
+            assertEquals(used, c.state.value.stores.used)
         }
     }
 
@@ -349,23 +447,26 @@ class StoreChoiceTest {
         }
     }
 
-    /** `last_ok` is empty after a restart of the board, and `taken` is not. */
+    /** `last_ok` is empty after a restart of the board, and `taken` is not. Until the first step of a new upload it is the number of the target before. */
     @Test
-    fun filesThatTheStoreHasAlreadyCountAfterARestartOfTheBoard() = runTest {
-        val source = source()
-        app(source).run {
-            hostedForm()
-            saveUpload(secret)
-        }
+    fun filesThatTheStoreHasAlreadyCountOnceUploadRunsThere() = runTest {
+        val source = uploadsElsewhere().apply { status = status.copy(taken = 529) }
+        val c = app(source)
+        c.chooseStore(TESTS)
+        c.hostedForm()
+        c.saveUpload(secret)
         advanceTimeBy(1_000)
-        source.status = source.status.copy(lastOk = null, taken = 2)
-        val off = app(source)
-        advanceTimeBy(1_000)
-        assertNull(off.state.value.stores.used, "right after a commit it can be the number of the target before")
+        page11(c, source) { copy(state = UploadState.OFF) }
+        assertNull(c.state.value.stores.used)
         source.target = source.target?.copy(on = true)
-        val on = app(source)
-        advanceTimeBy(1_000)
-        assertEquals(PUBLIC, on.state.value.stores.used)
+        page11(c, source) { copy(state = UploadState.OFF, taken = 529) }
+        assertNull(c.state.value.stores.used, "right after the turn on")
+        assertNull(app(source).state.value.stores.used, "also on a new screen")
+        val again = app(source)
+        page11(again, source) { copy(state = UploadState.UPLOADING, taken = null, lastOk = null) }
+        assertNull(again.state.value.stores.used)
+        page11(again, source) { copy(taken = 2) }
+        assertEquals(TESTS, again.state.value.stores.used)
     }
 
     @Test
@@ -379,6 +480,34 @@ class StoreChoiceTest {
         advanceTimeBy(1_000)
         fileGoesUp(c, source)
         assertEquals(PUBLIC, c.state.value.stores.used)
+        assertEquals(emptyMap(), vault.texts)
+        // The next look writes it, also when the storage is forgotten by then.
+        vault.fails = false
+        forget(c, source)
+        assertEquals(PUBLIC, app(source).state.value.stores.used)
+    }
+
+    /** A vault can need a moment, and until then nobody knows where the sensor belongs. */
+    @Test
+    fun noSaveAtAStoreBeforeThePhoneReadItsNotes() = runTest {
+        val source = source()
+        PlaceReceipts(vault) { ByteArray(32) }.use(THING, PUBLIC)
+        val slow = CompletableDeferred<Unit>()
+        val c = app(
+            source,
+            object : PlaceVault by vault {
+                override suspend fun read(thing: String): String? = slow.await().let { vault.read(thing) }
+            }
+        )
+        c.openUploadForm()
+        typeOther(c, TESTS)
+        val typed = UploadSecrets("id-placeholder", "example-secret-placeholder")
+        assertFalse(c.saveUpload(typed))
+        slow.complete(Unit)
+        advanceTimeBy(1_000)
+        assertTrue(c.state.value.formAtOtherStore)
+        assertFalse(c.saveUpload(typed))
+        assertEquals(emptyList(), source.sent)
     }
 
     @Test

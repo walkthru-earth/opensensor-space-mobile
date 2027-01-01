@@ -95,6 +95,8 @@ import space.opensensor.device.resources.upload_on_consent_hosted
 import space.opensensor.device.resources.upload_on_consent_moving
 import space.opensensor.device.resources.upload_on_consent_moving_asked
 import space.opensensor.device.resources.upload_retry
+import space.opensensor.device.resources.upload_store_file_binds
+import space.opensensor.device.resources.upload_store_test_binds
 import space.opensensor.device.resources.upload_store_tests_note
 import space.opensensor.device.resources.upload_test
 import space.opensensor.device.resources.upload_test_hosted_button
@@ -404,19 +406,31 @@ internal fun consentText(target: UploadTarget): Pair<StringResource, StringResou
     else -> Res.string.upload_on_consent to null
 }
 
-/** The words of one [DeviceConfigDialog.UploadConsent]. [before] is a paragraph ahead of [body], [moving] the one inside it and [after] the last one. */
-internal data class ConsentWords(val title: StringResource, val body: StringResource, val button: StringResource, val moving: StringResource? = null, val before: StringResource? = null, val after: StringResource? = null)
+/** The words of one [DeviceConfigDialog.UploadConsent]. [before] is a paragraph ahead of [body], [moving] the one inside it, [after] a later one, and [binds] the last one with the name of [place]. */
+internal data class ConsentWords(
+    val title: StringResource,
+    val body: StringResource,
+    val button: StringResource,
+    val moving: StringResource? = null,
+    val before: StringResource? = null,
+    val after: StringResource? = null,
+    val binds: StringResource? = null,
+    val place: HostedPlace? = null,
+)
 
 internal fun consentWords(question: DeviceConfigDialog.UploadConsent): ConsentWords {
     val (body, moving) = consentText(question.target)
     val hosted = UploadPreset.atWalkthru(question.target)
-    val after = Res.string.upload_store_tests_note.takeIf { HostedPlace.of(question.target) == HostedPlace.DEVELOPMENT }
+    val place = HostedPlace.of(question.target)
+    val after = Res.string.upload_store_tests_note.takeIf { place == HostedPlace.DEVELOPMENT }
+    // A good test writes files as well, so it ties the sensor to the store like the first file does.
+    val binds = (if (question.start == UploadStart.TEST) Res.string.upload_store_test_binds else Res.string.upload_store_file_binds).takeIf { place != null }
     val before = if (hosted || question.target.placeKnown) null else Res.string.upload_unknown_place
     return when (question.start) {
-        UploadStart.ON -> ConsentWords(Res.string.upload_on_button, body, Res.string.upload_on_button, moving, before, after)
-        UploadStart.TEST -> ConsentWords(Res.string.upload_test, if (hosted) Res.string.upload_test_hosted_confirm else Res.string.upload_test_unknown_confirm, Res.string.upload_test_hosted_button, before = before, after = after)
+        UploadStart.ON -> ConsentWords(Res.string.upload_on_button, body, Res.string.upload_on_button, moving, before, after, binds, place)
+        UploadStart.TEST -> ConsentWords(Res.string.upload_test, if (hosted) Res.string.upload_test_hosted_confirm else Res.string.upload_test_unknown_confirm, Res.string.upload_test_hosted_button, before = before, after = after, binds = binds, place = place)
         // A retry sends the files that wait, as a turn on does.
-        UploadStart.RETRY -> ConsentWords(Res.string.upload_retry, body, Res.string.upload_on_button, moving, before, after)
+        UploadStart.RETRY -> ConsentWords(Res.string.upload_retry, body, Res.string.upload_on_button, moving, before, after, binds, place)
     }
 }
 
@@ -451,7 +465,8 @@ fun DeviceConfigDialogs(dialog: DeviceConfigDialog, stored: UploadTarget?, onCon
     val heading = title?.let { stringResource(it) }
         ?: (dialog as DeviceConfigDialog.BoardAction).action.let { it.label?.get(preferredLanguage()) ?: it.field.key }
     val words = consent?.moving?.let { stringResource(body, stringResource(it)) } ?: stringResource(body)
-    val text = listOfNotNull(consent?.before?.let { stringResource(it) }, words, consent?.after?.let { stringResource(it) }).joinToString("\n\n")
+    val binds = consent?.binds?.let { words -> consent.place?.let { stringResource(words, stringResource(storeName(it))) } }
+    val text = listOfNotNull(consent?.before?.let { stringResource(it) }, words, consent?.after?.let { stringResource(it) }, binds).joinToString("\n\n")
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = if (dialog == DeviceConfigDialog.Reboot) ({ Icon(AppIcons.RestartAlt, contentDescription = null) }) else null,

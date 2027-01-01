@@ -787,10 +787,17 @@ becomes `things/` later, and that needs a release of the app.
   the USB port helps, which gives a new ID. Values of the other store typed by hand are not saved either, and nothing switches by itself. Before its
   first file a sensor can still change, on purpose. The card says that Save moves it, and Save reads page 11 once more.
 - **What the phone remembers.** The store that a sensor belongs to, in the encrypted store beside the receipts (`PlaceReceipts.used`). It is
-  written when page 11 shows a file or a good test, which writes files too, at a target of that store. `last_ok` counts since the start of the board and no commit resets it,
-  so one that was there before the target changed does not count (`StoreKeeper`). On Save, and when the button sets the place, the phone keeps `last_ok` and the time of
-  the last good test in the same place (`PlaceReceipts.mark`), so this also holds after the screen or the app was closed. After a restart of the board `last_ok` is empty, and
-  `taken` above 0 while upload is on proves the same, as the store has files of this sensor then. Removing the sensor from the app deletes all of it.
+  written when page 11 shows a file or a good test, which writes files too, that surely went to that store. Removing the sensor from the app deletes it.
+- **What counts as sent** (`StoreKeeper.watch`). The way out is a factory reset, so in doubt nothing counts and a file can go unseen.
+
+  | On page 11 | It counts | It does not count |
+  | --- | --- | --- |
+  | `last_ok` | When it is later than it was once `state` said `off` after the commit | What was there at the first look or before the commit. A file that was on its way at the commit, which the board ends first and shows only then. On a phone that saw no `off` after the commit, the first later file |
+  | `test` | A good one with a later time, as no commit for a store goes out while a test runs | One that was there at the first look, and a failed one |
+  | `taken` above 0 | While upload is on and `state` is not `off`, after the `off` above. It stays after a restart of the board, when `last_ok` is empty | Right after a turn on, when page 11 still has the number of the target before |
+
+  The phone keeps `last_ok` and the time of the last good test from that `off` in the same place (`PlaceReceipts.mark`), so this also holds after the screen or the app was closed.
+- **Said before.** The questions before a test, a turn on and a retry say that the sensor then belongs to that store and that only a factory reset changes it.
 - **A target of the other store.** Another phone, which does not know where a sensor belongs, can still set it up for the other store. This phone then starts no
   upload, no test and no retry there, and the card says so and how to go back (`DeviceConfigUiState.storedAtOtherStore`). Turning upload off always works.
 - **Leaving the store for tests below Developer.** There is no list there. *Forget storage* and a new setup give the public network, as long as no file went up, and the card says it.

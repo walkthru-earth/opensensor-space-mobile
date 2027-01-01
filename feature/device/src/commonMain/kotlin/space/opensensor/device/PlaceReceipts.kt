@@ -54,10 +54,13 @@ data class PlaceTry(val receipt: PlaceReceipt, val sent: Sent? = null) {
     data class Sent(val lastOk: Long?, val testAt: Long?)
 }
 
+/** What page 11 said once the sensor was set up for [place] and nothing of the target before was on its way any more. What is later went there. */
+data class PlaceMark(val place: HostedPlace, val seen: PlaceTry.Sent)
+
 /**
  * What this phone keeps of a sensor and the two stores, over the [vault]. One try for each store, and the store that took
- * a file ([used]), which stays when the try is done. Until there is one, the files that were up before the sensor was set
- * up for a store ([marked]) are in its place.
+ * a file ([used]), which stays when the try is done. Until there is one, the times of the last file and test from
+ * before the sensor was set up for a store ([marked]) are in its place.
  */
 class PlaceReceipts(private val vault: PlaceVault, private val random: () -> ByteArray) {
     /** What the store said, [kept] null for no try. */
@@ -90,15 +93,20 @@ class PlaceReceipts(private val vault: PlaceVault, private val random: () -> Byt
     suspend fun use(thing: String, place: HostedPlace): Boolean = quietly { vault.write(usedName(thing), "$FORM ${place.product}") } != null
 
     /**
-     * What page 11 said right before or after the sensor was set up for a store, so what went up till then is not of
-     * that store. A store that took a file stays known, so this writes nothing over it. False when the vault did not take it.
+     * Keeps [mark] until a store is known. That one stays, so this writes nothing over it. False when the vault did not take it.
      */
-    suspend fun mark(thing: String, seen: PlaceTry.Sent): Boolean = quietly {
-        if (storeIn(vault.read(usedName(thing))) == null) vault.write(usedName(thing), "$FORM ${textOf(seen)}")
+    suspend fun mark(thing: String, mark: PlaceMark): Boolean = quietly {
+        if (storeIn(vault.read(usedName(thing))) == null) vault.write(usedName(thing), "$FORM ${mark.place.product} ${textOf(mark.seen)}")
     } != null
 
     /** The last [mark] of [thing]. Null for none, once a store is known, and when the vault fails. */
-    suspend fun marked(thing: String): PlaceTry.Sent? = quietly { vault.read(usedName(thing)).orEmpty() }?.split(' ')?.takeIf { it.size == 3 && it[0] == FORM }?.let { sentOf(it[1], it[2]) }
+    suspend fun marked(thing: String): PlaceMark? = quietly { vault.read(usedName(thing)).orEmpty() }?.split(' ')?.takeIf { it.size == 4 && it[0] == FORM }
+        ?.let { parts -> HostedPlace.entries.firstOrNull { it.product == parts[1] }?.let { PlaceMark(it, sentOf(parts[2], parts[3])) } }
+
+    /** The target is another one now, so the [mark] of [thing] says nothing more. A known store stays. */
+    suspend fun unmark(thing: String) {
+        if (marked(thing) != null) quietly { vault.remove(usedName(thing)) }
+    }
 
     /** The person removed the sensor from the app, so nothing of it stays. False when something may be left. */
     suspend fun forget(thing: String): Boolean = (HostedPlace.entries.map { nameOf(thing, it) } + usedName(thing)).map { quietly { vault.remove(it) } != null }.all { it }
