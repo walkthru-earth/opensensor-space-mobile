@@ -1471,6 +1471,97 @@ class DeviceUploadControllerTest {
         assertEquals(idle, c.shownStatus)
     }
 
+    /** A phone whose clock runs, with files that wait for five hours. */
+    private fun TestScope.waiting(source: UploadSource, seconds: Long = 18_000): DeviceConfigController {
+        source.status = idle.copy(queued = 4, waitUntil = NOW_S + seconds)
+        val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
+        return DeviceConfigController(scope, source, MutableStateFlow(DetailLevel.DETAILED), templates = MutableStateFlow(emptyList()), nowEpochS = { NOW_S + testScheduler.currentTime / 1_000 }, time = testTimeSource)
+    }
+
+    @Test
+    fun filesThatWaitForATimeAreReadAgainAfterIt() = runTest {
+        val source = uploadingSource()
+        val c = waiting(source)
+        c.showUpload(true)
+        advanceTimeBy(17_990_000)
+        assertEquals(1, source.peeks, "once for a fresh answer, then not before the time")
+        assertEquals(NOW_S + 18_000, c.shownStatus?.waitUntil)
+        // The board needs a moment for its next step.
+        advanceTimeBy(60_000)
+        assertTrue(source.peeks in 2..5, "${source.peeks} reads")
+        source.status = idle
+        advanceTimeBy(30_001)
+        assertEquals(idle, c.shownStatus)
+        val reads = source.peeks
+        advanceTimeBy(3_600_000)
+        assertEquals(reads, source.peeks, "at rest with nothing that waits")
+    }
+
+    /** The next day of the store comes while the card stays open. */
+    @Test
+    fun aNewTimeIsWaitedForToo() = runTest {
+        val source = uploadingSource()
+        val c = waiting(source)
+        c.showUpload(true)
+        advanceTimeBy(6_000)
+        source.status = idle.copy(queued = 96, waitUntil = NOW_S + 104_400)
+        advanceTimeBy(18_030_000)
+        assertEquals(NOW_S + 104_400, c.shownStatus?.waitUntil)
+        val reads = source.peeks
+        advanceTimeBy(80_000_000)
+        assertEquals(reads, source.peeks)
+    }
+
+    /** A clock that is off or a fault of the board. The card then says what it says without the time, and goes on reading. */
+    @Test
+    fun aTimeThatMakesNoSenseIsNotShownAndNotWaitedFor() = runTest {
+        for ((wait, shown) in listOf(-301L to false, -300L to true, 0L to true, 4 * 86_400L to true, 4 * 86_400L + 1 to false, 2_000_000_000L to false)) {
+            assertEquals((NOW_S + wait).takeIf { shown }, idle.copy(queued = 4, waitUntil = NOW_S + wait).waitsUntil(NOW_S), "$wait")
+        }
+        assertNull(idle.waitsUntil(NOW_S))
+        for (wait in listOf(-86_400L, 30 * 86_400L)) {
+            val source = uploadingSource()
+            val c = waiting(source, wait)
+            c.showUpload(true)
+            advanceTimeBy(1_800_001)
+            assertTrue(source.peeks in 55..62, "${source.peeks} reads in half an hour for $wait")
+            source.status = idle
+            advanceTimeBy(30_001)
+            assertEquals(idle, c.shownStatus)
+        }
+    }
+
+    /** Else the card says "Uploading" until the time that no longer counts. */
+    @Test
+    fun aSaveThatReadsPage11EndsTheWait() = runTest {
+        val source = uploadingSource().apply { site = ThingSite() }
+        val c = waiting(source)
+        c.showUpload(true)
+        advanceTimeBy(60_000)
+        source.status = idle.copy(state = UploadState.UPLOADING, queued = 4)
+        c.editSite(SiteField.PROVIDER, "Example")
+        assertEquals(DeviceSiteResult.SAVED, c.saveSiteAndWait())
+        advanceTimeBy(1)
+        assertEquals(UploadState.UPLOADING, c.shownStatus?.state)
+        source.status = idle
+        advanceTimeBy(30_001)
+        assertEquals(idle, c.shownStatus)
+    }
+
+    /** The time is of the store that was asked. */
+    @Test
+    fun aNewTargetHasNoTimeOfTheOldOne() = runTest {
+        val source = uploadingSource()
+        val c = waiting(source)
+        assertEquals(NOW_S + 18_000, c.shownStatus?.waitUntil)
+        source.afterWrite = { lines -> if (ConfigFields.UP_COMMIT in lines) source.statusFails = true }
+        c.openUploadForm()
+        c.editUpload(UploadField.PREFIX, "field")
+        assertTrue(c.saveUpload(UploadSecrets(keyId = "AKIAEXAMPLE", secret = "example-secret-placeholder")))
+        advanceTimeBy(60_000)
+        assertNull(c.shownStatus?.waitUntil, "page 11 could not be read after it")
+    }
+
     @Test
     fun aFollowingReadThatFailsChangesNothingAndIsTriedAgain() = runTest {
         for (refused in listOf(true, false)) {

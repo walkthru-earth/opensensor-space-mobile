@@ -269,6 +269,32 @@ class StoreChoiceTest {
         advanceTimeBy(1_000)
     }
 
+    /** The store said no for today, so it has nothing of this sensor yet and the other one can still be chosen. */
+    @Test
+    fun filesThatWaitForATimeTieTheSensorToNoStore() = runTest {
+        for (before in listOf("nothing", "files to a store of the owner")) {
+            vault.texts.clear()
+            val source = if (before == "nothing") source() else uploadsElsewhere()
+            val c = app(source)
+            c.chooseStore(TESTS)
+            c.hostedForm()
+            source.afterWrite = { lines -> if (ConfigFields.UP_COMMIT in lines) source.status = source.status.copy(state = UploadState.OFF) }
+            c.saveUpload(secret)
+            advanceTimeBy(60_000)
+            source.afterWrite = null
+            source.target = source.target?.copy(on = true)
+            for (state in listOf(UploadState.UPLOADING, UploadState.IDLE)) {
+                page11(c, source) { copy(state = state, queued = 4, taken = 0, http = 429, waitUntil = NOW_S + 18_000) }
+                assertNull(c.state.value.stores.used, "$before $state")
+            }
+            val again = app(source)
+            advanceTimeBy(1_000)
+            assertNull(again.state.value.stores.used, "$before, a new start of the app")
+            page11(again, source) { copy(state = UploadState.UPLOADING, queued = 3, lastOk = NOW_S + 18_100, waitUntil = null) }
+            assertEquals(TESTS, again.state.value.stores.used, "$before, the first file after the time")
+        }
+    }
+
     /** Nothing was sent to the store for tests, so the phone must not say so, as its words lead to a factory reset. */
     @Test
     fun aFileFromBeforeTheTargetDoesNotCountOnANewScreenEither() = runTest {

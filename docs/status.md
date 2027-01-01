@@ -456,6 +456,9 @@ Other checks owed, with no open issue of their own.
 No phone run of these changes is recorded. Each entry tells the state on its own date, so a later entry or
 the concern docs can replace what it says.
 
+- 2027-01-01, files that wait for a day that the store named (page 11 `wait_until`, new after firmware v0.2.0). The card says until
+  when and that nothing is wrong, and reads page 11 again after that time (`UploadTargetTest`, `DeviceUploadControllerTest`,
+  `StoreChoiceTest`, `WaitingFilesTest`). Host tests only, no phone and no board run.
 - 2027-01-01, moving sensors at the place of Walkthru.Earth. A notice with a tick before the trips of a sensor become public
   (`DeviceUploadControllerTest`, `TripNoticeTest`), the reason on a sensor with no GNSS receiver, and the number of files
   a store does not accept, which a person can confirm for that store or have offered once more (page 11 `refused`, `UploadTargetTest`,
