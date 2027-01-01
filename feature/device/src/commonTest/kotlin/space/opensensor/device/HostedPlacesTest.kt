@@ -170,6 +170,10 @@ class HostedPlacesTest {
         assertFalse(receipts.keep(THING, checkNotNull(first)))
         assertFalse(receipts.remove(THING))
         vault.fails = false
+        // Only the read fails, so a careless second receipt could be written.
+        vault.readsFail = true
+        assertNull(receipts.findOrMake(THING))
+        vault.readsFail = false
         assertEquals(first, receipts.findOrMake(THING))
         vault.texts[THING] = "another app"
         assertNull(receipts.find(THING)?.kept)
@@ -180,10 +184,16 @@ class HostedPlacesTest {
 internal class MemoryVault : PlaceVault {
     val texts = mutableMapOf<String, String>()
     var fails = false
+    var readsFail = false
 
     private fun check(thing: String) = check(!fails) { "$thing ${texts[thing]}" }
 
-    override suspend fun read(thing: String): String? = check(thing).let { texts[thing] }
+    override suspend fun read(thing: String): String? {
+        check(thing)
+        check(!readsFail)
+        return texts[thing]
+    }
+
     override suspend fun write(thing: String, text: String) = check(thing).also { texts[thing] = text }
     override suspend fun remove(thing: String) = check(thing).also { texts.remove(thing) }
 }
