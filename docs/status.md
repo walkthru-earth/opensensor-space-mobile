@@ -408,7 +408,8 @@ Other checks owed, with no open issue of their own.
   it again. So keep the board off Wi-Fi in steps 1 to 6 and never tap Test upload. Upload then turns on and nothing goes out.
   Tap Forget storage after each of them, and the same phone gets a new key with a new yes. The second phone needs another
   board. With the same one it can do steps 1 to 6 a day after the last key, as long as the store has no file of the sensor.
-  The app offers the same page for one hour and then again a day after it was opened first. So do steps 1 to 6 within one hour.
+  The app offers the same page for one hour and then again a day after it was opened first. So do steps 1 to 5 within one hour.
+  Step 6 needs no page. Do it first, as its part with the closed desk can be seen only before the page was opened once.
   1. **A page closed half way.** Open Cloud upload and tap Open the page. Close it without a yes and come back. The app says that
      there is no place yet. Open the page again, say yes and come back. It works.
   2. **A lost link while the browser is open.** Open the page, carry the phone out of Bluetooth range until the link is gone,
@@ -420,11 +421,13 @@ Other checks owed, with no open issue of their own.
   5. **The app is closed.** After the yes, close the app from the list of apps. Open it and the card again and tap I said yes, go on.
      It works with no second yes, which shows that the phone kept the receipt. This counts most on the iPhone.
   6. **Nothing where nothing belongs.** With the sensor set to Moving, with a storage, with Show public sensors off and with
-     the desk closed, the card has no button. Set it to Fixed with no storage again.
+     the desk closed, the card has no button for a place. With the desk of the store for tests closed it says that there are no places now.
+     On Moving, with a GPS receiver, *Public trips* can show there, and that is right. Set the sensor to Fixed with no storage again.
   7. **The whole way.** Put the board on Wi-Fi. Open the page. The four characters on it are the ones in the app. Say
      yes and come back. The app goes on with no tap and says that upload is on. A file arrives in the store for tests.
   8. **After the first file.** Open the card again. It shows the place and goes on with no old try. Then
      remove the sensor from the app and add it again. Turning upload off and on still works, as the sensor keeps its key.
+     The phone deletes its receipt with the sensor. So on one board do this step after the list for public trips below, which needs that receipt.
   9. **The app is deleted.** This deletes all readings on the phone, so do it only on a phone where that is fine, and always after
      the others, as the new install has no old receipt. Forget storage, open the page, delete the app and install it again. Set the level to
      Developer, choose the store for tests and open the card. It offers the place as for a new sensor and does not ask whether the person said yes.

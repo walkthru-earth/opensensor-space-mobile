@@ -498,6 +498,55 @@ class TripsControllerTest {
         assertEquals(PlaceStep.OFFER, c.state.value.place.step)
     }
 
+    /** The question of a closed card hears that the desk is full. A card that opens later asks anew. */
+    @Test
+    fun anAnswerThatCameAfterTheCardClosedIsNotKept() = runTest {
+        val source = source()
+        app(source).page(yes = false)
+        now = START_S + 86_399
+        val c = app(source)
+        assertEquals(PlaceStep.LATER, c.step)
+        desk.offline = true
+        c.goOnWithTrips()
+        advanceTimeBy(1_000)
+        c.showUpload(false)
+        now = START_S + 86_400
+        desk.offline = false
+        desk.moving = "full"
+        val asked = desk.count("/v1/state")
+        advanceTimeBy(30_000)
+        assertEquals(PlaceStep.FULL, c.step)
+        desk.moving = "open"
+        c.showUpload(true)
+        advanceTimeBy(5_000)
+        assertEquals(PlaceStep.OFFER, c.step)
+        assertEquals(asked + 2, desk.count("/v1/state"))
+    }
+
+    /** The answer of the day before says nothing about a visit that came due while the link was gone. */
+    @Test
+    fun aVisitThatCameDueWithNoLinkAsksTheDeskOnce() = runTest {
+        val source = source()
+        val c = app(source)
+        c.page(yes = false)
+        back(c)
+        assertEquals(PlaceStep.REFUSED, c.step)
+        val ready = source.snapshot.value
+        source.snapshot.value = ready.copy(connection = ConnectionState.Disconnected)
+        advanceTimeBy(5_000)
+        now = START_S + 86_500
+        desk.moving = "full"
+        val asked = desk.count("/v1/state")
+        repeat(3) {
+            source.snapshot.value = ready
+            advanceTimeBy(70_000)
+            assertEquals(PlaceStep.FULL, c.step)
+            source.snapshot.value = ready.copy(connection = ConnectionState.Disconnected)
+            advanceTimeBy(5_000)
+        }
+        assertEquals(asked + 1, desk.count("/v1/state"))
+    }
+
     /** The desk is full when the next visit is due, and the phone loses the internet with the tap. The card names no time that is over. */
     @Test
     fun noAnswerOnADayWithNoPlacesNamesNoTime() = runTest {

@@ -87,12 +87,12 @@ another. The map is different. These hosts can send a request for a map piece on
 then also sees your IP address and which map pieces were asked for.
 
 The app also asks a service of ours, place.opensensor.space, which runs at Cloudflare. For our place for tests
-it asks place-dev.opensensor.space there instead. It does so only for two kinds of sensors. One is set to Fixed,
-has a location, and has no storage yet or has lost the key of our place. The other is for our place for tests
-alone. It has a GPS receiver, and it has no storage yet or has its place there. The app asks when you open the
-Cloud upload card of that sensor, when you come back to the app from our page, and at the moments named under
-Public trips. We and Cloudflare then see your IP address. The section Uploads from your sensor says what the app
-sends.
+it asks place-dev.opensensor.space there instead. It does so only for two kinds of sensors. One is set to
+Fixed, has a location, and has no storage yet or has lost the key of our place. The other is for our place for
+tests alone. It has a GPS receiver, and it has no storage yet or has its place there. The app asks when you
+open the Cloud upload card of that sensor, when you come back to the app from our page, and at the moments
+named under Getting a place in the app and Public trips. We and Cloudflare then see your IP address. The
+section Uploads from your sensor says what the app sends.
 
 Turn off Show public sensors and the app makes none of these
 downloads and does not ask our service. Links you tap open in your browser, under the rules of the site they lead to.

@@ -38,6 +38,9 @@ class PolicyHostsTest {
         val arabic = Repo.text("docs/privacy-policy-ar.md").replace(Regex("\\s+"), " ")
         for (sentence in VISITS) assertEquals(trips, sentence in policy, sentence)
         for (sentence in VISITS_ARABIC) assertEquals(trips, sentence in arabic, sentence)
+        // The list of the moments in which the app asks names both parts that have one.
+        assertEquals(trips, "and at the moments named under Getting a place in the app and Public trips." in policy)
+        assertEquals(trips, "وفي الأوقات المذكورة في «الحصول على مكان من التطبيق» و«التنقلات العامة»." in arabic)
         for (desk in DESKS) assertEquals(offers, desk in REQUESTED, "one pull request turns the button on, moves $desk to the requested hosts and adds it to the policy")
         fun named(part: String) = Regex("""\b$part = "([^"]+)"""").findAll(code).map { it.groupValues[1] }.toSet()
         assertEquals(DESKS, named("deskHost"))

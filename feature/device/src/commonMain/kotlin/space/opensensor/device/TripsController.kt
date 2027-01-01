@@ -121,8 +121,8 @@ internal class TripsController(
     private var askedAt = 0L
     private var askedOnHold = false
 
-    /** What the desk said about trips, asked once for each time the card opens. */
-    private var said: DeskState? = null
+    /** What the desk said about trips, as in [HostedPlaceController]. */
+    private var said: DeskSaid? = null
 
     /** The link ended while the board may have turned upload on. The next look at the board says it, with no tap. */
     private var unknown = false
@@ -139,7 +139,6 @@ internal class TripsController(
                     // While the card stays open the page comes back by itself when it is due, also for a visit that began since.
                     state.map { it.visitAt }.atEachTurn(nowEpochS) {
                         job?.join()
-                        said = null
                         look(want)
                     }
                 }
@@ -149,7 +148,7 @@ internal class TripsController(
     }
 
     fun show(shown: Boolean) {
-        if (!shown) said = null
+        if (shown != this.shown.value) said = null
         this.shown.value = shown
     }
 
@@ -260,8 +259,11 @@ internal class TripsController(
         }
     }
 
+    private suspend fun stateOf(kept: PlaceTry?): DeskState =
+        (said?.takeIf { it.holds(PLACE, kept?.visits?.tripsAt, nowEpochS()) } ?: DeskSaid(PLACE, look.of(PLACE).moving, nowEpochS()).also { said = it }).state
+
     /** A visit can begin, if the desk is open for trips. */
-    private suspend fun offer(want: Want, kept: PlaceTry?, note: TripsNote?): PlaceStep? = when (said ?: look.of(PLACE).moving.also { said = it }) {
+    private suspend fun offer(want: Want, kept: PlaceTry?, note: TripsNote?): PlaceStep? = when (stateOf(kept)) {
         DeskState.FULL -> PlaceStep.FULL
         DeskState.OPEN -> when {
             want.ours && kept == null -> PlaceStep.OTHER_PHONE

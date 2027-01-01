@@ -961,6 +961,59 @@ class HostedPlaceControllerTest {
         assertEquals(2, desk.asked.size, "another store is asked anew")
     }
 
+    /** A question that runs on after the card closed can hear that the desk is full. A card that opens hours later asks anew. */
+    @Test
+    fun anAnswerThatCameAfterTheCardClosedIsNotKept() = runTest {
+        val source = source()
+        opened(source).page(yes = false)
+        now = NOW_S + 86_399
+        val c = opened(source)
+        val goes = CompletableDeferred<Unit>()
+        desk.onKey = { goes.await() }
+        c.goOnWithPlace()
+        c.showUpload(false)
+        now = NOW_S + 86_400
+        desk.state = "full"
+        desk.asked.clear()
+        goes.complete(Unit)
+        advanceTimeBy(5_000)
+        assertEquals(PlaceStep.FULL, c.step)
+        desk.state = "open"
+        now += 7_200
+        advanceTimeBy(7_200_000)
+        c.showUpload(true)
+        advanceTimeBy(5_000)
+        assertEquals(PlaceStep.OFFER, c.step)
+        assertEquals(listOf("/v1/state", "/v1/state"), desk.asked)
+    }
+
+    /** The desk said that it is open when the card opened. That is a day old when the next visit comes due with no link. */
+    @Test
+    fun aVisitThatCameDueWithNoLinkAsksTheDeskOnce() = runTest {
+        val source = source()
+        val c = opened(source)
+        c.page(yes = false)
+        c.placeInFront(true)
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.REFUSED, c.step)
+        val ready = source.snapshot.value
+        now = NOW_S + 7_200
+        advanceTimeBy(61_000)
+        source.snapshot.value = ready.copy(connection = ConnectionState.Disconnected)
+        advanceTimeBy(5_000)
+        now = NOW_S + 86_500
+        desk.state = "full"
+        desk.asked.clear()
+        repeat(3) {
+            source.snapshot.value = ready
+            advanceTimeBy(70_000)
+            assertEquals(PlaceStep.FULL, c.step)
+            source.snapshot.value = ready.copy(connection = ConnectionState.Disconnected)
+            advanceTimeBy(5_000)
+        }
+        assertEquals(listOf("/v1/state"), desk.asked)
+    }
+
     /** The time of the next page can pass while the app asks. The card names no time that is over, and opening it again offers the page. */
     @Test
     fun noAnswerAfterTheNextVisitIsDueNamesNoTime() = runTest {
