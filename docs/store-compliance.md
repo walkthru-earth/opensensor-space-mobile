@@ -385,8 +385,9 @@ A tap opens a page in the browser. When the person comes back, the app itself se
 `place.opensensor.space`, or to `place-dev.opensensor.space` when the store for tests is chosen at the Developer level. It does so also without a yes, as the app cannot know that. Walkthru.Earth runs this service at Cloudflare.
 Without a yes the service stores neither the UUID nor the receipt. It counts requests by IP address over 10 seconds, and the statistics of
 Cloudflare can hold the IP address for up to 31 days. After a yes the service asks GitHub and Source Cooperative whether the UUID is public
-already. With the key it stores one line for the sensor with its UUID, the version of the key, a check value of the yes, the time and the number of the notice,
-and no name or network address. So these answers count as soon as an app with the button is in a store, also when
+already. With the key it stores one line for the sensor with its UUID, the version of the key, a check value of the yes, the time and the number of the notice.
+Once the sensor uploads, the same line also holds how many files and how much data it sent, the name of its last new data file, and the results
+of our checks. It has no name of a person and no network address. So these answers count as soon as an app with the button is in a store, also when
 the answers above for the hosted files are still open. They are our reading, for the owner and the lawyer to confirm.
 
 | Question | Play, Data safety | App Store, privacy label |

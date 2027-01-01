@@ -120,7 +120,8 @@ the phone. This is off until you turn it on for that sensor and confirm. There a
   Radiant Earth. We run the place there. It is a shared place for all people, with a folder for each sensor. There is a
   second one for tests, under the same rules. Its files are public too and can be deleted at any time. The app remembers,
   encrypted on the phone, which of the two a sensor belongs to, and until its first file there the times of its last upload and
-  test from before you set the place up. That stays until you remove the sensor from the app or the sensor has a new Thing ID. An iPhone keeps that
+  test from before you set the place up. That stays until you remove the sensor from the app or the
+  app sees that the sensor has a new Thing ID. An iPhone keeps that
   when you delete the app, and the app deletes it when it starts for the first time after you install it again. The
   sensor sends its files to a service of ours that runs at Cloudflare, which checks them and passes them on. The service and Cloudflare see the IP address of the network that the sensor uploads
   from. Our service does not write it to a log of its own. For up to 31 days, Cloudflare shows us statistics of the
@@ -173,17 +174,19 @@ What is different.
   Thing ID and the random number to our service, also when you did not say yes, as the app cannot know that. Only after a
   yes does it get the key of the place and turn the upload on. It holds the key in memory and sends it to your sensor over
   paired Bluetooth. It keeps the random number encrypted on the phone, also after the first file went up, as only that number
-  shows later that this phone got the place. It deletes the number when you remove the sensor from the app or when the sensor
-  has a new Thing ID. An iPhone keeps it when you delete the app, and the app deletes it when it starts for the
+  shows later that this phone got the place. It deletes the number when you remove the sensor from the app or when it sees
+  that the sensor has a new Thing ID. An iPhone keeps it when you delete the app, and the app deletes it when it starts for the
   first time after you install it again.
 - **What our service keeps of that.** Without a yes, it stores neither the Thing ID nor the random number. After a yes
   and its key, it stores one line for the sensor, with the Thing ID, the version of its key, a check value of your yes,
-  the time, and the number of the notice that was on the page. That line has no name and no network address. It can stay
+  the time, and the number of the notice that was on the page. Once the sensor uploads, the same line also holds how many
+  files and how much data it sent, the name of its last new data file, and the results of our checks. That line has no
+  name of a person and no network address. It can stay
   after we took the files down, so that the place stays ended. When you say yes and no key follows, the service keeps
   only a check value of that yes, the number of the notice and the time, with no ID. It deletes them with the next yes
   of anybody, once an hour has passed. A backup can hold them for up to 30 days more.
 - **Who else sees something of that.** After a yes, our service asks GitHub and Source Cooperative whether the Thing ID
-  is public already. The service runs at Cloudflare, and both see your IP address, also without a yes. The service
+  is public already. The service runs at Cloudflare. Our service and Cloudflare see your IP address, also without a yes. The service
   counts requests by IP address over 10 seconds, so that nobody sends too many, and writes no log of its own. When our
   page opens, Cloudflare checks that a person is there and not a program. For up to 31 days, Cloudflare shows us
   statistics of the requests and of this check, which can hold your IP address, the time, the page or address that was
