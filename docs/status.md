@@ -393,23 +393,30 @@ Other checks owed, with no open issue of their own.
   Fixed. Turn upload on while it is set to Moving. The consent and then the notice show, and nothing is sent before the
   second yes. On a board without a receiver the tap turns upload off first. Look at the notice at the largest text size.
   A native reader checks its Arabic and the Arabic of the other texts about moving and refused files, which are machine drafted.
-- A place with nothing typed, **off** in the code and not run on any phone. Tests on a computer against a stand in for the
-  desk only (`HostedPlaceControllerTest`, `PlaceBlockTest`, `EncryptedPlaceVaultTest`). The Keychain store of the iPhone was
-  only compiled. Before it is turned on, a debug build with the switch on, the desk for tests, one Android phone, one
-  iPhone and a board set to Fixed with a location and no store.
-  1. Open Cloud upload, tap Open the page, say yes there and come back. The app must go on by itself and say that upload is
-     on, and a file must arrive.
-  2. Once more with another sensor, and close the page without a yes. The app must say that there is no place yet, and the page
-     opened again must work.
-  3. Turn off the internet before coming back. Turn it on again. The app must go on.
-  4. Cut the power of the board before coming back. Restore it and connect. The app must go on.
-  5. Close the app from the list of apps after the yes. Open it and the card again. It must go on with no second yes, which
-     shows that the store kept the receipt. This counts most on the iPhone, where the Keychain has no test.
-  6. On the iPhone open the page, then delete the app and install it again. Open the card. It must offer the place as
-     for a new sensor, and not ask whether the person said yes.
-  Look at each step at the largest text size, and with TalkBack and VoiceOver. A native reader checks its Arabic
-  (`place_offer_title` to `place_on`) and the marked sentence in [privacy-policy-ar.md](privacy-policy-ar.md), which are
-  machine drafted.
+- **Before the button for a place goes out.** Not run on any phone. Tests on a computer against a stand in for the desk only
+  (`HostedPlaceControllerTest`, `PlaceBlockTest`, `EncryptedPlaceVaultTest`), and the Keychain store of the iPhone was only compiled.
+  Use a debug build, which asks the desk for tests, and open that desk first. Run the whole list once on an Android phone and
+  once on an iPhone. The board is paired over Bluetooth, set to Fixed, with a location and no storage.
+  1. **The whole way.** Open Cloud upload and tap Open the page. The four characters on the page are the ones in the app. Say
+     yes and come back. The app goes on with no tap and says that upload is on. A file arrives in the store for tests.
+  2. **A page closed half way.** With another sensor, close the page without a yes and come back. The app says that there is no place
+     yet. Open the page again, say yes and come back. It works.
+  3. **A lost link while the browser is open.** Open the page, carry the phone out of Bluetooth range until the link is gone,
+     and say yes there. Come back into range and then to the app. The place still shows. When the link is back within 10 seconds the app
+     goes on with no tap, and otherwise it asks for Bluetooth and Go on works. Nobody has to say yes again.
+  4. **A lost link while the key waits.** When the app asks for Bluetooth after a yes, lose the link once more, connect and tap
+     Go on. Upload turns on with no second yes.
+  5. **No internet.** Turn it off before coming back. The app says that there is no answer yet. Turn it on again. The app goes on.
+  6. **The app is closed.** After the yes, close the app from the list of apps. Open it and the card again and tap I said yes, go on.
+     It works with no second yes, which shows that the phone kept the receipt. This counts most on the iPhone.
+  7. **The app is deleted.** Open the page, delete the app and install it again. Open the card. It offers the place as for a
+     new sensor and does not ask whether the person said yes.
+  8. **Nothing where nothing belongs.** With a sensor set to Moving, with one that has a storage, with Show public sensors off and with
+     the desk closed, the card has no button.
+  9. **The words.** Look at each step above in English and Arabic at the largest text size, and with TalkBack or VoiceOver. A native
+     reader checks the Arabic (`place_offer_title` to `place_on`) and the two parts about the service in
+     [privacy-policy-ar.md](privacy-policy-ar.md), which are machine drafted.
+  Record the date, commit, phone, board and firmware commit, and the result of each step. Turn upload off at the end.
 - Reconnect over Bluetooth on the Wi-Fi of the sensor, not run on any phone since the fix of 2027-01-01. One Android
   phone and one iPhone, each in the same Wi-Fi as the board and paired with it, Device settings open and the link shown
   as Wi-Fi.

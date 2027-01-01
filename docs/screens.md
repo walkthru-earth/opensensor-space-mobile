@@ -698,7 +698,7 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
   (`DeviceConfigDialog.PublishTrips`), or on a sensor with no GNSS receiver a question that turns upload off (`DeviceConfigDialog.MovingWithoutGps`).
   While the sensor is set to Moving the card says what its files show and to ask first, or that it needs a GPS. Without one
   turning on and *Try again now* are off, and turning off always works.
-- **A place with nothing typed** (`PlaceBlock`), **off** in the code. For a sensor set to Fixed with a location and no
+- **A place with nothing typed** (`PlaceBlock`). For a sensor set to Fixed with a location and no
   store, while the desk of Walkthru.Earth is open, the card has *Open the page* above *Set up storage*. After that it
   shows one sentence for each step and each problem, with the button that goes on from there, and a screen reader says each new one. It shows the last
   four characters of the Thing UUID to compare with the page, and never the link, the receipt or the key. It is hidden

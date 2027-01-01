@@ -165,8 +165,7 @@ class HostedPlaceControllerTest {
     }
 
     @Test
-    fun theSwitchInTheCodeIsOffAndThenNothingIsAskedOrShown() = runTest {
-        assertFalse(OFFERS_HOSTED_PLACE, "this goes on with the sentence of the privacy policy, in a pull request of its own")
+    fun withTheSwitchInTheCodeOffNothingIsAskedOrShown() = runTest {
         val c = app(source(), offers = false)
         c.showUpload(true)
         c.page(yes = false.also { links += "" })

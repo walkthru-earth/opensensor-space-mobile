@@ -551,11 +551,11 @@ misleading. Revisit if public values ever become finer than hourly.
 ### Network boundary
 
 Beyond BLE and LAN the app makes only anonymous, read-only GET requests, to the public feed
-and the basemap. The requests of [a place with nothing typed](#a-place-with-nothing-typed) are in the code and off. Under the same switch it may also GET a
+and the basemap. The one exception is [a place with nothing typed](#a-place-with-nothing-typed), whose two requests go to the desk of Walkthru.Earth, the second with the Thing UUID after a tap. Under the same switch it may also GET a
 synced file's board template from its footer `template.href`, only an https link on the firmware
 template host with no redirect, and only when nothing on the phone resolves that template. The
 bytes are kept only when their SHA-256 is the footer desc (`TemplateHrefs`, see
-`history-pipeline.md`). No cookies, accounts, identifiers or analytics. A Settings switch, "Show
+`history-pipeline.md`). No cookies, accounts or analytics, and no identifier but that one. A Settings switch, "Show
 public sensors", turns them all off. It is on by default,
 so a first open reads the feed and the basemap. When a damaged settings file had to be replaced, it
 stays off until the person turns it on (`createSettingsDataStore`). No request leaves before the saved switch is read.
@@ -764,8 +764,8 @@ source URL is the page of the owner, or the row of the Thing in the registry.
 
 #### A place with nothing typed
 
-Built and **off** (`OFFERS_HOSTED_PLACE`). While it is off the app asks nothing new and shows nothing new. Turning it on is one
-pull request with the true sentence of the privacy policy, and the owner decides it. `PolicyHostsTest` holds the two together.
+On in the code (`OFFERS_HOSTED_PLACE`), and a person sees it only while the desk is open. With the constant off the app asks nothing
+of this and shows nothing of it. `PolicyHostsTest` ties the constant to the sentences of the privacy policy.
 The words and buttons of each state are in `PlaceBlock`, see [the card](screens.md#cloud-upload-card).
 
 A person with a sensor set to Fixed and no store of their own gets a place at the store of Walkthru.Earth from the app alone.
