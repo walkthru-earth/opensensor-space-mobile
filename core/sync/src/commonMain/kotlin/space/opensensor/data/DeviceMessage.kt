@@ -35,6 +35,9 @@ sealed interface DeviceMessage {
     /** Bluetooth is off, missing, or its permission is not granted, so a connect never started. */
     data class BluetoothUnavailable(val kind: UnavailableKind) : DeviceMessage
 
+    /** Reconnect over Bluetooth did not reach the sensor. An open Wi-Fi link goes on. */
+    data object BluetoothNotReached : DeviceMessage
+
     /** The sensor refused this phone's bond keys, for example after a reset. Pair again in Settings. */
     data object PairingRepair : DeviceMessage
     data class NewerProtocol(val device: Int, val app: Int) : DeviceMessage

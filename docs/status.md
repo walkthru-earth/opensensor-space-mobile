@@ -369,6 +369,17 @@ Other checks owed, with no open issue of their own.
      or shows the link as lost, and the choice can be tapped again after the board is back.
   Record the date, commit, phone, board and firmware commit, and the result of each step. Turn upload off
   and remove the test files at the end.
+- Reconnect over Bluetooth on the Wi-Fi of the sensor, not run on any phone since the fix of 2027-01-01. One Android
+  phone and one iPhone, each in the same Wi-Fi as the board and paired with it, Device settings open and the link shown
+  as Wi-Fi.
+  1. Tap Reconnect over Bluetooth. The link must change to Bluetooth and stay there for two minutes.
+  2. Open another app, come back and look again. It must still be Bluetooth, or come back as Bluetooth.
+  3. Type a storage with its key in Cloud upload and save it. The key must be taken.
+  4. Start again on Wi-Fi, turn Bluetooth off on the phone and tap the button. The app must say that Bluetooth is off and
+     stay on Wi-Fi.
+  5. Start again on Wi-Fi, carry the phone out of Bluetooth range but not out of the Wi-Fi, and tap the button. After the
+     failed try, up to two minutes on the iPhone, the app must say that Bluetooth was not reached and show Wi-Fi again.
+  Record the date, commit, phone, board and firmware commit, and the result of each step.
 - On an iPhone, rotation on Discover and History, and the name of a sensor that is on the Wi-Fi, out of Bluetooth
   range and never connected over Bluetooth (note 15).
 - The TalkBack and VoiceOver walk in English and Arabic from
@@ -379,6 +390,12 @@ Other checks owed, with no open issue of their own.
 No phone run of these changes is recorded. Each entry tells the state on its own date, so a later entry or
 the concern docs can replace what it says.
 
+- 2027-01-01, Reconnect over Bluetooth on the Wi-Fi of the sensor. On Android the button did nothing, as the connect kept
+  the open Wi-Fi link, so a storage key or a Wi-Fi password could not be saved at home. That fault was seen on a phone and a
+  board. The button now replaces the Wi-Fi link, a lost link comes back over Bluetooth, and a radio that is off or a board
+  out of reach is said (`DeviceFacadeTest`). On the iPhone Bluetooth did open, but a failure was silent and a visit to
+  another app went back to Wi-Fi (`IosBluetoothReconnectTest`, `CancellationChecks.swift`). Host tests and the iOS
+  simulator only, no phone run of the fix.
 - 2026-12-29, stac-opensensor v0.2.0. The app reads and writes footers, Items and Collections of version 0.2 only.
   A file of another footer version stays in the archive and out of History, with a note in Files and History
   ([history pipeline](history-pipeline.md#a-file-of-another-footer-version)). The templates are a byte copy of

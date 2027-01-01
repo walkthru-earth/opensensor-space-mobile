@@ -16,6 +16,7 @@ import space.opensensor.strings.resources.msg_background_owns_command
 import space.opensensor.strings.resources.msg_background_owns_connect
 import space.opensensor.strings.resources.msg_background_owns_sync
 import space.opensensor.strings.resources.msg_bluetooth_missing
+import space.opensensor.strings.resources.msg_bluetooth_not_reached
 import space.opensensor.strings.resources.msg_bluetooth_off
 import space.opensensor.strings.resources.msg_bluetooth_permission
 import space.opensensor.strings.resources.msg_bonds_cleared
@@ -121,6 +122,7 @@ fun DeviceMessage.text(): UiText = when (this) {
     DeviceMessage.BusyBeforeSync -> UiText.of(Res.string.msg_busy_before_sync)
     DeviceMessage.Busy -> UiText.of(Res.string.msg_busy)
     DeviceMessage.ConnectFailed -> UiText.of(Res.string.conn_failed)
+    DeviceMessage.BluetoothNotReached -> UiText.of(Res.string.msg_bluetooth_not_reached)
     is DeviceMessage.BluetoothUnavailable -> UiText.of(
         when (kind) {
             UnavailableKind.RADIO_OFF -> Res.string.msg_bluetooth_off

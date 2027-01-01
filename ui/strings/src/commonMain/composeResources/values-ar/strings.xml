@@ -190,6 +190,7 @@
     <string name="msg_background_owns_sync">المزامنة في الخلفية تستخدم هذا المستشعر. انتظر حتى تنتهي قبل المزامنة.</string>
     <string name="msg_bluetooth_missing">لا يحتوي هذا الهاتف على Bluetooth.</string>
     <string name="msg_bluetooth_off">شغِّل Bluetooth للاتصال.</string>
+    <string name="msg_bluetooth_not_reached">تعذّر الاتصال عبر Bluetooth. اقترب من المستشعر وحاول مرة أخرى.</string>
     <string name="msg_bluetooth_permission">اسمح لهذا التطبيق بالوصول إلى الأجهزة القريبة للاتصال.</string>
     <string name="msg_bonds_cleared">نسي المستشعر كل الهواتف المقترنة. ستُقرن من جديد عند اتصال Bluetooth التالي.</string>
     <string name="msg_config_rejected_lan">رفض المستشعر إعدادات المزامنة عبر Wi-Fi. لم يتغيّر شيء.</string>
