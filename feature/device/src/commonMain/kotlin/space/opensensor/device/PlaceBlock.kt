@@ -71,6 +71,12 @@ internal enum class PlaceTap { OPEN_PAGE, GO_ON, RECONNECT }
 /** The sentence of each step and the ways on from it. Steps with no way on end by themselves or need nobody. */
 internal class PlaceWords(val text: StringResource, val warns: Boolean = false, val runs: Boolean = false, val taps: List<Pair<PlaceTap, StringResource>> = emptyList())
 
+/** Without the way to the page when it is not [offered]. */
+internal fun PlaceWords.offering(offered: Boolean): PlaceWords = if (offered) this else PlaceWords(text, warns, runs, taps.filter { (tap, _) -> tap != PlaceTap.OPEN_PAGE })
+
+/** The next visit could begin, and after no answer nobody knows whether the desk has places for it. */
+internal fun isDue(laterAt: Long?, nowS: Long): Boolean = laterAt != null && nowS >= laterAt
+
 internal fun placeWords(step: PlaceStep): PlaceWords = when (step) {
     PlaceStep.OFFER -> PlaceWords(Res.string.place_offer, taps = listOf(PlaceTap.OPEN_PAGE to Res.string.place_open))
     PlaceStep.FULL -> PlaceWords(Res.string.place_full)
@@ -113,12 +119,13 @@ private const val TICK_MS = 10_000L
 @Composable
 internal fun PlaceBlock(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -> Unit, modifier: Modifier = Modifier) {
     if (state.upload.form != null) return
-    val step = state.place.stepAt(rememberNowMillis(periodMs = TICK_MS) / 1000)
+    val nowS = rememberNowMillis(periodMs = TICK_MS) / 1000
+    val step = state.place.stepAt(nowS)
     if (step == null) {
         if (state.place.open && state.level.developer) StorePicker(state, onAction, modifier.padding(top = 12.dp))
         return
     }
-    val words = placeWords(step)
+    val words = placeWords(step).offering(step != PlaceStep.NO_ANSWER || !isDue(state.place.laterAt, nowS))
     val uriHandler = LocalUriHandler.current
     val language = if (appLocale().language == "ar") PlaceLanguage.ARABIC else PlaceLanguage.ENGLISH
     Column(modifier.fillMaxWidth().padding(top = 12.dp).testTag("place-block"), verticalArrangement = Arrangement.spacedBy(8.dp)) {

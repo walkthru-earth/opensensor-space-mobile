@@ -137,6 +137,19 @@ class PlaceBlockTest {
         assertTrue(words(nowS - 7_200, often = true).any { PLACE_EMAIL in it })
     }
 
+    /** With no answer the card names the time of the next page only while that is ahead. */
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h1400dp-xhdpi")
+    fun noAnswerNamesNoTimeThatIsOver() {
+        val nowS = System.currentTimeMillis() / 1000
+        fun words(visitAt: Long) = drawn(state(null).copy(place = HostedPlaceState(PlaceStep.NO_ANSWER, "0c13", visitAt = visitAt))) { it.words() }
+        assertTrue("Try again" in words(nowS) && "Open the page again" in words(nowS))
+        assertTrue(words(nowS - 7_200).any { "Please try again from" in it })
+        val over = words(nowS - 90_000)
+        assertFalse(over.any { "Please try again from" in it } || "Open the page again" in over, "$over")
+        assertTrue("Try again" in over)
+    }
+
     @Test
     @Config(qualifiers = "ar-rEG-w411dp-h1400dp-xhdpi")
     fun theArabicAppOpensTheArabicPage() {

@@ -932,6 +932,62 @@ class HostedPlaceControllerTest {
         assertEquals(PlaceStep.OFFER, c.step, "and for the next visit too")
     }
 
+    /** Bluetooth links get lost often. The desk has said already what the card shows, until the card closes or the other store is chosen. */
+    @Test
+    fun aLostLinkDoesNotAskTheDeskAgain() = runTest {
+        for ((state, step) in listOf("open" to PlaceStep.OFFER, "full" to PlaceStep.FULL, "closed" to null)) {
+            desk.state = state
+            desk.asked.clear()
+            val source = source()
+            val c = opened(source)
+            assertEquals(step, c.step, state)
+            val ready = source.snapshot.value
+            repeat(3) {
+                source.snapshot.value = ready.copy(connection = ConnectionState.Disconnected)
+                advanceTimeBy(5_000)
+                source.snapshot.value = ready
+                advanceTimeBy(20_000)
+                assertEquals(step, c.step, state)
+            }
+            assertEquals(listOf("/v1/state"), desk.asked, state)
+            c.showUpload(false)
+            c.showUpload(true)
+            advanceTimeBy(5_000)
+            assertEquals(2, desk.asked.size, "a card that opens anew asks")
+        }
+        desk.state = "open"
+        desk.asked.clear()
+        val c = app(source(), level = DetailLevel.DEVELOPER).also { it.showUpload(true) }
+        advanceTimeBy(5_000)
+        c.chooseStore(HostedPlace.DEVELOPMENT)
+        advanceTimeBy(5_000)
+        assertEquals(1, testsDesk.asked.size)
+        c.chooseStore(HostedPlace.PRODUCTION)
+        advanceTimeBy(5_000)
+        assertEquals(2, desk.asked.size, "another store is asked anew")
+    }
+
+    /** The time of the next page can pass while the app asks. The card names no time that is over, and opening it again offers the page. */
+    @Test
+    fun noAnswerAfterTheNextVisitIsDueNamesNoTime() = runTest {
+        val source = source()
+        opened(source).page(yes = false)
+        now = NOW_S + 86_399
+        val c = opened(source)
+        assertEquals(PlaceStep.LATER, c.step)
+        desk.offline = true
+        c.goOnWithPlace()
+        now = NOW_S + 86_400
+        // The first look after that waits for the question and finds no desk.
+        c.showUpload(false)
+        advanceTimeBy(600_000)
+        assertEquals(PlaceStep.NO_ANSWER, c.place.stepAt(now))
+        desk.offline = false
+        c.showUpload(true)
+        advanceTimeBy(5_000)
+        assertEquals(PlaceStep.OFFER, c.step)
+    }
+
     /** With no card on the screen nobody waits for the page, and the desk is not asked. */
     @Test
     fun aVisitThatIsDueWithTheCardClosedAsksNothing() = runTest {
