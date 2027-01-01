@@ -447,7 +447,7 @@
     <string name="place_page">Did you say yes on the page? Then go on here within one hour. If not, open the page again.</string>
     <string name="place_said_yes">I said yes, go on</string>
     <string name="place_go_on">Go on</string>
-    <string name="place_asking">Asking for the place. Stay on this page and near the sensor.</string>
+    <string name="place_asking">Asking for the place. Stay on this screen and near the sensor.</string>
     <string name="place_waiting">No answer yet. Check the internet on this phone. The app tries again by itself.</string>
     <string name="place_slow">Too many requests came from your network. The app tries again in a minute.</string>
     <string name="place_no_answer">No answer. Check the internet on this phone, then try again. Nothing was published.</string>

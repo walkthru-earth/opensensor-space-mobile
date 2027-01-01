@@ -510,8 +510,10 @@ internal class DeviceUploadController(
         keysStopped(plan)?.let { return it.asGiven() }
         // The key opens the folder of one sensor, so it goes to no other, also when the ID changes on the way.
         val same = { thing() == draft.keyId }
+        // An iPhone has no ID from the moment the link is gone, and the key waits for the next one.
+        val gone = { if (thing() == null) PlaceGiven.NEEDS_BLUETOOTH else PlaceGiven.NOT_FOR_THIS }
         if (gen != generation || !before(status)) return PlaceGiven.NOT_NOW
-        if (!same()) return PlaceGiven.NOT_FOR_THIS
+        if (!same()) return gone()
         try {
             source.readWhenFree { writeOne(UploadRequests.on(false)) }
             send(plan, gen, same)
@@ -522,7 +524,7 @@ internal class DeviceUploadController(
         } catch (e: Exception) {
             return failure(e, carried = plan.carriedKeys).first.asGiven()
         }
-        if (!same()) return PlaceGiven.NOT_FOR_THIS
+        if (!same()) return gone()
         val target = freshTarget() ?: return PlaceGiven.NOT_NOW
         update(gen) { it.copy(stored = target, stale = false, test = null) }
         val newer = target.gen.let { now -> now != null && stored.gen.let { it == null || now > it } }
