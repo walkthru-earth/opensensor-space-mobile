@@ -8,10 +8,12 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import space.opensensor.data.DeviceMessage
@@ -36,6 +38,8 @@ import space.opensensor.data.protocol.SetupAck
 import space.opensensor.data.protocol.ThingConfig
 import space.opensensor.data.protocol.ThingMobility
 import space.opensensor.data.protocol.WifiConfig
+import space.opensensor.data.sync.GpsSights
+import space.opensensor.data.sync.GpsState
 import space.opensensor.model.ConfigApplies
 import space.opensensor.model.ConfigKeySpec
 import space.opensensor.model.ConfigKeyType
@@ -117,6 +121,13 @@ private class FakeSource(
     override suspend fun readLocation(): DeviceConfig? {
         readGate?.await()
         return page1()
+    }
+
+    var peekAnswer: DeviceConfig? = null
+    var peeks = 0
+    override suspend fun peekLocation(): DeviceConfig? {
+        peeks++
+        return peekAnswer
     }
 
     /** Holds a page 1 write open until completed. Null answers at once. */
@@ -1495,5 +1506,50 @@ class DeviceConfigControllerTest {
         assertNull(c.dialog.value)
         c.requestBoardAction(assertNotNull(c.state.value.setupPlan?.step(StepId("panel"))).fields.first())
         assertNull(c.dialog.value, "only an action opens the dialog")
+    }
+
+    private fun gnssPage(cell: String) = DeviceConfig.parse("""{"location":{"cell":"","resolution":8,"gnss_cell":"$cell"},"thing":{"mobility":"fixed"}}""")
+
+    @Test
+    fun anOpenLocationFormReadsTheReceiverAndKeepsWhatWasTyped() = runTest {
+        val source = FakeSource().apply { locationAnswer = gnssPage("").location }
+        val c = controller(source)
+        assertNull(c.state.value.location.gnssCell)
+        c.selectLocationCountry("EG")
+        source.peekAnswer = gnssPage(CELL8)
+        advanceTimeBy(600_000)
+        assertEquals(0, source.peeks, "the form is not on the screen")
+        c.showGps(true)
+        runCurrent()
+        assertEquals(1, source.peeks)
+        assertEquals(CELL8, c.state.value.location.gnssCell, "the area map offers the new position")
+        assertEquals("EG", c.state.value.location.draft.country)
+        c.showGps(false)
+        advanceTimeBy(600_000)
+        assertEquals(1, source.peeks)
+    }
+
+    @Test
+    fun aQuietReadWaitsForARunningSync() = runTest {
+        val source = FakeSource(syncRunning = true).apply { peekAnswer = gnssPage("") }
+        val c = controller(source)
+        c.showGps(true)
+        advanceTimeBy(60_000)
+        assertEquals(0, source.peeks)
+        source.snapshot.update { it.copy(syncRunning = false) }
+        runCurrent()
+        assertEquals(1, source.peeks)
+    }
+
+    @Test
+    fun theGpsOfTheConnectedSensorIsInTheState() = runTest {
+        val sights = GpsSights()
+        val source = FakeSource().apply { snapshot.update { it.copy(info = v2Info.copy(thing = "thing-1")) } }
+        val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
+        val c = DeviceConfigController(scope, source, MutableStateFlow(DetailLevel.SIMPLE), templates = MutableStateFlow(emptyList()), sights = sights.all)
+        sights.record("thing-2", gnssPage(CELL8), 1)
+        assertNull(c.state.value.gps)
+        sights.record("thing-1", gnssPage(CELL8), 1)
+        assertEquals(GpsState.FOUND, c.state.value.gps?.state)
     }
 }

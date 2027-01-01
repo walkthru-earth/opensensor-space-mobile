@@ -12,11 +12,13 @@ import space.opensensor.data.ble.ThingStatus
 import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.history.DeviceCapabilities
 import space.opensensor.data.history.TodaySoFar
+import space.opensensor.data.protocol.DeviceConfig
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.DeviceStatus
 import space.opensensor.data.protocol.LiveReading
 import space.opensensor.data.protocol.LiveSample
 import space.opensensor.data.protocol.StatusNotice
+import space.opensensor.data.sync.GpsSight
 import space.opensensor.designsystem.LinkRetry
 import space.opensensor.family.air.NowReading
 import space.opensensor.family.air.Pm25NowCast
@@ -108,6 +110,12 @@ interface TodaySource {
 
     fun reconnect()
     fun disconnect()
+
+    /**
+     * Page 1 for the GPS line while Today shows, which nobody waits for. Null when something else uses the link. The
+     * platform records it in [space.opensensor.data.sync.GpsSights]. An empty answer means the board has no page 1.
+     */
+    suspend fun peekLocation(): DeviceConfig? = null
 }
 
 /** The state Today draws: the snapshot, the detail level, and what follows from both. */
@@ -120,6 +128,8 @@ data class TodayUiState(
     val nowCast: Pm25NowCast? = null,
     /** The [QcFlags] of the live sample (#91). */
     val liveFlags: Int = QcFlags.NONE,
+    /** What the phone knows of the GPS receiver while the link is ready, null without one. */
+    val gps: GpsSight? = null,
 ) {
 
     /** The live sample read through the template, null before both exist. */

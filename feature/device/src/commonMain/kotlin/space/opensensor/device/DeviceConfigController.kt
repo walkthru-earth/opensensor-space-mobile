@@ -51,6 +51,9 @@ import space.opensensor.data.protocol.ThingMobility
 import space.opensensor.data.protocol.UploadField
 import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.data.protocol.WifiState
+import space.opensensor.data.sync.GpsFollower
+import space.opensensor.data.sync.GpsSight
+import space.opensensor.data.sync.GpsSights
 import space.opensensor.data.sync.PlanField
 import space.opensensor.data.sync.SetupPlan
 import space.opensensor.family.air.SensorLabel
@@ -181,6 +184,7 @@ class DeviceConfigController(
     private val countryOf: suspend (cell: String) -> String? = CountryLookup::countryForCell,
     time: TimeSource = TimeSource.Monotonic,
     private val refusals: RefusedConfirmations? = null,
+    sights: StateFlow<Map<String, GpsSight>> = GpsSights.shared.all,
 ) {
     private val location = MutableStateFlow(DeviceLocationState())
     private val site = MutableStateFlow(DeviceSiteState())
@@ -250,7 +254,21 @@ class DeviceConfigController(
             DeviceConfigUiState(snapshot, level, f.location, f.site, declared, f.board, f.phoneFix, f.upload, pointed)
         },
         refusedConfirmed,
-    ) { drawn, confirmed -> drawn.copy(refusedConfirmed = confirmed?.at(drawn.upload.stored?.gen)) }.stateIn(scope, SharingStarted.Eagerly, DeviceConfigUiState(source.snapshot.value))
+        sights,
+    ) { drawn, confirmed, seen ->
+        drawn.copy(refusedConfirmed = confirmed?.at(drawn.upload.stored?.gen), gps = drawn.snapshot.info?.thing?.let(seen::get))
+    }.stateIn(scope, SharingStarted.Eagerly, DeviceConfigUiState(source.snapshot.value))
+
+    /** Keeps the GPS line up to date, and the cell the area map offers from the same read. */
+    private val gps = GpsFollower(
+        scope = scope,
+        ready = source.snapshot.map { DeviceConfigUiState(it).let { s -> s.ready && s.isV2 } },
+        awaitFree = { source.snapshot.first { DeviceConfigUiState(it).canDisrupt } },
+        read = {
+            val epoch = linkEpoch
+            source.peekLocation()?.also { page -> if (epoch == linkEpoch) location.update { it.withReceiver(page) } }
+        },
+    )
 
     private val _dialog = MutableStateFlow<DeviceConfigDialog?>(null)
     val dialog: StateFlow<DeviceConfigDialog?> = _dialog.asStateFlow()
@@ -994,6 +1012,9 @@ class DeviceConfigController(
 
     /** The Cloud upload card came on the screen or left it. Only while it shows does the app follow page 11. */
     fun showUpload(shown: Boolean) = upload.show(shown)
+
+    /** The GPS line came on the screen or left it. Only while it shows is page 1 read again. */
+    fun showGps(shown: Boolean) = gps.show(shown)
 
     fun openUploadForm() = upload.open()
 

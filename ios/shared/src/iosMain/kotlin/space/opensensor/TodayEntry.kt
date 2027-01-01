@@ -16,7 +16,7 @@ import space.opensensor.units.UnitFormatter
 import space.opensensor.units.UnitSystem
 
 /** The companion state and the Swift verbs Today uses, made once per window. */
-internal class CompanionToday(val state: CompanionState, val actions: CompanionLinkActions)
+internal class CompanionToday(val state: CompanionState, val actions: CompanionLinkActions, val links: DeviceConfigLinks)
 
 /**
  * Holds the Today controller for one Today entry, so it survives recomposition and is cleared when
@@ -29,6 +29,9 @@ private class TodayHolder(today: CompanionToday, devices: DevicesBridge, address
         val lan = today.state.connectedLanForThing(devices.thingFor(address))
         lan?.let(today.state.lanInfo::get) ?: today.state.info?.takeIf { today.state.selectedId == address }
     }
+
+    /** The quiet page 1 read of the GPS line, the one Device settings makes. */
+    private val config = IosDeviceConfigSource(address, today.state, devices, today.links, viewModelScope, IosArchive.places)
     val controller = TodayController(
         scope = viewModelScope,
         source = CompanionTodaySource(
@@ -40,6 +43,7 @@ private class TodayHolder(today: CompanionToday, devices: DevicesBridge, address
             actions = today.actions,
             thingFor = devices::thingFor,
             nameFor = devices::nameFor,
+            location = config::peekLocation,
         ),
         detailLevel = settings.detailLevel,
         nowCast = pm25NowCast(info, IosArchive.reader::observeHourlyDay),

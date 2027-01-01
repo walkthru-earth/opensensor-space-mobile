@@ -12,6 +12,7 @@ import space.opensensor.data.history.DeviceCapabilities
 import space.opensensor.data.protocol.BoardSettings
 import space.opensensor.data.protocol.ConfigPatch
 import space.opensensor.data.protocol.ConfigProblem
+import space.opensensor.data.protocol.DeviceConfig
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.PairMode
 import space.opensensor.data.protocol.ThingMobility
@@ -19,11 +20,13 @@ import space.opensensor.data.protocol.UploadAction
 import space.opensensor.data.protocol.UploadRequests
 import space.opensensor.data.protocol.UploadStatus
 import space.opensensor.data.protocol.UploadTarget
+import space.opensensor.data.sync.GpsSight
 import space.opensensor.data.sync.SetupPlan
 import space.opensensor.model.SetupManifest
 import space.opensensor.model.ThingSite
 import space.opensensor.settings.DetailLevel
 import space.opensensor.settings.RefusedConfirmed
+import space.opensensor.strings.UiText
 
 /** The link one upload plan holds from its first request to its commit or discard. */
 interface UploadLink {
@@ -126,6 +129,8 @@ data class DeviceConfigUiState(
     val pointer: DeviceConfigPointer? = null,
     /** The number of refused files the person confirmed at the stored target, see [RefusedConfirmations]. Null while it is not known. */
     val refusedConfirmed: Long? = null,
+    /** What the phone knows of the GPS receiver, null without one. */
+    val gps: GpsSight? = null,
 ) {
     /** The store refused more files than the person confirmed. Firmware v0.1.0 does not count them. */
     val warnsOfRefused: Boolean get() = (upload.status?.refused ?: 0) > (refusedConfirmed ?: 0)
@@ -193,6 +198,9 @@ sealed interface DeviceConfigNotice {
      * Bluetooth reconnect on the snackbar (#155).
      */
     data class Device(val message: DeviceMessage) : DeviceConfigNotice
+
+    /** A sentence only one platform says, such as where iOS keeps its Bluetooth access. */
+    data class Words(val text: UiText) : DeviceConfigNotice
 
     /** The board took a confirmed board action. */
     data object BoardActionSent : DeviceConfigNotice
@@ -277,6 +285,12 @@ interface DeviceConfigSource {
      * command or a sync that starts meanwhile fail, show the platform as busy or tell the owner anything.
      */
     suspend fun peekUploadStatus(): UploadStatus? = null
+
+    /**
+     * Page 1 for a GPS line left open, under the same rules as [peekUploadStatus]. The platform records it in
+     * [space.opensensor.data.sync.GpsSights]. An empty answer means the board has no page 1.
+     */
+    suspend fun peekLocation(): DeviceConfig? = null
 
     /**
      * Runs [block] on one link held under the platform command guard, for every request of one upload

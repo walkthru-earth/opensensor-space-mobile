@@ -266,6 +266,7 @@ class DeviceViewModel @AssistedInject constructor(
         override suspend fun readUploadTarget() = repository.readUploadTarget()
         override suspend fun readUploadStatus() = repository.readUploadStatus()
         override suspend fun peekUploadStatus() = repository.peekUploadStatus()
+        override suspend fun peekLocation() = repository.peekLocation()
         override suspend fun <T> onUploadLink(bluetoothOnly: Boolean, block: suspend (UploadLink) -> T): T = repository.withUploadSession(bluetoothOnly) { held, current ->
             block(boundUploadLink(held, { current() }, { session -> repository.readUploadGenOn(session) }) { session, patch -> repository.writeUploadOn(session, patch) })
         }
@@ -414,7 +415,7 @@ class DeviceViewModel @AssistedInject constructor(
     private fun reconnectOverBluetooth() {
         val s = uiState.value
         val addr = s.address ?: return
-        repository.disconnect()
+        // No disconnect first. The connect replaces a Wi-Fi link itself, and keeps it when the phone cannot use Bluetooth.
         repository.connect(addr, name = null, demo = s.isDemo, preference = TransportPreference.BLE_ONLY)
     }
 

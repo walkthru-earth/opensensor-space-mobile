@@ -17,6 +17,7 @@ import space.opensensor.data.DeviceMessage
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.history.TodaySoFar
+import space.opensensor.data.protocol.DeviceConfig
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.DeviceStatus
 import space.opensensor.data.protocol.LiveSample
@@ -52,6 +53,7 @@ internal class CompanionTodaySource(
     private val actions: CompanionLinkActions,
     private val thingFor: (String) -> String? = { null },
     private val nameFor: (String) -> String? = { null },
+    private val location: suspend () -> DeviceConfig? = { null },
 ) : TodaySource {
     /** One read of the companion state. Compose state, so [snapshotFlow] sees every change. */
     private data class Seen(
@@ -170,6 +172,8 @@ internal class CompanionTodaySource(
         }
         actions.command(address, command)
     }
+
+    override suspend fun peekLocation(): DeviceConfig? = location()
 
     override fun stopSync() = actions.cancelSync(address)
 

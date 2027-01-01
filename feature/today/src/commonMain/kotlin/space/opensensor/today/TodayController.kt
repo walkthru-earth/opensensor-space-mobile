@@ -11,10 +11,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import space.opensensor.data.DeviceMessage
+import space.opensensor.data.sync.GpsFollower
+import space.opensensor.data.sync.GpsSight
+import space.opensensor.data.sync.GpsSights
 import space.opensensor.family.air.Pm25NowCast
 import space.opensensor.settings.DetailLevel
 
@@ -40,10 +45,19 @@ class TodayController(
     private val source: TodaySource,
     detailLevel: Flow<DetailLevel>,
     nowCast: Flow<Pm25NowCast?> = flowOf(null),
+    sights: StateFlow<Map<String, GpsSight>> = GpsSights.shared.all,
 ) {
-    val state: StateFlow<TodayUiState> = combine(source.snapshot.withLiveQc(), detailLevel, nowCast) { (snapshot, flags), level, cast ->
-        TodayUiState(snapshot, level, nowCast = cast, liveFlags = flags)
+    val state: StateFlow<TodayUiState> = combine(source.snapshot.withLiveQc(), detailLevel, nowCast, sights) { (snapshot, flags), level, cast, seen ->
+        val gps = snapshot.info?.thing?.takeIf { snapshot.connection.isReady }?.let(seen::get)
+        TodayUiState(snapshot, level, nowCast = cast, liveFlags = flags, gps = gps)
     }.stateIn(scope, SharingStarted.Eagerly, TodayUiState(source.snapshot.value))
+
+    private val gps = GpsFollower(
+        scope = scope,
+        ready = source.snapshot.map { it.connection.isReady },
+        awaitFree = { source.snapshot.first { it.thing.canCommand } },
+        read = source::peekLocation,
+    )
 
     private val _dialog = MutableStateFlow<TodayDialog?>(null)
     val dialog: StateFlow<TodayDialog?> = _dialog.asStateFlow()
@@ -56,6 +70,9 @@ class TodayController(
     init {
         scope.launch { source.notices.collect { _notices.tryEmit(it) } }
     }
+
+    /** Today came on the screen or left it. Only while it shows is page 1 read for the GPS line. */
+    fun show(shown: Boolean) = gps.show(shown)
 
     fun requestFlush() {
         if (canCommand()) _dialog.value = TodayDialog.Flush

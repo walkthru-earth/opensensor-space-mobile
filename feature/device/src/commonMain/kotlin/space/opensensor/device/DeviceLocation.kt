@@ -110,6 +110,12 @@ data class DeviceLocationState(
         )
     }
 
+    /** This state with what a quiet read of [page] says of the GPS receiver alone. A form with no page yet stays as it is. */
+    fun withReceiver(page: DeviceConfig): DeviceLocationState {
+        val loc = page.location
+        return if (supported != true || loc == null) this else copy(gnssReceiver = loc.gnssCellText != null, gnssCell = loc.gnssCell)
+    }
+
     companion object {
         /** The state a fresh page 1 read gives, with the draft at the stored cell. */
         fun of(page: DeviceConfig): DeviceLocationState =

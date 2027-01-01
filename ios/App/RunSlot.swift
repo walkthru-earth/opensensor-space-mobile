@@ -130,12 +130,14 @@ struct LivePage: Equatable {
     struct Page: Equatable {
         let id: String
         let allowBluetooth: Bool
+        /// The user chose Bluetooth on this page, as to type a key, so returning does not go back to Wi-Fi.
+        var overBluetooth = false
     }
 
     private(set) var page: Page?
 
-    mutating func opened(_ id: String, allowBluetooth: Bool) {
-        page = Page(id: id, allowBluetooth: allowBluetooth)
+    mutating func opened(_ id: String, allowBluetooth: Bool, overBluetooth: Bool = false) {
+        page = Page(id: id, allowBluetooth: allowBluetooth, overBluetooth: overBluetooth)
     }
 
     /// The last page of [id] closed, or the user disconnected or forgot it.

@@ -99,6 +99,8 @@ import space.opensensor.data.sync.ArchiveCollector
 import space.opensensor.data.sync.DeviceCoordinator
 import space.opensensor.data.sync.FileArchive
 import space.opensensor.data.sync.FileOutcome
+import space.opensensor.data.sync.GpsSights
+import space.opensensor.data.sync.GpsState
 import space.opensensor.data.sync.ListCursorState
 import space.opensensor.data.sync.ListCursors
 import space.opensensor.data.sync.SetupPlan
@@ -1398,6 +1400,99 @@ class DeviceFacadeTest {
         assertFalse(h.events.any { it is DeviceEvent.Error && it.message is DeviceMessage.ReconnectFailed })
     }
 
+    /** A sensor open over Wi-Fi at home, whose Bluetooth links say that they are Bluetooth. */
+    private suspend fun Harness.openOnWifi() {
+        knownDao.upsert(enrolled(token = OLD_TOKEN))
+        lan.devices.value = mapOf(device.thing to lanTarget())
+        factory.lanOpens = true
+        factory.realBluetooth = true
+        repo.connect(ADDRESS, "OS-6b40")
+        until { onReady(TransportKind.LAN) }
+    }
+
+    private fun Harness.onReady(kind: TransportKind) = repo.activeTransport.value == kind && repo.connectionState.value.isReady && !repo.busy.value
+
+    private fun Harness.errors() = events.filterIsInstance<DeviceEvent.Error>().map { it.message }
+
+    private fun Harness.reconnectOverBluetooth() = repo.connect(ADDRESS, name = null, preference = TransportPreference.BLE_ONLY)
+
+    @Test
+    fun `Reconnect over Bluetooth replaces an open Wi-Fi link, and a lost link comes back over Bluetooth`() = harnessTest { h ->
+        h.openOnWifi()
+        h.reconnectOverBluetooth()
+        h.until { h.onReady(TransportKind.BLE) }
+
+        assertEquals("the Wi-Fi link is closed", 1, h.factory.closedLanLinks)
+        assertEquals(1, h.factory.interactiveConnects)
+        h.advance(120_000)
+        assertEquals("it stays", TransportKind.BLE, h.repo.activeTransport.value)
+
+        h.device.disconnect()
+        h.until { h.repo.reconnecting.value != null }
+        h.until { h.repo.reconnecting.value == null && h.onReady(TransportKind.BLE) }
+        assertEquals("Wi-Fi was there the whole time", 1, h.factory.openLanLinks.size)
+        assertEquals(2, h.factory.interactiveConnects)
+        assertEquals(emptyList<DeviceMessage>(), h.errors())
+    }
+
+    @Test
+    fun `Reconnect over Bluetooth with the radio off keeps the Wi-Fi link and says why`() = harnessTest { h ->
+        h.openOnWifi()
+        h.factory.unavailable = UnavailableKind.RADIO_OFF
+        h.reconnectOverBluetooth()
+        h.until { h.errors().isNotEmpty() }
+        h.advance(1_000)
+
+        assertEquals(listOf<DeviceMessage>(DeviceMessage.BluetoothUnavailable(UnavailableKind.RADIO_OFF)), h.errors())
+        assertTrue(h.onReady(TransportKind.LAN))
+        assertEquals("the same link goes on", 0, h.factory.closedLanLinks)
+
+        // The kept link is still watched, and comes back over Wi-Fi although Bluetooth was asked for.
+        h.device.disconnect()
+        h.until { h.repo.reconnecting.value != null }
+        h.until { h.repo.reconnecting.value == null && h.onReady(TransportKind.LAN) }
+        assertEquals(2, h.factory.openLanLinks.size)
+    }
+
+    @Test
+    fun `Reconnect over Bluetooth with the board out of reach says so and goes back to Wi-Fi`() = harnessTest { h ->
+        h.openOnWifi()
+        h.factory.bluetoothFailure = DisconnectCause.Unreachable
+        h.reconnectOverBluetooth()
+        h.until { h.errors().isNotEmpty() }
+        h.until { h.onReady(TransportKind.LAN) }
+
+        assertEquals(listOf<DeviceMessage>(DeviceMessage.BluetoothNotReached), h.errors())
+        assertEquals("one try over Bluetooth", 1, h.factory.interactiveConnects)
+        assertEquals(2, h.factory.openLanLinks.size)
+    }
+
+    @Test
+    fun `Reconnect over Bluetooth keeps its failure on the page when Wi-Fi is gone too`() = harnessTest { h ->
+        h.openOnWifi()
+        h.factory.bluetoothFailure = DisconnectCause.Unreachable
+        h.lan.devices.value = emptyMap()
+        h.reconnectOverBluetooth()
+        h.until { h.errors().isNotEmpty() }
+        h.advance(1_000)
+
+        assertEquals(listOf<DeviceMessage>(DeviceMessage.BluetoothNotReached), h.errors())
+        assertTrue(h.repo.connectionState.value is ConnectionState.Failed)
+    }
+
+    @Test
+    fun `Reconnect over Bluetooth with a lost pairing shows the repair and not Wi-Fi`() = harnessTest { h ->
+        h.openOnWifi()
+        h.factory.bluetoothFailure = DisconnectCause.Auth(AuthKind.BOND_MISSING)
+        h.reconnectOverBluetooth()
+        h.until { h.errors().isNotEmpty() }
+        h.advance(1_000)
+
+        assertEquals(listOf<DeviceMessage>(DeviceMessage.PairingRepair), h.errors())
+        assertTrue(BleConnectionFailure.needsPairingRepair(h.repo.connectionState.value))
+        assertEquals(1, h.factory.openLanLinks.size)
+    }
+
     @Test
     fun `settings changed while a known sensor enrolls survive the enrollment`() = harnessTest { h ->
         h.knownDao.upsert(h.enrolled(token = OLD_TOKEN).copy(autoSync = true, companionAssociationId = 7))
@@ -1743,6 +1838,40 @@ class DeviceFacadeTest {
         assertEquals(before, asked())
         h.until(120_000) { h.repo.collectionState.value is CollectionState.Done && !h.repo.busy.value }
         assertEquals(emptyList<DeviceEvent>(), h.events.filter { it is DeviceEvent.Error || it == DeviceEvent.Info(DeviceMessage.Busy) })
+    }
+
+    @Test
+    fun `a page 1 read for the GPS line saves no area and tells the setup watch nothing`() = harnessTest(chunkDelayMs = 1) { h ->
+        assertNull("no link", h.repo.peekLocation())
+        h.device.mobility = "moving"
+        h.device.gnssCell = ""
+        h.repo.connect(ADDRESS, "OS-6b40", demo = true)
+        h.until { h.repo.plan.value != null && !h.repo.busy.value }
+        val sight = { GpsSights.shared.all.value[h.device.thing] }
+        assertNotNull(h.repo.peekLocation())
+        assertNotNull("it searches", sight())
+        assertNull(sight()?.foundEpochMs)
+        h.device.gnssCell = "8828308281fffff"
+        h.repo.peekLocation()
+        assertEquals(GpsState.FOUND, sight()?.state)
+        assertTrue("an open page saves no area", h.places.all.isEmpty())
+        h.device.mobility = "fixed"
+        h.repo.peekLocation()
+        assertTrue("an open page asks for no setup", h.setupWatch.needs(flowOf(emptyList())).first().isEmpty())
+        h.device.mobility = "moving"
+        h.repo.readLocation()
+        h.device.gnssCell = "8828308283fffff"
+        h.repo.peekLocation()
+        assertEquals("only Device settings moves the pin", listOf("8828308281fffff"), h.places.all.map { it.cell })
+
+        h.device.gnssCell = null
+        h.repo.peekLocation()
+        assertNull("no receiver", sight())
+        h.repo.syncAll()
+        h.until { h.repo.busy.value }
+        val before = h.factory.requests.count { it == Opcode.GET_CONFIG }
+        assertNull("a sync holds the link", h.repo.peekLocation())
+        assertEquals(before, h.factory.requests.count { it == Opcode.GET_CONFIG })
     }
 
     @Test

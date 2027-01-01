@@ -476,6 +476,12 @@ shows. Faults are a warning strip. `flash_fallback` and `upload_stopped` are a q
 still saved, and `upload_stopped` has a **Cloud upload** button that opens Device settings. Firmware
 without `nt` shows none.
 
+**GPS line**
+
+At every level while the link is ready, a line above the cards says whether the GPS of a board with a receiver has a
+position and how old it is, never where ([device-location.md](device-location.md#the-gps-line)). A moving sensor that found
+none for 15 minutes also gets the hint about the antenna and the sky.
+
 **Header and link**
 
 - The back arrow returns to My devices and keeps the connection. **Disconnect** closes only this sensor.
@@ -628,7 +634,8 @@ of a known sensor. Both then draw the same cards from `:feature:device`.
 - Disruptive buttons are off while a sync or another request runs (`canDisrupt`). A run in the background marks
   the controls busy, and interactive requests wait for it.
 - Reconnect sits in the top bar only when the thing offers it. It and Reconnect over Bluetooth ask for
-  Bluetooth from the tap.
+  Bluetooth from the tap. Reconnect over Bluetooth leaves an open Wi-Fi link, stays on Bluetooth and says it
+  when Bluetooth cannot be reached (`docs/transports.md`). A storage form that is open starts empty after the change.
 
 **Cards**
 

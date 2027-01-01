@@ -22,6 +22,8 @@ kotlin {
             api(project(":ui:designsystem"))
             // The shared "N ago" formatter and its words.
             implementation(project(":ui:strings"))
+            // Page 1 is read for the GPS line only while the screen shows.
+            implementation(libs.jetbrains.lifecycle.runtime.compose)
         }
         commonTest.dependencies {
             implementation(project(":core:model"))

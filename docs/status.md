@@ -301,7 +301,8 @@ phone. The rest is open.
   ([#424](https://github.com/walkthru-earth/opensensor-space-mobile/pull/424),
   [#441](https://github.com/walkthru-earth/opensensor-space-mobile/pull/441)).
 - Every PM reading and the battery voltage row on each board, the set bits of a status column in the file
-  details, and the History scale of each metric. A native reader checks the Arabic uptime units
+  details, and the History scale of each metric. A native reader checks the Arabic of the GPS line (`gps_found` to
+  `gps_none_hint`) and of `msg_bluetooth_not_reached`, which are machine drafted, and the Arabic uptime units
   ([#426](https://github.com/walkthru-earth/opensensor-space-mobile/pull/426),
   [#431](https://github.com/walkthru-earth/opensensor-space-mobile/pull/431),
   [#432](https://github.com/walkthru-earth/opensensor-space-mobile/pull/432),
@@ -374,8 +375,31 @@ Other checks owed, with no open issue of their own.
   Fixed. Turn upload on while it is set to Moving. The consent and then the notice show, and nothing is sent before the
   second yes. On a board without a receiver the tap turns upload off first. Look at the notice at the largest text size.
   A native reader checks its Arabic and the Arabic of the other texts about moving and refused files, which are machine drafted.
+- Reconnect over Bluetooth on the Wi-Fi of the sensor, not run on any phone since the fix of 2027-01-01. One Android
+  phone and one iPhone, each in the same Wi-Fi as the board and paired with it, Device settings open and the link shown
+  as Wi-Fi.
+  1. Tap Reconnect over Bluetooth. The link must change to Bluetooth and stay there for two minutes.
+  2. Open another app, come back and look again. It must still be Bluetooth, or come back as Bluetooth.
+  3. Type a storage with its key in Cloud upload and save it. The key must be taken.
+  4. Start again on Wi-Fi, turn Bluetooth off on the phone and tap the button. The app must say that Bluetooth is off and
+     stay on Wi-Fi.
+  5. Start again on Wi-Fi, carry the phone out of Bluetooth range but not out of the Wi-Fi, and tap the button. After the
+     failed try, up to two minutes on the iPhone, the app must say that Bluetooth was not reached and show Wi-Fi again.
+  Record the date, commit, phone, board and firmware commit, and the result of each step.
 - On an iPhone, rotation on Discover and History, and the name of a sensor that is on the Wi-Fi, out of Bluetooth
   range and never connected over Bluetooth (note 15).
+- The GPS line on Today and in the location form ([device-location.md](device-location.md#the-gps-line)), not run on any
+  phone. Host and simulator tests only (`GpsSightTest`, `TodayGpsLineTest`, `FollowGpsTest`, `DeviceFacadeTest`,
+  `IosDevicePlaceTest`). One Android phone and one iPhone, and one board with a GPS receiver and an antenna.
+  1. Start the board indoors without the antenna and open Today. The line must say that the GPS is searching.
+  2. Leave it for 15 minutes from the start of the board with Today open. The line must say that there is no position. The
+     hint must show with the sensor set to Moving and not with Fixed. In Device settings it must show with both.
+  3. Put the antenna up under open sky. Within a minute of the first position the line must say that it was found.
+  4. Take the antenna off. The line must change to searching with the age of the last position.
+  5. Open a board without a receiver. There must be no line.
+  6. Sync for more than 3 minutes with a position found. The line must change to the last GPS position with its age.
+  7. Carry a moving sensor into another area with Today open. Its pin on Discover must stay until Device settings is opened.
+  Record the date, commit, phone, board and firmware commit, and the result of each step.
 - The TalkBack and VoiceOver walk in English and Arabic from
   [cross-platform-guide.md](cross-platform-guide.md).
 
@@ -389,6 +413,12 @@ the concern docs can replace what it says.
   a store does not accept, which a person can confirm for that store or have offered once more (page 11 `refused`, `UploadTargetTest`,
   `TakenFilesNoteTest`, `DeviceUploadControllerTest`, `SettingsRepositoryTest`). The change to Moving and each upload start of a
   moving sensor follow one rule (`TripRule`), and a target that cannot be read sends nothing. Host tests only, no phone and no board run.
+- 2027-01-01, Reconnect over Bluetooth on the Wi-Fi of the sensor. On Android the button did nothing, as the connect kept
+  the open Wi-Fi link, so a storage key or a Wi-Fi password could not be saved at home. That fault was seen on a phone and a
+  board. The button now replaces the Wi-Fi link, a lost link comes back over Bluetooth, and a radio that is off or a board
+  out of reach is said (`DeviceFacadeTest`). On the iPhone Bluetooth did open, but a failure was silent and a visit to
+  another app went back to Wi-Fi (`IosBluetoothReconnectTest`, `CancellationChecks.swift`). Host tests and the iOS
+  simulator only, no phone run of the fix.
 - 2026-12-29, stac-opensensor v0.2.0. The app reads and writes footers, Items and Collections of version 0.2 only.
   A file of another footer version stays in the archive and out of History, with a note in Files and History
   ([history pipeline](history-pipeline.md#a-file-of-another-footer-version)). The templates are a byte copy of

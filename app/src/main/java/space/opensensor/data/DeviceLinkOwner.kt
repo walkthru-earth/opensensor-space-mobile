@@ -84,6 +84,7 @@ import space.opensensor.data.protocol.toHex
 import space.opensensor.data.settings.DeveloperLevel
 import space.opensensor.data.settings.SensorSettings
 import space.opensensor.data.sync.FileArchive
+import space.opensensor.data.sync.GpsSights
 import space.opensensor.data.sync.ReadWindow
 import space.opensensor.data.sync.SetupPlan
 import space.opensensor.data.sync.SyncListing
@@ -424,7 +425,8 @@ class DeviceLinkOwner @Inject constructor(
      * Transport choice (contract, "LAN transport"): prefer LAN when the device's thing is currently
      * discovered on the network *and* a token is stored, else BLE; if the LAN connect fails for any
      * reason fall back to BLE and say so. [preference] = [TransportPreference.BLE_ONLY] skips LAN
-     * (needed for `GET_TOKEN`, which is BLE-only by contract). [TransportPreference.LAN_ONLY]
+     * (needed for `GET_TOKEN`, which is BLE-only by contract) and replaces an open LAN link, see
+     * [wifiToBluetooth]. [TransportPreference.LAN_ONLY]
      * never falls back to Bluetooth when that permission is unavailable. False when a collection
      * holds the device or a forget runs and the connect was refused. Over
      * Bluetooth [name] is saved, unless the hardware id is new or [name] is from an older one, as [SensorName] then picks the name.
@@ -486,6 +488,9 @@ class DeviceLinkOwner @Inject constructor(
         }
         val existing = _session.value
         if (existing != null && existing.address == address && existing.isUsable) {
+            if (preference == TransportPreference.BLE_ONLY && existing.transport.kind == TransportKind.LAN) {
+                return wifiToBluetooth(existing, address, name, claim, listAfter)
+            }
             // A repeated Connect is a new explicit intent even when it can reuse the pipe. Give
             // the existing link watcher the new claim so future loss still reconnects it. A link a
             // collection opened now belongs to the UI too and stays open after the collection.
@@ -534,6 +539,50 @@ class DeviceLinkOwner @Inject constructor(
         if (!opened) return false
         if (listAfter) refreshManifest()
         return true
+    }
+
+    /**
+     * Replaces the open [wifi] link by Bluetooth, for Reconnect over Bluetooth. A link lost later comes back
+     * over Bluetooth too, so a key can be typed and saved. When the phone cannot use Bluetooth the Wi-Fi link stays,
+     * and when the board gives no answer over it the Wi-Fi link is opened again. Both are said.
+     */
+    private suspend fun wifiToBluetooth(wifi: DeviceSession, address: String, name: String?, claim: Long, listAfter: Boolean): Boolean {
+        val bluetooth = try {
+            transportFactory.ble(address)
+        } catch (e: TransportUnavailableException) {
+            _events.tryEmit(DeviceEvent.Error(DeviceMessage.BluetoothUnavailable(e.kind)))
+            preferAnyTransport(claim)
+            lendOwned = null
+            watchLink(wifi, address, demo = false, claim)
+            return true
+        }
+        closeSessionLocked()
+        resetDerivedState()
+        lastOpenFailure = null
+        val opened = openOrClose {
+            openSession(bluetooth, address, name, demo = false, claim = claim, preference = TransportPreference.BLE_ONLY, notReached = DeviceMessage.BluetoothNotReached)
+        } || (lastOpenFailure?.gaveNoAnswer == true && backToWifi(address, claim))
+        if (opened && listAfter) refreshManifest()
+        return opened
+    }
+
+    /** Opens Wi-Fi again after Bluetooth gave no answer. The page keeps that failure when Wi-Fi is gone too. */
+    private suspend fun backToWifi(address: String, claim: Long): Boolean {
+        val failure = connectionFailure.value
+        preferAnyTransport(claim)
+        resetDerivedState()
+        val known = knownDeviceDao.get(address)
+        val lan = tryLan(address, known?.name, known)
+        if (lan !is LanAttempt.Opened) {
+            if (connectionFailure.value == null) connectionFailure.value = failure
+            return false
+        }
+        return openOrClose { openSession(lan.link, address, name = null, demo = false, claim = claim) }
+    }
+
+    /** The connect of [claim] is on Wi-Fi after all, so its later reconnects choose the transport again. */
+    private fun preferAnyTransport(claim: Long) = stateLock.withLock {
+        if (connectionIntent.owns(claim)) uiPreference = TransportPreference.AUTO
     }
 
     /** The Bluetooth link to [address], or null after the reason it cannot be used was reported. */
@@ -638,10 +687,15 @@ class DeviceLinkOwner @Inject constructor(
      */
     private fun keepIdentityCause() {
         val cause = lastOpenFailure ?: return
-        if (cause.retryable || cause == DisconnectCause.Auth(AuthKind.BOND_FAILED)) failIdentity(DeviceContinuityPolicy.Reason.HARDWARE_CHANGE_REQUIRES_BLE)
+        if (cause.gaveNoAnswer) failIdentity(DeviceContinuityPolicy.Reason.HARDWARE_CHANGE_REQUIRES_BLE)
     }
 
-    private fun reportOpenFailure(e: LinkClosedException) {
+    /** The board was not reached or the pairing did not finish, so nothing is known about the board itself. */
+    private val DisconnectCause.gaveNoAnswer: Boolean
+        get() = retryable || this == DisconnectCause.Auth(AuthKind.BOND_FAILED)
+
+    /** [notReached] is said when nothing more is known than that the link did not open. */
+    private fun reportOpenFailure(e: LinkClosedException, notReached: DeviceMessage = DeviceMessage.ConnectFailed) {
         lastOpenFailure = e.disconnectCause
         when (val cause = e.disconnectCause) {
             is DisconnectCause.UpdateFirmware -> {
@@ -670,7 +724,7 @@ class DeviceLinkOwner @Inject constructor(
             else -> {
                 Log.w(TAG, "connect failed (${cause.describe()})")
                 fail(e.message ?: "connection failed")
-                _events.tryEmit(DeviceEvent.Error(DeviceMessage.ConnectFailed))
+                _events.tryEmit(DeviceEvent.Error(notReached))
             }
         }
     }
@@ -749,6 +803,7 @@ class DeviceLinkOwner @Inject constructor(
      * [watch] = false (background sync) skips the lost-link auto-reconnect: the worker has no user
      * to keep informed and simply tries again at its next period. With [bluetoothNext] a refusal that
      * Bluetooth decides ([bluetoothDecides]) is only returned, not shown, as the caller goes on to Bluetooth.
+     * [notReached] is the message for a link that did not open and gave no reason.
      */
     private suspend fun openSession(
         transport: AndroidLink,
@@ -759,6 +814,7 @@ class DeviceLinkOwner @Inject constructor(
         claim: Long? = null,
         preference: TransportPreference = TransportPreference.AUTO,
         bluetoothNext: Boolean = false,
+        notReached: DeviceMessage = DeviceMessage.ConnectFailed,
     ): Boolean {
         // The LAN probe arrives already open on this link. A link opens once.
         val session = _session.value?.takeIf { it.transport === transport && it.link.state.value !is LinkState.Closed }
@@ -767,7 +823,7 @@ class DeviceLinkOwner @Inject constructor(
         val info = try {
             ((session.link.state.value as? LinkState.Ready)?.info ?: session.link.open()).info
         } catch (e: LinkClosedException) {
-            reportOpenFailure(e)
+            reportOpenFailure(e, notReached)
             return false
         } catch (e: CancellationException) {
             throw e
@@ -1763,6 +1819,20 @@ class DeviceLinkOwner @Inject constructor(
     }
 
     /**
+     * Page 1 for a GPS line left open, in the way of [peekUploadStatus]. An empty answer means the board has no page 1.
+     * It keeps only whether there is a position and when. An open page saves no area, so it moves no Discover pin, and it
+     * tells the setup watch nothing, so it never makes the wizard open.
+     */
+    suspend fun peekLocation(): space.opensensor.data.protocol.DeviceConfig? {
+        val session = stateLock.withLock { _session.value.takeUnless { _busy.value || _collectionActive.value || lending || lends.get() != 0 } }
+        if (session == null || !session.isUsable) return null
+        val page = session.getLocationPage() ?: return space.opensensor.data.protocol.DeviceConfig()
+        if (_session.value !== session) return null
+        recordSight(page, clock.nowEpochMs())
+        return page
+    }
+
+    /**
      * Runs [block] for one upload plan on the session open now, under the command guard from the first
      * request to the commit or discard, since the board binds a draft to the link that opened it.
      * [block] gets that session and a reader of the session a new request would take now, which the
@@ -1798,9 +1868,17 @@ class DeviceLinkOwner @Inject constructor(
         val thing = _info.value?.thing
         val now = clock.nowEpochMs()
         if (page != null && thing != null) places.recordFrom(thing, page, now)
+        if (page != null) recordSight(page, now)
         val id = boundAddress
         if (page != null && id != null) setupWatch.pageRead(id, page, now, SetupPlan.manifestOf(_info.value, ServedTemplates.shared.all.value))
         return page?.takeIf { it.location != null }
+    }
+
+    /** What a location [page] says to the GPS line, never where. */
+    private fun recordSight(page: space.opensensor.data.protocol.DeviceConfig, now: Long) {
+        val thing = _info.value?.thing ?: return
+        val status = _status.value
+        GpsSights.shared.record(thing, page, now, status?.status?.upSeconds, status?.receivedAtEpochMs)
     }
 
     fun startWifiScan() {
