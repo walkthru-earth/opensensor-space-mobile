@@ -131,6 +131,27 @@ the staged zip.
 - When the draft replaces a stored cell, the picker notes that new rows use the new cell, earlier
   files keep the old one, and a new file starts. A change of mobility splits the file too.
 
+### The GPS line
+
+For a board with a receiver Today and the location form of Device settings and setup show one line (`GpsLine`): *GPS position
+found* with its age, *GPS searching*, or *GPS has no position* after 15 minutes without one. It says whether there is a
+position and how old it is, never where. The last state also has a hint, antenna up, open sky and up to 15 minutes for
+the first position. Today leaves the hint out for a Fixed sensor, which stands at the area its owner chose.
+
+- The source is `location.gnss_cell` of page 1, as the board sends no state and no age. `GpsSight` keeps only whether it
+  held a cell and when this phone last read one, in memory. The age is the time since that read, so it can be up to 15 s
+  too small, and a position found while no phone was connected is not known.
+- The 15 minutes count from the last position this phone saw, else from the start of the board (`up_s` of STATUS). A
+  restart begins them again.
+- `GpsFollower` reads page 1 again while the line is on the screen, every 30 s while the receiver searches and every
+  60 s with a position. It waits while a command or a sync uses the link, and reads a board without a receiver once for
+  each link. These reads also keep the Discover pin, and never open the setup wizard.
+- Page 1 does not tell a receiver that gives no answer (a loose cable, no power) from one that has no position. Both read as
+  searching and then as no position. The smallest addition to the firmware for later is two keys on page 1, about 40 bytes:
+  `location.gnss_state` (0 unknown, 1 no answer, 2 off, 3 searching, 4 position) and `location.gnss_age_s`, the seconds
+  since the last position, left out when there was none. The reader task of the firmware knows these states today and only
+  logs them. The wire contract belongs to the firmware repository, so it decides the names.
+
 Discover shows a moving own Thing from its rows, never from a guess (#263). `CellTrackReader`
 (`core/history`) reads the last 24 hours of the Thing's verified files on the phone, one
 `h3_cell_id` and `location_source` per row, into a `CellTrack`. A row with a null cell, a null or 0

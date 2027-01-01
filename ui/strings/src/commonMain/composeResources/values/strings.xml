@@ -242,6 +242,12 @@
     <string name="uptime_days_hours">%1$dd %2$dh</string>
     <string name="uptime_hours_minutes">%1$dh %2$dm</string>
     <string name="uptime_minutes_seconds">%1$dm %2$ds</string>
+    <string name="gps_found">GPS position found, %1$s</string>
+    <string name="gps_searching">GPS searching</string>
+    <string name="gps_searching_last">GPS searching, last position %1$s</string>
+    <string name="gps_none">GPS has no position</string>
+    <string name="gps_none_last">GPS has no position, last one %1$s</string>
+    <string name="gps_none_hint">Put the antenna up and give it open sky. The first position can take up to 15 minutes.</string>
     <string name="ago_just_now">just now</string>
     <string name="ago_seconds">%1$d s ago</string>
     <string name="ago_minutes">%1$d min ago</string>

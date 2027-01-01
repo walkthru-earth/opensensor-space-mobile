@@ -185,6 +185,8 @@ internal class RepositoryTodaySource(
 
     override fun stopSync() = repository.cancelSync()
 
+    override suspend fun peekLocation() = repository.peekLocation()
+
     override fun reconnect() {
         repository.connect(address, name = null, demo = demoEndpoint)
     }

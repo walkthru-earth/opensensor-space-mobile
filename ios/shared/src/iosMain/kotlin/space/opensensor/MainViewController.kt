@@ -83,7 +83,6 @@ fun mainViewController(
     val userSyncBluetooth = devices.userFirst(syncBluetooth)
     val userSyncOneFile = devices.userFirst(syncOneFile)
     return ComposeUIViewController {
-        val today = remember { CompanionToday(state, CompanionLinkActions(syncFiles = userSyncBluetooth, command = command, connect = userOpen, disconnect = disconnectSensor, cancelSync = cancelSync)) }
         val configLinks = remember {
             DeviceConfigLinks(
                 openConfigLink = linkFor,
@@ -98,6 +97,7 @@ fun mainViewController(
                 scanSticker = scanSticker,
             )
         }
+        val today = remember { CompanionToday(state, CompanionLinkActions(syncFiles = userSyncBluetooth, command = command, connect = userOpen, disconnect = disconnectSensor, cancelSync = cancelSync), configLinks) }
         val filesActions = remember {
             DeviceFilesActions(linkFor, userSyncBluetooth, userSyncOneFile, cancelSync)
         }

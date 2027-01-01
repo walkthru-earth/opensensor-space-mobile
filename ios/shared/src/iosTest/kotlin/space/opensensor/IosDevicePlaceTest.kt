@@ -22,6 +22,8 @@ import space.opensensor.data.protocol.ConfigPatch
 import space.opensensor.data.protocol.Frame
 import space.opensensor.data.protocol.FrameCodec
 import space.opensensor.data.protocol.Opcode
+import space.opensensor.data.sync.GpsSights
+import space.opensensor.data.sync.GpsState
 import space.opensensor.data.sync.SetupNeed
 import space.opensensor.data.sync.SetupSighting
 import space.opensensor.data.sync.ThingPlace
@@ -162,6 +164,36 @@ class IosDevicePlaceTest {
             done.await()
             assertEquals(emptyList(), devices.setup.needs(nothingSeen).first(), "a page with a cell clears it")
             assertEquals(listOf(Opcode.GET_CONFIG, Opcode.GET_CONFIG), port.sent, "the watch adds no request of its own")
+        } finally {
+            link.close()
+            runCurrent()
+        }
+    }
+
+    @Test
+    fun aQuietReadKeepsTheGpsLineAndThePinAndTellsTheSetupWatchNothing() = runTest {
+        val port = RecordingPort()
+        val link = IosLink(port, false, "synthetic-gps-test", StandardTestDispatcher(testScheduler), StandardTestDispatcher(testScheduler))
+        val places = MemoryThingPlaces()
+        val source = settings(link, places)
+        fun gps(cell: String, mobility: String) = """{"location":{"cell":"","gnss_cell":"$cell"},"thing":{"mobility":"$mobility"}}"""
+        try {
+            for ((cell, state) in listOf("" to GpsState.SEARCHING, cell to GpsState.FOUND)) {
+                val read = async { source.peekLocation() }
+                runCurrent()
+                link.reply(Frame.Config(0, gps(cell, "moving")))
+                runCurrent()
+                read.await()
+                assertEquals(state, GpsSights.shared.all.value[thing]?.state)
+            }
+            assertEquals(listOf(cell), places.all.map { it.cell })
+            val fixed = async { source.peekLocation() }
+            runCurrent()
+            link.reply(Frame.Config(0, gps("", "fixed")))
+            runCurrent()
+            fixed.await()
+            assertEquals(emptyList(), devices.setup.needs(flowOf(emptyList<SetupSighting>())).first(), "an open page asks for no setup")
+            assertEquals(List(3) { Opcode.GET_CONFIG }, port.sent)
         } finally {
             link.close()
             runCurrent()

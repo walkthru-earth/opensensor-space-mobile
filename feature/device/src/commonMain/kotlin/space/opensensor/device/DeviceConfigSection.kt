@@ -177,6 +177,9 @@ sealed interface DeviceConfigAction {
     /** The Cloud upload card came on the screen or left it ([FollowUpload]). */
     data class UploadShown(val shown: Boolean) : DeviceConfigAction
 
+    /** The GPS line came on the screen or left it. */
+    data class GpsShown(val shown: Boolean) : DeviceConfigAction
+
     /** Opens the upload target form. Nothing is sent until [UploadSave]. */
     data object UploadOpen : DeviceConfigAction
     data class UploadPresetChosen(val preset: UploadPreset) : DeviceConfigAction
@@ -247,6 +250,7 @@ fun DeviceConfigController.onAction(action: DeviceConfigAction): Boolean {
         is DeviceConfigAction.SaveBoard -> saveBoard(action.fields)
         DeviceConfigAction.UploadRetryRead -> retryUploadRead()
         is DeviceConfigAction.UploadShown -> showUpload(action.shown)
+        is DeviceConfigAction.GpsShown -> showGps(action.shown)
         DeviceConfigAction.UploadOpen -> openUploadForm()
         is DeviceConfigAction.UploadPresetChosen -> chooseUploadPreset(action.preset)
         is DeviceConfigAction.UploadValue -> editUpload(action.field, action.value)

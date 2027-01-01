@@ -34,12 +34,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.LifecycleStartEffect
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.protocol.ThingMobility
 import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.BrandCard
 import space.opensensor.designsystem.CardHeader
 import space.opensensor.designsystem.FitText
+import space.opensensor.designsystem.GpsLine
 import space.opensensor.designsystem.InfoButton
 import space.opensensor.designsystem.InfoContent
 import space.opensensor.designsystem.InfoNote
@@ -126,6 +128,7 @@ fun DeviceLocationForm(state: DeviceConfigUiState, onAction: (DeviceConfigAction
     val draft = loc.draft
     // Survives rotation. Only whether the map is open, never a place or a cell.
     var open by rememberSaveable { mutableStateOf(false) }
+    FollowGps(onAction)
     Column {
         // Only firmware that reports `thing.mobility` is offered the choice, older firmware rejects the key.
         loc.mobility?.let { mobility -> MobilityChoice(mobility, enabled = state.canEdit && !state.snapshot.syncRunning && !loc.working, onAction) }
@@ -139,6 +142,7 @@ fun DeviceLocationForm(state: DeviceConfigUiState, onAction: (DeviceConfigAction
             if (loc.supported == false) Text(stringResource(Res.string.location_unsupported))
             PillButton(stringResource(Res.string.location_configure), onClick = { open = true }, enabled = state.canEdit && loc.supported == true && !loc.working)
         }
+        state.gps?.takeIf { state.ready }?.let { GpsLine(it, Modifier.padding(top = 8.dp)) }
         loc.result?.let { result ->
             Text(
                 stringResource(
@@ -152,6 +156,16 @@ fun DeviceLocationForm(state: DeviceConfigUiState, onAction: (DeviceConfigAction
         }
     }
     if (open) LocationPickerDialog(state, onAction, onClose = { open = false })
+}
+
+/** Keeps the GPS line up to date while the form is on the screen. Scrolled away or in the background nothing is read. */
+@Composable
+private fun FollowGps(onAction: (DeviceConfigAction) -> Unit) {
+    val latestOnAction by rememberUpdatedState(onAction)
+    LifecycleStartEffect(Unit) {
+        latestOnAction(DeviceConfigAction.GpsShown(true))
+        onStopOrDispose { latestOnAction(DeviceConfigAction.GpsShown(false)) }
+    }
 }
 
 /** Fixed or moving, sent at once as `thing.mobility` on a tap (#263). Signal blue marks only the stored one. */

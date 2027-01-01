@@ -263,6 +263,12 @@
     <string name="uptime_days_hours">%1$d ي %2$d س</string>
     <string name="uptime_hours_minutes">%1$d س %2$d د</string>
     <string name="uptime_minutes_seconds">%1$d د %2$d ث</string>
+    <string name="gps_found">تم تحديد موقع GPS، %1$s</string>
+    <string name="gps_searching">جاري البحث عن موقع GPS</string>
+    <string name="gps_searching_last">جاري البحث عن موقع GPS، آخر تحديد %1$s</string>
+    <string name="gps_none">مفيش موقع GPS</string>
+    <string name="gps_none_last">مفيش موقع GPS، آخر تحديد %1$s</string>
+    <string name="gps_none_hint">خلّي الأنتنا لفوق وتحت سما مكشوفة. أول تحديد للموقع ممكن ياخد لحد 15 دقيقة.</string>
     <string name="ago_just_now">الآن</string>
     <string name="ago_seconds">قبل %1$d ث</string>
     <string name="ago_minutes">قبل %1$d د</string>

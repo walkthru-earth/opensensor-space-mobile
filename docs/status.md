@@ -369,6 +369,14 @@ Other checks owed, with no open issue of their own.
      or shows the link as lost, and the choice can be tapped again after the board is back.
   Record the date, commit, phone, board and firmware commit, and the result of each step. Turn upload off
   and remove the test files at the end.
+- The GPS line, not run on any phone. One Android phone and one iPhone, and one board with a GPS receiver and an antenna.
+  1. Start the board indoors without the antenna and open Today. The line must say that the GPS is searching.
+  2. Leave it for 15 minutes from the start of the board with Today open. The line must say that there is no position. The
+     hint must show with the sensor set to Moving and not with Fixed. In Device settings it must show with both.
+  3. Put the antenna up under open sky. Within a minute of the first position the line must say that it was found.
+  4. Take the antenna off. The line must change to searching with the age of the last position.
+  5. Open a board without a receiver. There must be no line.
+  Record the date, commit, phone, board and firmware commit, and the result of each step.
 - On an iPhone, rotation on Discover and History, and the name of a sensor that is on the Wi-Fi, out of Bluetooth
   range and never connected over Bluetooth (note 15).
 - The TalkBack and VoiceOver walk in English and Arabic from
@@ -379,6 +387,9 @@ Other checks owed, with no open issue of their own.
 No phone run of these changes is recorded. Each entry tells the state on its own date, so a later entry or
 the concern docs can replace what it says.
 
+- 2027-01-01, the GPS line on Today and in the location form ([device-location.md](device-location.md#the-gps-line)). It
+  uses only what firmware v0.1.0 sends already (`GpsSightTest`, `TodayGpsLineTest`, `FollowGpsTest`, `DeviceFacadeTest`, and
+  `IosDevicePlaceTest` on the iOS simulator). No phone and no board run.
 - 2026-12-29, stac-opensensor v0.2.0. The app reads and writes footers, Items and Collections of version 0.2 only.
   A file of another footer version stays in the archive and out of History, with a note in Files and History
   ([history pipeline](history-pipeline.md#a-file-of-another-footer-version)). The templates are a byte copy of

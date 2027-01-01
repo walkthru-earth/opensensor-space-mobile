@@ -265,6 +265,7 @@ class DeviceViewModel @AssistedInject constructor(
         override suspend fun readUploadTarget() = repository.readUploadTarget()
         override suspend fun readUploadStatus() = repository.readUploadStatus()
         override suspend fun peekUploadStatus() = repository.peekUploadStatus()
+        override suspend fun peekLocation() = repository.peekLocation()
         override suspend fun <T> onUploadLink(bluetoothOnly: Boolean, block: suspend (UploadLink) -> T): T = repository.withUploadSession(bluetoothOnly) { held, current ->
             block(boundUploadLink(held, { current() }, { session -> repository.readUploadGenOn(session) }) { session, patch -> repository.writeUploadOn(session, patch) })
         }
