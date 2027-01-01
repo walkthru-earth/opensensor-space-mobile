@@ -4,6 +4,7 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -46,6 +48,7 @@ import space.opensensor.device.DeviceConfigSnapshot
 import space.opensensor.device.DeviceConfigSource
 import space.opensensor.device.UploadLink
 import space.opensensor.device.boundUploadLink
+import space.opensensor.link.UnavailableKind
 import kotlin.time.Clock
 
 /** The Swift verbs Device settings uses. Only ids cross, the token stays in the Keychain. */
@@ -388,7 +391,44 @@ internal class IosDeviceConfigSource(
 
     override fun reconnect() = links.connect(address)
 
-    override fun reconnectOverBluetooth() = links.connectBluetooth(address)
+    private var bluetoothWatch: Job? = null
+
+    /**
+     * Opens Bluetooth beside the Wi-Fi session. While Wi-Fi is open the page shows a working sensor, so a
+     * Bluetooth link that does not open is said here. Called on the main thread, as Swift owns the radio.
+     */
+    override fun reconnectOverBluetooth() {
+        links.connectBluetooth(address)
+        bluetoothWatch?.cancel()
+        // With the radio on, Swift starts at once or leaves the link to the work that holds it.
+        val started = state.bluetoothOpen(address).let { it == BluetoothOpen.READY || it == BluetoothOpen.OPENING }
+        if (state.bluetoothAvailable && !started) {
+            tell(DeviceMessage.Busy)
+            backToWifi()
+            return
+        }
+        bluetoothWatch = scope.launch {
+            var began = started
+            val end = snapshotFlow { state.bluetoothOpen(address) }
+                .onEach { if (it == BluetoothOpen.OPENING) began = true }
+                .first { it != BluetoothOpen.OPENING && (began || it != BluetoothOpen.NONE) }
+            when (end) {
+                BluetoothOpen.ACCESS_DENIED -> _notices.tryEmit(DeviceConfigNotice.Words(CompanionNotice.BLUETOOTH_DENIED.text))
+                BluetoothOpen.RADIO_OFF -> tell(DeviceMessage.BluetoothUnavailable(UnavailableKind.RADIO_OFF))
+                BluetoothOpen.PAIRING_LOST -> tell(DeviceMessage.PairingRepair)
+                BluetoothOpen.REFUSED -> state.identityRefusal(address, devices.thingFor(address))?.let(::tell)
+                BluetoothOpen.FAILED -> tell(DeviceMessage.BluetoothNotReached)
+                // Open now, or the person disconnected or left the page.
+                BluetoothOpen.READY, BluetoothOpen.OPENING, BluetoothOpen.NONE -> return@launch
+            }
+            withContext(Dispatchers.Main) { backToWifi() }
+        }
+    }
+
+    /** Bluetooth did not open. The page goes on over its open Wi-Fi session, also after a return to the app. */
+    private fun backToWifi() {
+        if (state.connectedLanForThing(devices.thingFor(address)) != null) links.connect(address)
+    }
 
     /**
      * One device-changing request at a time over a lent link. A refused lend is [DeviceMessage.Busy].

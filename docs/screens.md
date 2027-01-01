@@ -628,7 +628,8 @@ of a known sensor. Both then draw the same cards from `:feature:device`.
 - Disruptive buttons are off while a sync or another request runs (`canDisrupt`). A run in the background marks
   the controls busy, and interactive requests wait for it.
 - Reconnect sits in the top bar only when the thing offers it. It and Reconnect over Bluetooth ask for
-  Bluetooth from the tap.
+  Bluetooth from the tap. Reconnect over Bluetooth leaves an open Wi-Fi link, stays on Bluetooth and says it
+  when Bluetooth cannot be reached (`docs/transports.md`). A storage form that is open starts empty after the change.
 
 **Cards**
 
