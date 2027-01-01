@@ -62,6 +62,12 @@ internal suspend fun Flow<Long?>.atEachTurn(nowS: () -> Long, look: suspend () -
 
 private const val LOOK_S = 60L
 
+/** What the desk of [place] said about itself at [atS]. A card keeps it while it is open, as a lost link says nothing about the desk. */
+internal class DeskSaid(private val place: HostedPlace, val state: DeskState, private val atS: Long) {
+    /** Not any more when the visit after the one at [visitAt] came due since, also while no link was there. */
+    fun holds(place: HostedPlace, visitAt: Long?, nowS: Long): Boolean = this.place == place && (visitAt == null || visitAt + PlaceVisits.DAY_S !in atS + 1..nowS)
+}
+
 enum class PageTime {
     /** A new visit may begin. */
     DUE,
