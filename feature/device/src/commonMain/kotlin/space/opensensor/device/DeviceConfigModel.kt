@@ -12,6 +12,7 @@ import space.opensensor.data.history.DeviceCapabilities
 import space.opensensor.data.protocol.BoardSettings
 import space.opensensor.data.protocol.ConfigPatch
 import space.opensensor.data.protocol.ConfigProblem
+import space.opensensor.data.protocol.DeviceConfig
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.PairMode
 import space.opensensor.data.protocol.ThingMobility
@@ -19,6 +20,7 @@ import space.opensensor.data.protocol.UploadAction
 import space.opensensor.data.protocol.UploadRequests
 import space.opensensor.data.protocol.UploadStatus
 import space.opensensor.data.protocol.UploadTarget
+import space.opensensor.data.sync.GpsSight
 import space.opensensor.data.sync.SetupPlan
 import space.opensensor.model.SetupManifest
 import space.opensensor.model.ThingSite
@@ -116,6 +118,8 @@ data class DeviceConfigUiState(
     val upload: DeviceUploadState = DeviceUploadState(),
     /** The field the owner was sent to, until it took the focus. */
     val pointer: DeviceConfigPointer? = null,
+    /** What the phone knows of the GPS receiver, null without one. */
+    val gps: GpsSight? = null,
 ) {
     /** The setup steps of this Thing, from [manifest] and the last page 1 read. Null before page 1 is read. */
     val setupPlan: SetupPlan? get() = location.page?.let { SetupPlan.of(manifest, it) }
@@ -264,6 +268,12 @@ interface DeviceConfigSource {
      * command or a sync that starts meanwhile fail, show the platform as busy or tell the owner anything.
      */
     suspend fun peekUploadStatus(): UploadStatus? = null
+
+    /**
+     * Page 1 for a GPS line left open, under the same rules as [peekUploadStatus]. The platform records it in
+     * [space.opensensor.data.sync.GpsSights]. An empty answer means the board has no page 1.
+     */
+    suspend fun peekLocation(): DeviceConfig? = null
 
     /**
      * Runs [block] on one link held under the platform command guard, for every request of one upload

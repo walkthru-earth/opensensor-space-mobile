@@ -115,6 +115,9 @@ class DemoSensor(
     /** The two letter country the page answers with the cell. A save is confirmed only when both read back. */
     @Volatile var locationCountry = ""
 
+    /** `location.gnss_cell` of the location page, empty without a position. Null is a board without a GPS receiver. */
+    @Volatile var gnssCell: String? = null
+
     @Volatile var mobility = "fixed"
 
     @Volatile var setupV = 0
@@ -450,7 +453,7 @@ class DemoSensor(
     private fun configFlags(): Int = if (pendingPairMode != null || pendingPin != null) 1 else 0
 
     private fun locationJson(): String =
-        """{"location":{"cell":"$locationCell","resolution":8,"cell_resolution":${if (locationCell.isEmpty()) "null" else "8"},"lat":null,"lon":null,"country":"$locationCountry"},"thing":{"mobility":"$mobility","setup_v":$setupV,"setup_ack":$setupAck}}"""
+        """{"location":{"cell":"$locationCell","resolution":8,"cell_resolution":${if (locationCell.isEmpty()) "null" else "8"},"lat":null,"lon":null,"country":"$locationCountry"${gnssCell?.let { ",\"gnss_cell\":\"$it\"" }.orEmpty()}},"thing":{"mobility":"$mobility","setup_v":$setupV,"setup_ack":$setupAck}}"""
 
     private fun configJson(): String {
         val effectivePin = pendingPin ?: pin

@@ -99,6 +99,8 @@ import space.opensensor.data.sync.ArchiveCollector
 import space.opensensor.data.sync.DeviceCoordinator
 import space.opensensor.data.sync.FileArchive
 import space.opensensor.data.sync.FileOutcome
+import space.opensensor.data.sync.GpsSights
+import space.opensensor.data.sync.GpsState
 import space.opensensor.data.sync.ListCursorState
 import space.opensensor.data.sync.ListCursors
 import space.opensensor.data.sync.SetupPlan
@@ -1836,6 +1838,40 @@ class DeviceFacadeTest {
         assertEquals(before, asked())
         h.until(120_000) { h.repo.collectionState.value is CollectionState.Done && !h.repo.busy.value }
         assertEquals(emptyList<DeviceEvent>(), h.events.filter { it is DeviceEvent.Error || it == DeviceEvent.Info(DeviceMessage.Busy) })
+    }
+
+    @Test
+    fun `a page 1 read for the GPS line saves no area and tells the setup watch nothing`() = harnessTest(chunkDelayMs = 1) { h ->
+        assertNull("no link", h.repo.peekLocation())
+        h.device.mobility = "moving"
+        h.device.gnssCell = ""
+        h.repo.connect(ADDRESS, "OS-6b40", demo = true)
+        h.until { h.repo.plan.value != null && !h.repo.busy.value }
+        val sight = { GpsSights.shared.all.value[h.device.thing] }
+        assertNotNull(h.repo.peekLocation())
+        assertNotNull("it searches", sight())
+        assertNull(sight()?.foundEpochMs)
+        h.device.gnssCell = "8828308281fffff"
+        h.repo.peekLocation()
+        assertEquals(GpsState.FOUND, sight()?.state)
+        assertTrue("an open page saves no area", h.places.all.isEmpty())
+        h.device.mobility = "fixed"
+        h.repo.peekLocation()
+        assertTrue("an open page asks for no setup", h.setupWatch.needs(flowOf(emptyList())).first().isEmpty())
+        h.device.mobility = "moving"
+        h.repo.readLocation()
+        h.device.gnssCell = "8828308283fffff"
+        h.repo.peekLocation()
+        assertEquals("only Device settings moves the pin", listOf("8828308281fffff"), h.places.all.map { it.cell })
+
+        h.device.gnssCell = null
+        h.repo.peekLocation()
+        assertNull("no receiver", sight())
+        h.repo.syncAll()
+        h.until { h.repo.busy.value }
+        val before = h.factory.requests.count { it == Opcode.GET_CONFIG }
+        assertNull("a sync holds the link", h.repo.peekLocation())
+        assertEquals(before, h.factory.requests.count { it == Opcode.GET_CONFIG })
     }
 
     @Test

@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.history.Metrics
 import space.opensensor.designsystem.AppIcons
@@ -36,6 +37,7 @@ import space.opensensor.designsystem.BodyText
 import space.opensensor.designsystem.CardGap
 import space.opensensor.designsystem.ConnectionBanner
 import space.opensensor.designsystem.FitText
+import space.opensensor.designsystem.GpsLine
 import space.opensensor.designsystem.MonoFamily
 import space.opensensor.designsystem.ScreenPadding
 import space.opensensor.designsystem.ThingTopBar
@@ -109,6 +111,12 @@ fun TodayScreen(
 
     LaunchedEffect(controller) {
         controller.notices.collect { notice -> snackbar.showSnackbar(notice.text().load()) }
+    }
+
+    // Page 1 is read for the GPS line only while this screen shows.
+    LifecycleStartEffect(controller) {
+        controller.show(true)
+        onStopOrDispose { controller.show(false) }
     }
 
     TodayContent(
@@ -288,6 +296,8 @@ fun TodayContent(
                         NoticeBanner(notice, onOpenUpload = { onAction(TodayAction.OpenDevice) })
                     }
                 }
+                // A fixed sensor stands at the area its owner chose, so only a moving one is told what to do.
+                state.gps?.let { GpsLine(it, Modifier.padding(horizontal = ScreenPadding, vertical = 4.dp), hint = it.moving) }
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
