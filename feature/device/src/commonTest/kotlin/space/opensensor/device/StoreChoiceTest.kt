@@ -388,6 +388,63 @@ class StoreChoiceTest {
         }
     }
 
+    /** Page 11 does not say which target it is about, so an open card with the target of before must not tie the sensor to that one. */
+    @Test
+    fun anotherPhoneThatSetsUpTheOtherStoreWhileTheCardIsOpenTiesNothing() = runTest {
+        val went = mapOf<String, UploadStatus.() -> UploadStatus>(
+            "a file" to { copy(state = UploadState.UPLOADING, lastOk = NOW_S) },
+            "a test" to { copy(test = UploadTest(UploadTestState.DONE, UploadTestResult.OK, at = NOW_S)) },
+            "files there" to { copy(state = UploadState.UPLOADING, taken = 2) },
+        )
+        for (way in listOf("the card follows", "a save")) {
+            for ((what, change) in went) {
+                vault.texts.clear()
+                val source = source()
+                val c = app(source)
+                c.chooseStore(TESTS)
+                c.hostedForm()
+                c.saveUpload(secret)
+                advanceTimeBy(1_000)
+                page11(c, source) { copy(state = UploadState.OFF) }
+                source.target = source.target?.copy(on = true)
+                page11(c, source) { copy(state = UploadState.UPLOADING) }
+                val ours = checkNotNull(source.target)
+                source.target = PUBLIC.draft(THING).let { ours.copy(gen = checkNotNull(ours.gen) + 1, endpoint = it.endpoint, publicEndpoint = it.publicEndpoint, s3 = ours.s3?.copy(bucket = it.bucket)) }
+                assertEquals(PUBLIC, HostedPlace.of(source.target))
+                source.status = source.status.change()
+                if (way == "a save") {
+                    c.openUploadForm()
+                    c.saveUpload(secret)
+                    advanceTimeBy(1_000)
+                } else {
+                    c.showUpload(true)
+                    advanceTimeBy(60_000)
+                    assertEquals(1, source.genPeeks, "$what, one read says it all")
+                    c.showUpload(false)
+                }
+                assertNull(c.state.value.stores.used, "$way, $what")
+                assertNull(app(source).state.value.stores.used, "$way, $what, on a new screen")
+            }
+        }
+    }
+
+    /** In doubt nothing counts, and the next file asks again. */
+    @Test
+    fun aFileCountsOnlyOncePage8WasReadAfterIt() = runTest {
+        val source = source()
+        val c = app(source)
+        c.hostedForm()
+        c.saveUpload(secret)
+        advanceTimeBy(1_000)
+        source.genPeeksRefused = true
+        fileGoesUp(c, source)
+        advanceTimeBy(60_000)
+        assertNull(c.state.value.stores.used)
+        source.genPeeksRefused = false
+        fileGoesUp(c, source, NOW_S + 1)
+        assertEquals(PUBLIC, c.state.value.stores.used)
+    }
+
     /** Below Developer there is no list, so the way that the card names has to lead to the public network. */
     @Test
     fun forgettingTheStorageLeavesTheStoreForTestsBelowDeveloper() = runTest {

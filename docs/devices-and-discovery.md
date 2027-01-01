@@ -798,6 +798,8 @@ becomes `things/` later, and that needs a release of the app.
 
   The phone keeps `last_ok` and the time of the last good test from that `off` in the same place (`PlaceReceipts.mark`), so this also holds after the screen or the app was closed. It keeps
   `gen` of page 8 with them, which rises with each commit. After a commit of another phone they say nothing, as a file can have gone to the other store meanwhile.
+  Page 11 has no `gen`, and another phone can set up the other store while a card is open here. So right before the app ties a sensor to a store it reads `gen` once more, after page 11
+  (`DeviceConfigSource.peekUploadGen`). When it is another one, or cannot be read, nothing counts. A commit of its own in between is allowed for.
 - **Said before.** The questions before a test, a turn on and a retry say that the sensor then belongs to that store and that only a factory reset changes it.
 - **A target of the other store.** Another phone, which does not know where a sensor belongs, can still set it up for the other store. This phone then starts no
   upload, no test and no retry there, and the card says so and how to go back (`DeviceConfigUiState.storedAtOtherStore`). Turning upload off always works.
