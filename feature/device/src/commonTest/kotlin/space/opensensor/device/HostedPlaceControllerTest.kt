@@ -1,0 +1,640 @@
+package space.opensensor.device
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.testTimeSource
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import space.opensensor.data.ble.ConnectionState
+import space.opensensor.data.ble.DeviceErrorException
+import space.opensensor.data.ble.TransportKind
+import space.opensensor.data.history.Metrics
+import space.opensensor.data.protocol.ConfigFields
+import space.opensensor.data.protocol.Frame
+import space.opensensor.data.protocol.Opcode
+import space.opensensor.data.protocol.ParquetVerify
+import space.opensensor.data.protocol.ProtocolError
+import space.opensensor.data.protocol.ThingMobility
+import space.opensensor.data.protocol.UploadError
+import space.opensensor.data.protocol.UploadState
+import space.opensensor.data.protocol.UploadTarget
+import space.opensensor.data.protocol.UploadTest
+import space.opensensor.data.protocol.UploadTestResult
+import space.opensensor.data.protocol.UploadTestState
+import space.opensensor.data.protocol.sha256Hex
+import space.opensensor.net.HttpJsonAnswer
+import space.opensensor.net.HttpJsonEngine
+import space.opensensor.net.HttpTransportException
+import space.opensensor.settings.DetailLevel
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+private const val THING = "3f2b9c1e-6a7d-4e58-9b1c-2d4f6a8e0c13"
+private const val OTHER = "3f2b9c1e-6a7d-4e58-9b1c-2d4f6a8e0c14"
+private const val CELL = "883f5a98b7fffff"
+private const val NOW_S = 1_900_000_000L
+
+/**
+ * A small stand in for the desk, with the rules of docs/desk.md. A yes on the page is good for one key. The same
+ * receipt gets a new key after a new yes, until the board has sent its first file.
+ */
+private class StandInDesk : HttpJsonEngine {
+    var state = "open"
+    private val yes = mutableSetOf<String>()
+
+    /** The receipt that got the last key of each sensor, and how many keys it had. */
+    private val first = mutableMapOf<String, String>()
+    var keys = 0
+
+    /** The board sent a file, or the sensor is public already. */
+    val known = mutableSetOf<String>()
+
+    /** Runs before each request for a key. It can throw as a network does. */
+    var onKey: suspend () -> Unit = {}
+
+    /** The next answer is lost after the key was made. */
+    var losesAnswer = false
+    var offline = false
+    var overrides: HttpJsonAnswer? = null
+    val asked = mutableListOf<String>()
+
+    /** A person opens [link] and says yes. */
+    fun sayYes(link: String) {
+        yes += link.substringAfter("#proof=").substringBefore('&')
+    }
+
+    override suspend fun send(url: String, json: String?): HttpJsonAnswer {
+        asked += url.substringAfter("https://place-dev.opensensor.space", "another host")
+        if (offline) throw HttpTransportException("offline")
+        if (json == null) return HttpJsonAnswer(200, """{"state":"$state"}""")
+        onKey()
+        overrides?.let { return it }
+        val body = Json.parseToJsonElement(json).jsonObject.mapValues { it.value.jsonPrimitive.content }
+        val (thing, receipt) = body.getValue("thing") to body.getValue("receipt")
+        val may = yes.remove(ParquetVerify.sha256Hex("$thing.$receipt".encodeToByteArray())) && state == "open" && thing !in known && first.getOrPut(thing) { receipt } == receipt
+        if (!may) return HttpJsonAnswer(403, """{"error":"refused"}""")
+        keys++
+        if (losesAnswer) {
+            losesAnswer = false
+            throw HttpTransportException("lost")
+        }
+        return HttpJsonAnswer(200, """{"secret":"${key(keys)}"}""")
+    }
+
+    val keyRequests get() = asked.count { it == "/v1/key" }
+
+    /** As a day with no file. */
+    fun aDayLater() = first.clear()
+
+    fun key(number: Int) = "key-number-$number-of-the-desk"
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class HostedPlaceControllerTest {
+    init {
+        Metrics.install(emptyList())
+    }
+
+    private val desk = StandInDesk()
+    private val vault = MemoryVault()
+    private val allowed = MutableStateFlow(true)
+    private val links = mutableListOf<String>()
+    private var made = 0
+
+    private fun source() = UploadSource().apply {
+        snapshot.value = snapshot.value.copy(info = snapshot.value.info?.copy(thing = THING))
+        target = UploadTarget(on = false, complete = false, gen = 0, publicEndpoint = "")
+        mobility = ThingMobility.FIXED
+        cell = CELL
+    }
+
+    private fun receipts() = PlaceReceipts(vault) { ByteArray(32) { made.toByte() }.also { made++ } }
+
+    private var scope: CoroutineScope? = null
+
+    /** A fresh start of the app over the same [vault], as after it was killed. */
+    private fun TestScope.app(source: UploadSource, offers: Boolean = true): DeviceConfigController {
+        scope?.cancel()
+        val scope = CoroutineScope(backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext[Job]) + UnconfinedTestDispatcher(testScheduler))
+        this@HostedPlaceControllerTest.scope = scope
+        val ports = HostedPlacePorts(PlaceDesk(HostedPlace.DEVELOPMENT, desk), receipts(), allowed)
+        return DeviceConfigController(
+            scope,
+            source,
+            MutableStateFlow(DetailLevel.SIMPLE),
+            templates = MutableStateFlow(emptyList()),
+            nowEpochS = { NOW_S },
+            time = testTimeSource,
+            place = ports.takeIf { offers },
+        )
+    }
+
+    private fun TestScope.opened(source: UploadSource) = app(source).also { it.showUpload(true) }
+
+    private val DeviceConfigController.step get() = state.value.place.step
+
+    /** The tap that opens the page, and the yes of the person there. */
+    private fun DeviceConfigController.page(yes: Boolean = true) {
+        openPlacePage(PlaceLanguage.ENGLISH) { links.add(it) }
+        placeInFront(false)
+        if (yes) desk.sayYes(links.last())
+    }
+
+    private fun UploadSource.secrets() = sent.mapNotNull { it[ConfigFields.UP_S3_SECRET] }
+
+    /** Nobody finds a key or a receipt where a person or a log could. */
+    private fun assertPrivate(c: DeviceConfigController) {
+        val seen = c.state.value.toString() + c.dialog.value
+        assertFalse("of-the-desk" in seen, "the key")
+        vault.texts.values.forEach { text -> assertFalse(text.split(' ')[1] in seen, "the receipt") }
+        assertFalse(links.any { it in seen }, "the link")
+    }
+
+    @Test
+    fun theSwitchInTheCodeIsOffAndThenNothingIsAskedOrShown() = runTest {
+        assertFalse(OFFERS_HOSTED_PLACE, "this goes on with the sentence of the privacy policy, in a pull request of its own")
+        val c = app(source(), offers = false)
+        c.showUpload(true)
+        c.page(yes = false.also { links += "" })
+        c.goOnWithPlace()
+        advanceTimeBy(60_000)
+        assertNull(c.step)
+        assertEquals(emptyList(), desk.asked)
+        assertEquals(emptyMap(), vault.texts)
+    }
+
+    @Test
+    fun theWholeWayWithNothingTyped() = runTest {
+        val source = source()
+        val c = opened(source)
+        assertEquals(HostedPlaceState(PlaceStep.OFFER, "0c13"), c.state.value.place)
+        assertEquals(listOf("/v1/state"), desk.asked)
+        c.page()
+        assertEquals(PlaceStep.PAGE, c.step)
+        assertTrue(links.single().startsWith("https://place-dev.opensensor.space/#proof=") && links.single().endsWith("&end=0c13&lang=en"))
+        c.placeInFront(true)
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.ON, c.step)
+        assertNull(c.dialog.value, "the yes on the page is the yes")
+        assertEquals("1", source.sent.last()[ConfigFields.UP_ON])
+        assertEquals(mapOf(ConfigFields.UP_ON to "0"), source.sent.first(), "upload is off while the target changes")
+        assertEquals(listOf(desk.key(1)), source.secrets())
+        assertTrue(source.sent.single { ConfigFields.UP_S3_SECRET in it }.let { it[ConfigFields.UP_S3_KEY_ID] == THING && it[ConfigFields.UP_COMMIT] == "1" })
+        assertTrue(source.sentOn.all { it == TransportKind.BLE })
+        val target = checkNotNull(source.target)
+        assertTrue(target.on == true && target.holds(HostedPlace.DEVELOPMENT.draft(THING)))
+        assertPrivate(c)
+
+        // The receipt stays until the first file is there.
+        assertEquals(1, vault.texts.size)
+        source.status = source.status.copy(state = UploadState.IDLE, lastOk = NOW_S)
+        c.retryUploadRead()
+        advanceTimeBy(1_000)
+        assertEquals(emptyMap(), vault.texts)
+        assertEquals(1, desk.keyRequests)
+    }
+
+    @Test
+    fun onlyASensorThatCanHaveAPlaceIsAskedFor() = runTest {
+        val cases = mapOf<String, (UploadSource) -> Unit>(
+            "moving" to { it.mobility = ThingMobility.MOVING },
+            "a board that does not say" to { it.mobility = null },
+            "no cell" to { it.cell = "" },
+            "old firmware" to { it.target = it.target?.copy(publicEndpoint = null) },
+            "no upload" to { it.target = null },
+            "a store of its own" to { it.commitFromAnotherLink("mine") },
+            "a store of its own that lost its keys" to {
+                it.commitFromAnotherLink("mine")
+                it.target = it.target?.copy(complete = false)
+            },
+            "no name" to { it.snapshot.value = it.snapshot.value.copy(info = it.snapshot.value.info?.copy(thing = null)) },
+        )
+        for ((name, change) in cases) {
+            val c = opened(source().also(change))
+            advanceTimeBy(60_000)
+            assertNull(c.step, name)
+            assertEquals(emptyList(), desk.asked, name)
+        }
+        val c = app(source())
+        advanceTimeBy(60_000)
+        assertEquals(emptyList(), desk.asked, "the card is not open")
+        allowed.value = false
+        c.showUpload(true)
+        advanceTimeBy(60_000)
+        assertEquals(emptyList(), desk.asked, "the requests to the internet are off")
+        allowed.value = true
+        assertEquals(PlaceStep.OFFER, c.step)
+        allowed.value = false
+        assertNull(c.step)
+    }
+
+    @Test
+    fun theButtonIsThereOnlyWhenTheDeskSaysThatItIsOpen() = runTest {
+        for ((state, step) in listOf("open" to PlaceStep.OFFER, "full" to PlaceStep.FULL, "closed" to null, "other" to null)) {
+            desk.state = state
+            val c = opened(source())
+            assertEquals(step, c.step, state)
+            advanceTimeBy(600_000)
+            assertEquals(1, desk.asked.size, "$state is asked once")
+            desk.asked.clear()
+        }
+        desk.offline = true
+        assertNull(opened(source()).step)
+        assertEquals(emptyMap(), vault.texts, "nobody tapped")
+    }
+
+    @Test
+    fun aPersonWhoDidNotSayYesOpensTheSamePageAgain() = runTest {
+        val source = source()
+        val c = opened(source)
+        c.page(yes = false)
+        c.placeInFront(true)
+        assertEquals(PlaceStep.REFUSED, c.step)
+        assertEquals(1, desk.keyRequests)
+        // Coming back once more asks nothing by itself.
+        c.placeInFront(false)
+        c.placeInFront(true)
+        assertEquals(1, desk.keyRequests)
+        c.page()
+        assertEquals(links[0], links[1], "the same receipt")
+        c.placeInFront(true)
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.ON, c.step)
+    }
+
+    @Test
+    fun withNoNetworkItTriesAgainByItselfAndThenByATap() = runTest {
+        val c = opened(source())
+        c.page()
+        desk.offline = true
+        c.placeInFront(true)
+        assertEquals(PlaceStep.WAITING, c.step)
+        advanceTimeBy(600_000)
+        assertEquals(PlaceStep.NO_ANSWER, c.step)
+        assertEquals(HostedPlaceController.PAUSES_S.size + 1, desk.keyRequests)
+        advanceTimeBy(3_600_000)
+        assertEquals(HostedPlaceController.PAUSES_S.size + 1, desk.keyRequests, "it ends")
+        desk.offline = false
+        c.goOnWithPlace()
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.ON, c.step)
+    }
+
+    @Test
+    fun aTapDoesNotWaitForThePause() = runTest {
+        val c = opened(source())
+        c.page()
+        desk.offline = true
+        c.placeInFront(true)
+        advanceTimeBy(25_000)
+        assertEquals(PlaceStep.WAITING, c.step)
+        desk.offline = false
+        c.goOnWithPlace()
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.ON, c.step)
+        val asked = desk.keyRequests
+        advanceTimeBy(600_000)
+        assertEquals(asked, desk.keyRequests, "the old pause asks no more")
+    }
+
+    /** The desk made the key and its answer never came. Its next word is that there is none. */
+    @Test
+    fun aLostAnswerEndsWithANewYesAndANewKey() = runTest {
+        val source = source()
+        val c = opened(source)
+        c.page()
+        desk.losesAnswer = true
+        c.placeInFront(true)
+        advanceTimeBy(10_000)
+        assertEquals(PlaceStep.REFUSED, c.step)
+        c.page()
+        c.placeInFront(true)
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.ON, c.step)
+        assertEquals(listOf(desk.key(2)), source.secrets())
+    }
+
+    @Test
+    fun theAppIsKilledWhileThePageIsOpen() = runTest {
+        val source = source()
+        opened(source).page()
+        val c = opened(source)
+        assertEquals(PlaceStep.PAGE, c.step)
+        assertEquals(0, desk.keyRequests, "the person goes on by a tap")
+        c.goOnWithPlace()
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.ON, c.step)
+        assertEquals(1, made, "one receipt")
+    }
+
+    @Test
+    fun theAppIsKilledAfterTheKeyCame() = runTest {
+        val source = source()
+        val first = opened(source)
+        first.page()
+        source.gate = CompletableDeferred()
+        first.placeInFront(true)
+        assertEquals(PlaceStep.SENDING, first.step)
+        source.gate = null
+        val c = opened(source)
+        assertEquals(PlaceStep.PAGE, c.step)
+        c.goOnWithPlace()
+        assertEquals(PlaceStep.REFUSED, c.step)
+        c.page()
+        c.placeInFront(true)
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.ON, c.step)
+        assertEquals(listOf(desk.key(2)), source.secrets())
+    }
+
+    @Test
+    fun theDeskSaysThatItClosedOrIsFullToSomebodyWhoStarted() = runTest {
+        opened(source()).page(yes = false)
+        for ((state, step) in listOf("closed" to PlaceStep.CLOSED, "full" to PlaceStep.FULL, "open" to PlaceStep.PAGE)) {
+            desk.state = state
+            assertEquals(step, opened(source()).step, state)
+        }
+        desk.offline = true
+        assertEquals(PlaceStep.NO_ANSWER, opened(source()).step)
+    }
+
+    /** The desk gives the key once, so the app asks for it only when the board could take it. */
+    @Test
+    fun withoutPairedBluetoothNoKeyIsAskedFor() = runTest {
+        val cases = mapOf<PlaceStep, (UploadSource) -> Unit>(
+            PlaceStep.NEEDS_BLUETOOTH to { it.snapshot.value = it.snapshot.value.copy(transport = TransportKind.LAN) },
+            PlaceStep.NEEDS_PAIRING to { s -> s.snapshot.value = s.snapshot.value.let { it.copy(config = it.config?.copy(config = it.config!!.config.copy(ble = it.config!!.config.ble?.copy(pair = "none")))) } },
+        )
+        for ((step, change) in cases) {
+            val source = source()
+            val good = source.snapshot.value
+            val c = opened(source)
+            c.page()
+            change(source)
+            val asked = desk.keyRequests
+            c.placeInFront(true)
+            advanceTimeBy(11_000)
+            assertEquals(step, c.step)
+            assertEquals(asked, desk.keyRequests, "$step")
+            source.snapshot.value = good
+            c.goOnWithPlace()
+            advanceTimeBy(1_000)
+            assertEquals(PlaceStep.ON, c.step, "$step")
+        }
+    }
+
+    @Test
+    fun aLinkThatComesBackSoonIsWaitedFor() = runTest {
+        val source = source()
+        val ready = source.snapshot.value
+        val c = opened(source)
+        c.page()
+        source.snapshot.value = ready.copy(connection = ConnectionState.Disconnected)
+        c.placeInFront(true)
+        advanceTimeBy(5_000)
+        assertEquals(0, desk.keyRequests)
+        source.snapshot.value = ready
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.ON, c.step)
+    }
+
+    @Test
+    fun bluetoothLostBeforeTheBoardHasTheKeyGoesOnWithTheSameKey() = runTest {
+        val source = source()
+        val ready = source.snapshot.value
+        val c = opened(source)
+        c.page()
+        source.gate = CompletableDeferred()
+        c.placeInFront(true)
+        assertEquals(PlaceStep.SENDING, c.step)
+        source.snapshot.value = ready.copy(connection = ConnectionState.Disconnected)
+        assertEquals(PlaceStep.NEEDS_BLUETOOTH, c.step)
+        assertPrivate(c)
+        source.gate = null
+        source.snapshot.value = ready
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.NEEDS_BLUETOOTH, c.step, "the person goes on")
+        c.goOnWithPlace()
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.ON, c.step)
+        assertEquals(listOf(desk.key(1)), source.secrets())
+        assertEquals(1, desk.keyRequests)
+    }
+
+    @Test
+    fun aKeyNeverGoesToAnotherSensor() = runTest {
+        val source = source()
+        val c = opened(source)
+        c.page()
+        source.gate = CompletableDeferred()
+        c.placeInFront(true)
+        source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Disconnected)
+        source.gate = null
+        source.snapshot.value = source().snapshot.value.let { it.copy(address = "BB", info = it.info?.copy(thing = OTHER)) }
+        advanceTimeBy(1_000)
+        assertEquals(HostedPlaceState(PlaceStep.OFFER, "0c14"), c.state.value.place)
+        c.goOnWithPlace()
+        advanceTimeBy(1_000)
+        assertEquals(emptyList(), source.secrets())
+        assertEquals(1, desk.keyRequests)
+    }
+
+    @Test
+    fun aBoardThatRefusesTheSettingsEndsTheKey() = runTest {
+        val source = source()
+        val c = opened(source)
+        c.page()
+        source.failOn = ConfigFields.UP_S3_SECRET to DeviceErrorException.of(Frame.Error(Opcode.SET_CONFIG, ProtocolError.INVALID_CONFIG.code, "up.prefix"))
+        c.placeInFront(true)
+        advanceTimeBy(60_000)
+        assertEquals(PlaceStep.NOT_TAKEN, c.step)
+        assertFalse(source.target?.on == true)
+        c.goOnWithPlace()
+        assertEquals(PlaceStep.REFUSED, c.step, "the key is gone from the phone")
+        c.page()
+        c.placeInFront(true)
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.ON, c.step)
+    }
+
+    /** The commit arrived and its answer did not. The target read back says it all. */
+    @Test
+    fun aLostAnswerOfTheBoardIsReadBack() = runTest {
+        val source = source()
+        val c = opened(source)
+        c.page()
+        source.silentOn = ConfigFields.UP_COMMIT
+        c.placeInFront(true)
+        advanceTimeBy(60_000)
+        assertEquals(PlaceStep.ON, c.step)
+        assertEquals(1, source.secrets().size)
+    }
+
+    @Test
+    fun anotherTargetOnTheBoardGetsNoUpload() = runTest {
+        val source = source()
+        val c = opened(source)
+        c.page()
+        source.afterWrite = { if (ConfigFields.UP_COMMIT in it) source.commitFromAnotherLink("other") }
+        c.placeInFront(true)
+        advanceTimeBy(60_000)
+        assertNotEquals(PlaceStep.ON, c.step)
+        assertEquals(false, source.target?.on)
+        assertTrue(source.sent.none { it[ConfigFields.UP_ON] == "1" })
+    }
+
+    /** The target changes after the board had the key and before upload goes on, so the normal question comes. */
+    @Test
+    fun aTargetThatIsNotTheOneJustSetAsksTheNormalQuestion() = runTest {
+        val source = source()
+        val c = opened(source)
+        c.page()
+        // The read after the commit sees this phone's target, and the next one another.
+        var reads = 0
+        source.afterWrite = { if (ConfigFields.UP_COMMIT in it) reads = 1 }
+        source.beforeTargetRead = { if (reads > 0 && reads++ == 2) source.target = source.target?.copy(prefix = "other") }
+        c.placeInFront(true)
+        advanceTimeBy(60_000)
+        assertIs<DeviceConfigDialog.UploadConsent>(c.dialog.value)
+        assertNull(c.step)
+        assertEquals(false, source.target?.on)
+    }
+
+    @Test
+    fun aSensorThatMovesByNowGetsNothing() = runTest {
+        val source = source()
+        val c = opened(source)
+        c.page()
+        source.mobility = ThingMobility.MOVING
+        c.placeInFront(true)
+        advanceTimeBy(60_000)
+        assertEquals(PlaceStep.NOT_FOR_THIS, c.step)
+        assertEquals(emptyList(), source.sent)
+    }
+
+    @Test
+    fun aTestOnTheBoardGoesFirst() = runTest {
+        val source = source()
+        val c = opened(source)
+        c.page()
+        val free = source.status
+        source.status = free.copy(test = UploadTest(state = UploadTestState.RUNNING))
+        c.placeInFront(true)
+        advanceTimeBy(60_000)
+        assertEquals(PlaceStep.TEST_WAITS, c.step)
+        assertEquals(emptyList(), source.sent)
+        source.status = free
+        c.goOnWithPlace()
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.ON, c.step)
+        assertEquals(1, desk.keyRequests)
+    }
+
+    @Test
+    fun aPhoneThatCannotKeepTheReceiptOpensNoPage() = runTest {
+        val c = opened(source())
+        vault.fails = true
+        c.openPlacePage(PlaceLanguage.ENGLISH) { links.add(it) }
+        assertEquals(PlaceStep.NO_STORE, c.step)
+        assertEquals(emptyList(), links)
+        vault.fails = false
+        c.openPlacePage(PlaceLanguage.ENGLISH) { throw IllegalStateException("no app for $it") }
+        assertEquals(PlaceStep.NO_BROWSER, c.step)
+        c.openPlacePage(PlaceLanguage.ENGLISH) { false }
+        assertEquals(PlaceStep.NO_BROWSER, c.step)
+        c.page()
+        assertEquals(PlaceStep.PAGE, c.step)
+    }
+
+    @Test
+    fun theOtherAnswersOfTheDeskHaveAStepOfTheirOwn() = runTest {
+        val c = opened(source())
+        c.page()
+        desk.overrides = HttpJsonAnswer(429, """{"error":"slow"}""")
+        c.placeInFront(true)
+        assertEquals(PlaceStep.SLOW, c.step)
+        advanceTimeBy(59_000)
+        assertEquals(1, desk.keyRequests, "a minute")
+        desk.overrides = HttpJsonAnswer(400, """{"error":"input"}""")
+        advanceTimeBy(2_000)
+        assertEquals(PlaceStep.FAULT, c.step)
+    }
+
+    /** `last_ok` from before, or a file that went to another place, keeps the receipt. */
+    @Test
+    fun theReceiptGoesWithTheFirstFileAfterTheKeyOnly() = runTest {
+        for ((name, file) in mapOf<String, (UploadSource) -> Unit>(
+            "a file" to { s -> s.status = s.status.copy(lastOk = NOW_S + 1) },
+            "a test" to { s -> s.status = s.status.copy(test = UploadTest(UploadTestState.DONE, UploadTestResult.OK, at = NOW_S + 1)) },
+        )) {
+            val source = source()
+            source.status = source.status.copy(lastOk = NOW_S, test = UploadTest(UploadTestState.DONE, UploadTestResult.OK, at = NOW_S))
+            val c = opened(source)
+            c.page()
+            c.placeInFront(true)
+            advanceTimeBy(1_000)
+            assertEquals(PlaceStep.ON, c.step, name)
+            c.retryUploadRead()
+            advanceTimeBy(1_000)
+            assertEquals(1, vault.texts.size, "$name was there before")
+            val here = source.target
+            file(source)
+            source.commitFromAnotherLink("mine")
+            c.retryUploadRead()
+            advanceTimeBy(1_000)
+            assertEquals(1, vault.texts.size, "$name went elsewhere")
+            source.target = here
+            // The app was closed in between.
+            opened(source)
+            advanceTimeBy(1_000)
+            assertEquals(emptyMap(), vault.texts, name)
+            desk.aDayLater()
+        }
+    }
+
+    @Test
+    fun aKeyThatHasEndedSaysSoAndGivesANewOneOnlyBeforeTheFirstFile() = runTest {
+        val source = source()
+        val first = opened(source)
+        first.page()
+        first.placeInFront(true)
+        advanceTimeBy(1_000)
+        source.status = source.status.copy(state = UploadState.STOPPED, err = UploadError.AUTH, code = "InvalidAccessKeyId")
+        assertEquals(PlaceStep.PAGE, opened(source).step, "the receipt is still good")
+        vault.texts.clear()
+        desk.asked.clear()
+        assertEquals(PlaceStep.ENDED, opened(source).step)
+        assertEquals(emptyList(), desk.asked)
+    }
+
+    @Test
+    fun theSentenceGoesWithTheCardAndAPlaceInUseShowsNothing() = runTest {
+        val source = source()
+        val c = opened(source)
+        c.page()
+        c.placeInFront(true)
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.ON, c.step)
+        c.showUpload(false)
+        assertNull(c.step)
+        desk.asked.clear()
+        c.showUpload(true)
+        advanceTimeBy(60_000)
+        assertNull(c.step)
+        assertEquals(emptyList(), desk.asked)
+    }
+}

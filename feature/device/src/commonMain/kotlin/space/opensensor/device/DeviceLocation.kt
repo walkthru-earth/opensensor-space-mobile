@@ -80,6 +80,9 @@ data class DeviceLocationState(
     /** Setup may finish. The board stores a cell, or the Thing moves and takes no configured cell. */
     val located: Boolean get() = saved || mobility == ThingMobility.MOVING
 
+    /** Page 1 says that the Thing is set to Fixed and has a cell, which a place from the desk needs ([HostedPlace]). */
+    val fixedInPlace: Boolean get() = mobility == ThingMobility.FIXED && storedCell.isNotEmpty()
+
     /** A moving Thing without a receiver writes rows with no location (#263). */
     val movingWithoutGnss: Boolean get() = mobility == ThingMobility.MOVING && !gnssReceiver
 

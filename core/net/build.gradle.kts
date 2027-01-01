@@ -2,7 +2,7 @@
 // `RangeSource` over an `HttpRangeEngine` (one GET with Range, If-Range and If-None-Match).
 // `CachedRangeSource` keeps the fetched blocks in a `BlockCache` on disk inside the rebuildable cache
 // quota (#94). `jvmMain` binds the engine to OkHttp 5 for Android and the JVM. `iosMain` binds it to
-// NSURLSession.
+// NSURLSession. `HttpJsonEngine` is one small JSON request and its answer, for the phones.
 plugins {
     id("opensensor.kmp.library")
 }

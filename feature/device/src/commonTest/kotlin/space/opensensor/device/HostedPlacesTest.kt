@@ -1,0 +1,189 @@
+package space.opensensor.device
+
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
+import space.opensensor.data.protocol.S3Flavor
+import space.opensensor.data.protocol.S3Style
+import space.opensensor.data.protocol.UploadDraft
+import space.opensensor.data.protocol.UploadKind
+import space.opensensor.net.HttpJsonAnswer
+import space.opensensor.net.HttpJsonEngine
+import space.opensensor.net.HttpTransportException
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+private const val THING = "123e4567-e89b-12d3-a456-426614174000"
+private const val RECEIPT = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+private const val SECRET = "example-key-of-the-desk"
+private val receipt = PlaceReceipt.of(ByteArray(32) { it.toByte() })
+
+/** The places, the receipt, the link and the answers of docs/desk.md in walkthru-earth/opensensor-registry. */
+class HostedPlacesTest {
+    @Test
+    fun thePlacesAreThoseOfTheContract() {
+        fun place(endpoint: String, prefix: String, hostUrl: String, sourceUrl: String) = UploadDraft(
+            UploadKind.S3, S3Flavor.GENERIC, endpoint = endpoint, publicEndpoint = "https://data.source.coop", region = "us-west-2", bucket = "walkthru-earth",
+            style = S3Style.PATH, prefix = prefix, hostName = "Source Cooperative", hostUrl = hostUrl, sourceUrl = sourceUrl,
+        )
+        assertEquals(
+            place("https://upload.opensensor.space", "opensensor-space/dev", "https://source.coop/walkthru-earth/opensensor-space", "https://registry.opensensor.space/#$THING"),
+            HostedPlace.PRODUCTION.draft(THING),
+        )
+        assertEquals(
+            place("https://upload-dev.opensensor.space", "opensensor-space-dev/dev", "https://source.coop/walkthru-earth/opensensor-space-dev", "https://github.com/walkthru-earth/opensensor-registry/blob/main/docs/environments.md"),
+            HostedPlace.DEVELOPMENT.draft(THING),
+        )
+        assertEquals(listOf("https://place.opensensor.space", "https://place-dev.opensensor.space"), HostedPlace.entries.map { it.desk })
+        assertEquals(HostedPlace.PRODUCTION.draft(THING), UploadPreset.hostedDraft(THING), "the typed key goes to the same place")
+        assertTrue(HostedPlace.entries.all { UploadPreset.atWalkthru(it.draft(THING)) && UploadPreset.atGateway(it.draft(THING)) })
+    }
+
+    @Test
+    fun theReceiptAndTheLinkAreThoseOfTheContract() {
+        assertEquals(RECEIPT, receipt.text)
+        assertEquals(
+            "https://place.opensensor.space/ar-EG/#proof=bb8df6b0d537e83c96c590e49413eb1399215ddb9cf6f2ac17e43e4bf9217ab3&end=4000&lang=ar-EG",
+            HostedPlace.PRODUCTION.page(THING, receipt, PlaceLanguage.ARABIC),
+        )
+        val english = HostedPlace.DEVELOPMENT.page(THING, receipt, PlaceLanguage.ENGLISH)
+        assertTrue(english.startsWith("https://place-dev.opensensor.space/#proof=") && english.endsWith("&end=4000&lang=en"))
+        assertFalse(THING in english || RECEIPT in english)
+        assertFailsWith<IllegalArgumentException> { PlaceReceipt.of(ByteArray(31)) }
+        assertNull(PlaceReceipt.parse("$RECEIPT="))
+    }
+
+    @Test
+    fun nothingPrintsAReceiptOrAKey() {
+        val key = PlaceKey(SECRET)
+        val draft = HostedPlace.PRODUCTION.draft(THING).copy(secret = SECRET)
+        for (text in listOf("$receipt", "${PlaceTry(receipt)}", "$key", "${KeyAnswer.Given(key)}", "$draft", "${HostedPlaceState(PlaceStep.PAGE, "4000")}")) {
+            assertFalse(RECEIPT in text || SECRET in text || THING in text, text)
+        }
+    }
+
+    private class Engine(var answer: suspend () -> HttpJsonAnswer) : HttpJsonEngine {
+        val sent = mutableListOf<Pair<String, String?>>()
+
+        override suspend fun send(url: String, json: String?): HttpJsonAnswer {
+            sent += url to json
+            return answer()
+        }
+    }
+
+    @Test
+    fun theDeskIsAskedForItsStateWithNothingInTheRequest() = runTest {
+        val engine = Engine { HttpJsonAnswer(200, """{"state":"open"}""") }
+        val desk = PlaceDesk(HostedPlace.PRODUCTION, engine)
+        assertEquals(DeskState.OPEN, desk.state())
+        assertEquals(listOf<Pair<String, String?>>("https://place.opensensor.space/v1/state" to null), engine.sent)
+        for ((status, body, state) in listOf(
+            Triple(200, """{"state":"full"}""", DeskState.FULL),
+            Triple(200, """{"state":"closed"}""", DeskState.CLOSED),
+            Triple(200, """{"state":"other"}""", DeskState.UNKNOWN),
+            Triple(200, "{}", DeskState.UNKNOWN),
+            Triple(503, """{"state":"open"}""", DeskState.UNKNOWN),
+            Triple(200, "<html>", DeskState.UNKNOWN),
+            Triple(200, "[]", DeskState.UNKNOWN),
+            Triple(503, """{"error":"again"}""", DeskState.UNKNOWN),
+        )) {
+            engine.answer = { HttpJsonAnswer(status, body) }
+            assertEquals(state, desk.state(), body)
+        }
+        engine.answer = { throw HttpTransportException("down") }
+        assertEquals(DeskState.UNKNOWN, desk.state())
+    }
+
+    @Test
+    fun eachAnswerMeansWhatTheContractSays() = runTest {
+        val engine = Engine { HttpJsonAnswer(200, """{"secret":"$SECRET"}""") }
+        val desk = PlaceDesk(HostedPlace.DEVELOPMENT, engine)
+        assertEquals(SECRET, assertIs<KeyAnswer.Given>(desk.key(THING, receipt)).key.text)
+        assertEquals(listOf<Pair<String, String?>>("https://place-dev.opensensor.space/v1/key" to """{"thing":"$THING","receipt":"$RECEIPT"}"""), engine.sent)
+        for ((status, body, answer) in listOf(
+            Triple(403, """{"error":"refused"}""", KeyAnswer.Refused), Triple(400, """{"error":"input"}""", KeyAnswer.Wrong),
+            Triple(429, """{"error":"slow"}""", KeyAnswer.Slow), Triple(503, """{"error":"again"}""", KeyAnswer.Nothing),
+            // A page of Cloudflare or of a hotel, and answers that no version of the contract has.
+            Triple(403, "<html>", KeyAnswer.Nothing), Triple(403, """{"error":"origin"}""", KeyAnswer.Nothing), Triple(429, "error code: 1015", KeyAnswer.Nothing),
+            Triple(200, "{}", KeyAnswer.Nothing), Triple(200, """{"secret":""}""", KeyAnswer.Nothing), Triple(200, """{"secret":12345678}""", KeyAnswer.Nothing),
+            Triple(200, """{"secret":"with a\nline"}""", KeyAnswer.Nothing), Triple(302, "{}", KeyAnswer.Nothing),
+        )) {
+            engine.answer = { HttpJsonAnswer(status, body) }
+            assertEquals(answer, desk.key(THING, receipt), "$status $body")
+        }
+        engine.answer = { throw IllegalStateException(RECEIPT) }
+        assertEquals(KeyAnswer.Nothing, desk.key(THING, receipt))
+    }
+
+    @Test
+    fun twoRequestsForAKeyNeverRunAtOnce() = runTest {
+        var running = 0
+        var most = 0
+        val desk = PlaceDesk(
+            HostedPlace.PRODUCTION,
+            Engine {
+                most = maxOf(most, ++running)
+                yield()
+                running--
+                HttpJsonAnswer(403, """{"error":"refused"}""")
+            },
+        )
+        List(3) { async(start = CoroutineStart.UNDISPATCHED) { desk.key(THING, receipt) } }.forEach { it.await() }
+        assertEquals(1, most)
+    }
+
+    @Test
+    fun aReceiptIsMadeOnceAndStaysUntilItIsRemoved() = runTest {
+        val vault = MemoryVault()
+        var made = 0
+        val receipts = PlaceReceipts(vault) { ByteArray(32) { made.toByte() }.also { made++ } }
+        assertNull(receipts.find(THING)?.kept)
+        val first = receipts.findOrMake(THING)
+        assertEquals(first, receipts.findOrMake(THING))
+        assertEquals(1, made)
+        assertNotEquals(first, receipts.findOrMake(THING.dropLast(1) + "1"), "one for each sensor")
+        for (sent in listOf(PlaceTry.Sent(null, null), PlaceTry.Sent(5, null), PlaceTry.Sent(null, 6), PlaceTry.Sent(5, 6))) {
+            val kept = checkNotNull(first).copy(sent = sent)
+            assertTrue(receipts.keep(THING, kept))
+            assertEquals(kept, receipts.find(THING)?.kept)
+        }
+        assertTrue(receipts.remove(THING))
+        assertNull(receipts.find(THING)?.kept)
+    }
+
+    /** A second receipt would get no key for a day, so a store that fails once must not lead to one. */
+    @Test
+    fun aStoreThatFailsMakesNoNewReceipt() = runTest {
+        val vault = MemoryVault()
+        val receipts = PlaceReceipts(vault) { ByteArray(32) }
+        val first = receipts.findOrMake(THING)
+        vault.fails = true
+        assertNull(receipts.find(THING))
+        assertNull(receipts.findOrMake(THING))
+        assertFalse(receipts.keep(THING, checkNotNull(first)))
+        assertFalse(receipts.remove(THING))
+        vault.fails = false
+        assertEquals(first, receipts.findOrMake(THING))
+        vault.texts[THING] = "another app"
+        assertNull(receipts.find(THING)?.kept)
+    }
+}
+
+/** The encrypted store of a phone. Its errors hold what a careless one could print. */
+internal class MemoryVault : PlaceVault {
+    val texts = mutableMapOf<String, String>()
+    var fails = false
+
+    private fun check(thing: String) = check(!fails) { "$thing ${texts[thing]}" }
+
+    override suspend fun read(thing: String): String? = check(thing).let { texts[thing] }
+    override suspend fun write(thing: String, text: String) = check(thing).also { texts[thing] = text }
+    override suspend fun remove(thing: String) = check(thing).also { texts.remove(thing) }
+}

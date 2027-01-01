@@ -171,7 +171,8 @@ sealed interface DeviceConfigDialog {
  * connect, so Android leaves it off.
  *
  * [countryOf] names the country of a drafted cell offline, from the bundled boundaries. Its answer
- * fills only an empty country, never the owner's. [time] is a clock that no one sets, for a time limit.
+ * fills only an empty country, never the owner's. [time] is a clock that no one sets, for a time limit. [place] is
+ * null while the app offers no hosted place by itself ([OFFERS_HOSTED_PLACE]).
  */
 class DeviceConfigController(
     private val scope: CoroutineScope,
@@ -185,6 +186,7 @@ class DeviceConfigController(
     time: TimeSource = TimeSource.Monotonic,
     private val refusals: RefusedConfirmations? = null,
     sights: StateFlow<Map<String, GpsSight>> = GpsSights.shared.all,
+    place: HostedPlacePorts? = null,
 ) {
     private val location = MutableStateFlow(DeviceLocationState())
     private val site = MutableStateFlow(DeviceSiteState())
@@ -241,6 +243,8 @@ class DeviceConfigController(
 
     private val pointer = MutableStateFlow<DeviceConfigPointer?>(null)
 
+    private val placeState = MutableStateFlow(HostedPlaceState())
+
     private val forms = combine(location, site, board, phoneFix, upload.state, ::Forms)
 
     /** A store that cannot be read counts as nothing confirmed, so at worst the warning shows once more. */
@@ -255,8 +259,9 @@ class DeviceConfigController(
         },
         refusedConfirmed,
         sights,
-    ) { drawn, confirmed, seen ->
-        drawn.copy(refusedConfirmed = confirmed?.at(drawn.upload.stored?.gen), gps = drawn.snapshot.info?.thing?.let(seen::get))
+        placeState,
+    ) { drawn, confirmed, seen, place ->
+        drawn.copy(place = place, refusedConfirmed = confirmed?.at(drawn.upload.stored?.gen), gps = drawn.snapshot.info?.thing?.let(seen::get))
     }.stateIn(scope, SharingStarted.Eagerly, DeviceConfigUiState(source.snapshot.value))
 
     /** Keeps the GPS line up to date, and the cell the area map offers from the same read. */
@@ -353,6 +358,23 @@ class DeviceConfigController(
     }
 
     private val now: DeviceConfigUiState get() = DeviceConfigUiState(source.snapshot.value, state.value.level)
+
+    private val hosted = place?.let { HostedPlaceController(scope, it, state, { now }, upload, ::askUpload, placeState) }
+
+    /** Opens the page of the desk in the browser of the phone ([HostedPlaceController.openPage]). */
+    fun openPlacePage(language: PlaceLanguage, open: (link: String) -> Boolean) {
+        hosted?.openPage(language, open)
+    }
+
+    /** Asks the desk for the key, or sends the key that is here to the board. */
+    fun goOnWithPlace() {
+        hosted?.goOn()
+    }
+
+    /** The app is in front, or is not any more. After the page it goes on by itself. */
+    fun placeInFront(front: Boolean) {
+        if (front) hosted?.cameBack() else hosted?.wentAway()
+    }
 
     fun refresh() {
         if (now.ready && now.isV2) {
@@ -1011,7 +1033,10 @@ class DeviceConfigController(
     }
 
     /** The Cloud upload card came on the screen or left it. Only while it shows does the app follow page 11. */
-    fun showUpload(shown: Boolean) = upload.show(shown)
+    fun showUpload(shown: Boolean) {
+        upload.show(shown)
+        hosted?.show(shown)
+    }
 
     /** The GPS line came on the screen or left it. Only while it shows is page 1 read again. */
     fun showGps(shown: Boolean) = gps.show(shown)
@@ -1049,7 +1074,9 @@ class DeviceConfigController(
      * Starts [start] once the owner said yes to the target the board holds now, when that needs one. A dialog
      * the owner opened during the read stays, so a confirm meant for it never starts an upload.
      */
-    private fun startUpload(start: UploadStart, agreed: UploadTarget? = null, tripsAgreed: Boolean = false) = upload.begin(start, agreed, tripsAgreed) { question ->
+    private fun startUpload(start: UploadStart, agreed: UploadTarget? = null, tripsAgreed: Boolean = false) = upload.begin(start, agreed, tripsAgreed, ::askUpload)
+
+    private fun askUpload(question: UploadQuestion) {
         val consent = DeviceConfigDialog.UploadConsent(question.start, question.target, question.trips)
         _dialog.compareAndSet(null, question.gap?.let { DeviceConfigDialog.UploadGap(it, question.target, question.trips) } ?: consent)
     }

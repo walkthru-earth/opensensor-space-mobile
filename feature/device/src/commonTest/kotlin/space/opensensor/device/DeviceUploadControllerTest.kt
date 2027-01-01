@@ -131,9 +131,12 @@ internal class UploadSource(transport: TransportKind = TransportKind.BLE, pair: 
     var receiver = false
     var locationFails = false
 
+    /** `location.cell` of page 1. */
+    var cell = ""
+
     override suspend fun readLocation(): DeviceConfig? {
         if (locationFails) throw error(ProtocolError.BUSY, "busy")
-        return mobility?.let { DeviceConfig(location = LocationConfig(cell = "", resolution = 8, country = "", gnssCellText = "".takeIf { receiver }), thing = ThingConfig(mobility = it.wire)) }
+        return mobility?.let { DeviceConfig(location = LocationConfig(cell = cell, resolution = 8, country = "", gnssCellText = "".takeIf { receiver }), thing = ThingConfig(mobility = it.wire)) }
     }
 
     override suspend fun writeLocation(patch: ConfigPatch): DeviceConfig? {
@@ -207,7 +210,11 @@ internal class UploadSource(transport: TransportKind = TransportKind.BLE, pair: 
     /** The snapshot still says busy after the next target reads, as on a phone right after a read of its own. */
     var busyAfterRead = false
 
+    /** Runs before each read of the target. */
+    var beforeTargetRead: () -> Unit = {}
+
     override suspend fun readUploadTarget(): UploadTarget? {
+        beforeTargetRead()
         if (busyAfterRead) snapshot.value = snapshot.value.copy(busy = true)
         if (targetSilent) kotlinx.coroutines.awaitCancellation()
         targetError?.let { throw it }

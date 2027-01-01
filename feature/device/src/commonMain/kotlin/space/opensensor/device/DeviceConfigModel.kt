@@ -131,6 +131,8 @@ data class DeviceConfigUiState(
     val refusedConfirmed: Long? = null,
     /** What the phone knows of the GPS receiver, null without one. */
     val gps: GpsSight? = null,
+    /** The way to a hosted place with nothing typed. Its step is null while the app offers none. */
+    val place: HostedPlaceState = HostedPlaceState(),
 ) {
     /** The store refused more files than the person confirmed. Firmware v0.1.0 does not count them. */
     val warnsOfRefused: Boolean get() = (upload.status?.refused ?: 0) > (refusedConfirmed ?: 0)

@@ -27,6 +27,9 @@ kotlin {
             // The Thing Collection preview of the Cloud upload card (#266), built from the owner site
             // and the upload target only.
             implementation(project(":core:stac"))
+            // The requests to the desk that gives a sensor its place (PlaceDesk).
+            api(project(":core:net"))
+            implementation(libs.kotlinx.serialization.json)
             api(project(":ui:designsystem"))
             // Shared action words such as Cancel.
             implementation(project(":ui:strings"))

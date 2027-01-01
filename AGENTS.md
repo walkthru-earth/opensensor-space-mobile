@@ -47,6 +47,8 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
   of a file's board template from its footer href on the firmware template host when nothing on the phone
   resolves it (`TemplateHrefs`, accepted only when its SHA-256 is the footer desc). One Settings switch
   turns all of them off (`docs/devices-and-discovery.md`). No analytics or accounts.
+  The two requests to the desk of Walkthru.Earth, which gives a Fixed sensor its place, are in the code and never leave while
+  `OFFERS_HOSTED_PLACE` is off. The owner turns it on, in one pull request with the sentence of the privacy policy.
 - The phone uploads nothing itself. The board uploads (firmware pages 8 to 12), to the owner's own object
   storage or to a place that Walkthru.Earth runs at source.coop, which hosts the files, for an owner who has none. What is there is
   public under CC BY 4.0. The target is set and changed only from the Cloud upload card of that device's
@@ -64,7 +66,10 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
 - Write keys (`up.s3.key_id`, `up.s3.secret`, `up.sc.key`, `up.az.sas`) pass through the phone only on
   their way to the board. They are typed by the owner, held in memory, sent only over bonded Bluetooth
   in pairing mode random or fixed, and never stored, logged or read back.
-  For a hosted place the key ID is the Thing UUID, which the app fills in, and the owner types the secret only.
+  For a hosted place the key ID is the Thing UUID, which the app fills in, and the owner types the secret only, or the desk
+  gives it to the app after the yes on its page. That yes is the consent for exactly the target set with it.
+  The receipt of that try is kept in the encrypted store of the phone alone, until the first file went up. Neither goes into a log,
+  a message, an exception, a saved state, the clipboard or a backup.
 - Location permission is foreground and approximate only, asked from "Near me" on Discover or "Use phone
   location" on the area map of setup and Device settings. The coarse fix becomes a resolution 8 cell in
   the platform adapter. It moves the map, and when no cell is chosen yet it becomes the drafted cell.
