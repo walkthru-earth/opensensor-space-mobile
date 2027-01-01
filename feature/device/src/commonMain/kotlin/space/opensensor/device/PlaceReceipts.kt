@@ -50,7 +50,7 @@ class VaultOfThisInstall(
  * board, with what page 11 said then, and tells the first file after it from older ones. [done] once that file went up. The
  * receipt stays all the same, as only it shows later that this phone got the place.
  */
-data class PlaceTry(val receipt: PlaceReceipt, val sent: Sent? = null, val done: Boolean = false) {
+data class PlaceTry(val receipt: PlaceReceipt, val sent: Sent? = null, val done: Boolean = false, val visits: PlaceVisits = PlaceVisits()) {
     /** `last_ok` and the time of the last test. */
     data class Sent(val lastOk: Long?, val testAt: Long?)
 }
@@ -94,11 +94,16 @@ class PlaceReceipts(private val vault: PlaceVault, private val random: () -> Byt
     suspend fun findOrMake(thing: String, place: HostedPlace): PlaceTry? {
         val found = find(thing, place) ?: return null
         found.kept?.takeIf { !it.done }?.let { return it }
-        return quietly { PlaceTry(found.kept?.receipt ?: PlaceReceipt.of(random())).also { vault.write(nameOf(thing, place), write(it)) } }
+        return quietly { PlaceTry(found.kept?.receipt ?: PlaceReceipt.of(random()), visits = found.kept?.visits ?: PlaceVisits()).also { vault.write(nameOf(thing, place), write(it)) } }
     }
 
     /** False when the store did not take it. */
     suspend fun keep(thing: String, place: HostedPlace, kept: PlaceTry): Boolean = quietly { vault.write(nameOf(thing, place), write(kept)) } != null
+
+    /** The board has the key of the last visit ([PlaceVisits.got]). */
+    suspend fun arrived(thing: String, place: HostedPlace) {
+        find(thing, place)?.kept?.let { keep(thing, place, it.copy(visits = it.visits.copy(got = true))) }
+    }
 
     /** The one store where a try of [thing] is not done yet. Null for none, for both and when the store fails. */
     suspend fun tried(thing: String): HostedPlace? = HostedPlace.entries.filter { find(thing, it)?.kept?.done == false }.singleOrNull()
@@ -171,7 +176,11 @@ class PlaceReceipts(private val vault: PlaceVault, private val random: () -> Byt
         null
     }
 
-    private fun write(kept: PlaceTry): String = listOfNotNull(FORM, kept.receipt.text, kept.sent?.let(::textOf), DONE.takeIf { kept.done }).joinToString(" ")
+    private fun write(kept: PlaceTry): String = listOfNotNull(FORM, kept.receipt.text, kept.visits.takeIf { it != PlaceVisits() }?.let(::textOf), kept.sent?.let(::textOf), DONE.takeIf { kept.done }).joinToString(" ")
+
+    private fun textOf(visits: PlaceVisits): String = "$VISITS${visits.count},${if (visits.got) 1 else 0},${visits.at ?: NONE},${visits.tripsAt ?: NONE}"
+
+    private fun visitsOf(text: String): PlaceVisits = text.removePrefix(VISITS).split(',').let { PlaceVisits(it.getOrNull(2)?.toLongOrNull(), it[0].toIntOrNull() ?: 0, it.getOrNull(1) == "1", it.getOrNull(3)?.toLongOrNull()) }
 
     private fun textOf(sent: PlaceTry.Sent): String = "${sent.lastOk ?: NONE} ${sent.testAt ?: NONE}"
 
@@ -179,10 +188,10 @@ class PlaceReceipts(private val vault: PlaceVault, private val random: () -> Byt
 
     /** Null for a text that no version of the app wrote. */
     private fun parse(text: String): PlaceTry? {
-        val parts = text.split(' ')
+        val (visits, parts) = text.split(' ').partition { it.startsWith(VISITS) }
         if (parts.size !in setOf(2, 4, 5) || parts[0] != FORM || (parts.size == 5 && parts[4] != DONE)) return null
         val receipt = PlaceReceipt.parse(parts[1]) ?: return null
-        return PlaceTry(receipt, if (parts.size == 2) null else sentOf(parts[2], parts[3]), done = parts.size == 5)
+        return PlaceTry(receipt, if (parts.size == 2) null else sentOf(parts[2], parts[3]), done = parts.size == 5, visits = visits.firstOrNull()?.let(::visitsOf) ?: PlaceVisits())
     }
 
     private companion object {
@@ -195,5 +204,8 @@ class PlaceReceipts(private val vault: PlaceVault, private val random: () -> Byt
         const val MOVED = "m"
         const val TURNS_ON = "u"
         const val LEFT = "left"
+
+        /** The start of the part with the visits. No receipt has this character. */
+        const val VISITS = "~"
     }
 }

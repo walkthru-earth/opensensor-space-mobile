@@ -388,7 +388,7 @@ class DeviceConfigController(
 
     private val look = place?.let { DeskLook(it, time) }
 
-    private val hosted = place?.let { HostedPlaceController(scope, it, checkNotNull(look), state, { now }, upload, stores, ::askUpload, placeState) }
+    private val hosted = place?.let { HostedPlaceController(scope, it, checkNotNull(look), state, { now }, upload, stores, nowEpochS, ::askUpload, placeState) }
 
     private val trips = place?.takeIf { it.trips }?.let {
         TripsController(scope, it, checkNotNull(look), state, { now }, upload, checkNotNull(hosted), TripsBoard(::setClock, ::moveForTrips), nowEpochS, ::askUpload, tripsState)

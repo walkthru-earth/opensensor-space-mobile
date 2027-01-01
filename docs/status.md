@@ -408,6 +408,7 @@ Other checks owed, with no open issue of their own.
   it again. So keep the board off Wi-Fi in steps 1 to 6 and never tap Test upload. Upload then turns on and nothing goes out.
   Tap Forget storage after each of them, and the same phone gets a new key with a new yes. The second phone needs another
   board. With the same one it can do steps 1 to 6 a day after the last key, as long as the store has no file of the sensor.
+  The app offers the same page for one hour and then again a day after it was opened first. So do steps 1 to 6 within one hour.
   1. **A page closed half way.** Open Cloud upload and tap Open the page. Close it without a yes and come back. The app says that
      there is no place yet. Open the page again, say yes and come back. It works.
   2. **A lost link while the browser is open.** Open the page, carry the phone out of Bluetooth range until the link is gone,
@@ -435,6 +436,7 @@ Other checks owed, with no open issue of their own.
   Build with `OFFERS_TRIPS` on, by this line in a checkout of its own that nobody commits.
   `sed -i 's/OFFERS_TRIPS: Boolean = false/OFFERS_TRIPS: Boolean = true/' feature/device/src/commonMain/kotlin/space/opensensor/device/HostedPlaces.kt`
   The public network has no trips also then. Use a board with a GNSS receiver and firmware v0.3.0 or later, whose trips may all be public, choose the store for tests and pair over Bluetooth.
+  The app offers the same page for one hour and then again a day after it was opened first. So a new try on the same board with a page needs that hour or the next day.
   1. **A board with no storage.** Open the page, say yes and come back. The card shows two times, upload is off and the sensor is still on Fixed.
   2. **Too early.** *Set to Moving now* is off until the second time. Close the app and open it after that. It works, and upload turns on with it.
   3. **The wait.** The card says until when the files wait, as no fault. A file of the trip arrives in the store on the day after the next one.
@@ -444,7 +446,7 @@ Other checks owed, with no open issue of their own.
   7. **Back to Fixed.** The card says that trips on the card still go up.
   8. **A lost link.** Carry the phone out of Bluetooth range right after the tap on *Set to Moving now*. Come back. The card says what the sensor does, and the next tap does the rest.
   9. **A sensor that is on Moving already**, with no storage. After the yes the card says that upload is off. It turns on by a tap after the second time.
-  10. **The words** in English and Arabic at the largest text size. A native reader checks the Arabic (`trips_block_title` to `trips_not_here`).
+  10. **The words** in English and Arabic at the largest text size. A native reader checks the Arabic (`trips_block_title` to `trips_held`).
 - Reconnect over Bluetooth on the Wi-Fi of the sensor, not run on any phone since the fix of 2027-01-01. One Android
   phone and one iPhone, each in the same Wi-Fi as the board and paired with it, Device settings open and the link shown
   as Wi-Fi.
