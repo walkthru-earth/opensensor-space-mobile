@@ -612,6 +612,20 @@ class DevicesBridgeTest {
         assertEquals(setOf("st-a2", "st-a", "st-c"), calls.placesForgotten.single().toSet(), "the current, older and credential Things all lose their cell")
     }
 
+    /** What the phone keeps of a hosted place goes with the sensor, as the privacy policy says. So one that stays keeps the sensor in the list. */
+    @Test fun aForgetThatLeavesSomethingBehindCanRunAgain() = runTest {
+        val storage = MemoryStorage()
+        var fails = true
+        val bridge = DevicesBridge(CompanionState(), emptyFlow(), storage, { 5 }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, forgetPlaces = { check(!fails) }, forgetScope = backgroundScope)
+        bridge.sensorOpened(a, "Kitchen", "st-a", "aabbccddeeff")
+        assertTrue(runCatching { bridge.forgetNow(a) }.isFailure)
+        assertEquals(listOf(a), bridge.knownNow().map { it.id })
+        assertEquals("st-a", storage.records.single().thing)
+        fails = false
+        bridge.forgetNow(a)
+        assertTrue(bridge.knownNow().isEmpty() && storage.records.isEmpty())
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun theRecordStaysUntilItsCellsAreGone() = runTest {

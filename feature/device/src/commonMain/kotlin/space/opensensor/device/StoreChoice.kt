@@ -154,17 +154,17 @@ internal class StoreKeeper(
             at.settled = true
             at.base = now
             // Only for a target that came while the phone looked. Else nobody knows what the times belong to.
-            if (at.arrived) receipts?.mark(thing, PlaceMark(place, now))
+            if (at.arrived && at.gen != null) receipts?.mark(thing, PlaceMark(place, at.gen, now))
         } else if (later(now.lastOk, at.base.lastOk)) {
             at.passed = true
             at.base = now
         }
     }
 
-    /** The first look at a target. What the phone kept holds only at the first look of a screen, and for the same store. */
+    /** The first look at a target. What the phone kept holds only at the first look of a screen, and for the very same target. */
     private suspend fun arrive(thing: String, gen: Long?, place: HostedPlace?, now: PlaceTry.Sent): Watched {
         val before = watched
-        val kept = marked?.takeIf { before == null && it.place == place }
+        val kept = marked?.takeIf { before == null && it.place == place && it.gen == gen }
         val at = Watched(gen, kept?.seen ?: now, settled = kept != null, arrived = before != null)
         at.doubtful = before?.starting == true
         watched = at
