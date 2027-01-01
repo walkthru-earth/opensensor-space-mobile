@@ -3,6 +3,7 @@ package space.opensensor.data.settings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import space.opensensor.settings.RefusedConfirmed
 import space.opensensor.settings.SettingsRepository
 import space.opensensor.settings.ThemeChoice
 import space.opensensor.units.UnitSystem
@@ -42,6 +43,11 @@ class AppSettings @Inject constructor(private val repository: SettingsRepository
 
     /** Developer only. The Debug destination, raw views. */
     val advancedMode: Flow<Boolean> = detailLevel.map { it.developer }
+
+    /** How many refused files the person confirmed for a sensor, see `RefusedConfirmations` of `:feature:device`. */
+    fun refusedConfirmed(address: String): Flow<RefusedConfirmed> = repository.refusedConfirmed(address)
+
+    suspend fun setRefusedConfirmed(address: String, confirmed: RefusedConfirmed) = repository.setRefusedConfirmed(address, confirmed)
 
     suspend fun setDetailLevel(level: DetailLevel) = repository.setDetailLevel(level)
 }

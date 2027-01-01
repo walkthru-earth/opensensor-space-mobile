@@ -1,6 +1,9 @@
 package space.opensensor.device
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
@@ -11,6 +14,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.v2.runComposeUiTest
 import space.opensensor.data.ble.ConfigSnapshot
 import space.opensensor.data.ble.ConnectionState
@@ -69,11 +73,11 @@ class HostedUploadCardTest {
         upload = DeviceUploadState(supported = true, thing = thing, stored = UploadTarget(publicEndpoint = publicEndpoint), form = form),
     )
 
-    /** The list keeps the place, off and with the reason, for old firmware and for a sensor set to Moving. */
+    /** The list keeps the place, off and with the reason, for old firmware and for a moving sensor with no GPS. */
     @Test
     fun aSensorThatCannotTakeThePlaceIsToldWhy() {
         val old = "This sensor needs a software update first"
-        val moving = "Only for a sensor set to Fixed for now"
+        val moving = "This sensor is set to Moving and has no GPS"
         for ((mobility, known, reason) in listOf(Triple(ThingMobility.FIXED, null, old), Triple(ThingMobility.MOVING, "", moving), Triple(ThingMobility.FIXED, "", null))) {
             runComposeUiTest {
                 setContent { MaterialTheme { CloudUploadCard(state(mobility, UploadForm(null, null), known), onAction = {}) } }
@@ -114,9 +118,9 @@ class HostedUploadCardTest {
     }
 
     @Test
-    fun aHostedFormOfAMovingSensorHasNoSave() = runComposeUiTest {
+    fun aHostedFormOfAMovingSensorWithoutAReceiverHasNoSave() = runComposeUiTest {
         setContent { MaterialTheme { CloudUploadCard(state(ThingMobility.MOVING, UploadForm(UploadPreset.HOSTED, UploadPreset.hostedDraft(thing))), onAction = {}) } }
-        onNodeWithText("Only for a sensor set to Fixed for now", substring = true).assertExists()
+        onNodeWithText("This sensor is set to Moving and has no GPS", substring = true).assertExists()
         onNodeWithText("Save").assertIsNotEnabled()
     }
 
@@ -192,7 +196,7 @@ class HostedUploadCardTest {
         }
     }
 
-    /** The confirmation says who hosts, who runs the place and that the files are public only for a place of Walkthru.Earth, and which of them refuses a moving sensor. */
+    /** The confirmation says who hosts, who runs the place and that the files are public only for a place of Walkthru.Earth, and which of them takes a moving sensor only after a yes. */
     @Test
     fun theConfirmationNamesTheHostAndSaysPublic() {
         val words = listOf("hosted by source.coop, in a place that Walkthru.Earth runs there", "will be public under the license CC BY 4.0", "cannot be called back", "can show when people are home")
@@ -204,9 +208,26 @@ class HostedUploadCardTest {
                 waitUntil("the text loads", 30_000) { onAllNodesWithText("CC BY 4.0", substring = true).fetchSemanticsNodes().isNotEmpty() }
                 val count = { text: String -> onAllNodesWithText(text, substring = true).fetchSemanticsNodes().size }
                 for (each in words) assertEquals(if (hosted) 1 else 0, count(each), "$target $each")
-                assertEquals(if (gateway) 1 else 0, count("takes no files made while the sensor was set to Moving"), "$target")
+                assertEquals(if (gateway) 1 else 0, count("takes them only after you asked for that and it said yes"), "$target")
                 assertEquals(if (gateway) 0 else 1, count("They can show where a person was and when"), "$target")
             }
         }
+    }
+
+    /** *Keep private* works at once, publishing only after the tick, and a new question starts without it. */
+    @Test
+    fun theTripNoticePublishesOnlyAfterTheTick() = runComposeUiTest {
+        val calls = mutableListOf<String>()
+        var question by mutableStateOf(DeviceConfigDialog.PublishTrips(UploadTarget()))
+        setContent { MaterialTheme { DeviceConfigDialogs(question, stored = null, onConfirm = { calls += "publish" }, onUploadAnyway = {}, onDismiss = { calls += "private" }) } }
+        waitUntil("the text loads", 30_000) { onAllNodesWithText("Publish its trips").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Publish its trips").assertIsNotEnabled()
+        onNodeWithText("Keep private").performClick()
+        onNodeWithText("I understand that this can show where I live", substring = true).performScrollTo().performClick()
+        onNodeWithText("Publish its trips").assertIsEnabled().performClick()
+        assertEquals(listOf("private", "publish"), calls)
+        question = DeviceConfigDialog.PublishTrips(UploadTarget(), UploadStart.ON)
+        waitForIdle()
+        onNodeWithText("Publish its trips").assertIsNotEnabled()
     }
 }

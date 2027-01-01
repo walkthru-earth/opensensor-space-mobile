@@ -63,8 +63,9 @@ Re-check the linked store pages before each submission. They change yearly.
   goes out only after a confirmation that lists what is uploaded and states CC BY 4.0
   (`DeviceConfigDialog.UploadConsent`, `upload_on_consent`). For a hosted place it also says that source.coop
   hosts the files in a place Walkthru.Earth runs, that they are public and that indoor readings can show when people are home
-  (`upload_on_consent_hosted`). *Test upload* and *Try again now* there ask first too, and nothing is sent when the app
-  cannot read what the sensor holds (`DeviceUploadController.begin`). One small gap is left and named in
+  (`upload_on_consent_hosted`). A sensor set to Moving needs one more yes there, to a notice with a tick that says its files show trips to everyone
+  (`DeviceConfigDialog.PublishTrips`, owner decision, 2027-01-01). *Test upload* and *Try again now* there ask first too, and nothing is sent when the app
+  cannot read what the sensor holds (`DeviceUploadController.begin`). The change to Moving is not sent then either (`TripRule`). One small gap is left and named in
   [Cloud upload from the board](devices-and-discovery.md#cloud-upload-from-the-board). Write
   keys stay in memory on the phone and go only over bonded Bluetooth in pairing mode random or fixed
   (`uploadSecretsAllowed`, `DeviceSession.setConfig`). From an owner's own storage nothing reaches us. A
@@ -237,10 +238,10 @@ Have counsel read the privacy policy before the first public release.
    own storage lists every
    reading, the resolution 8 cell, the Thing ID, the file footer with the device ID, the sensor
    serial number, the owner fields and that files of a moving sensor can show where a person was and when, states CC BY 4.0 and says that anyone can see files in a public bucket and that they cannot be taken
-   back. The confirmation for a hosted place says instead of the moving part that files made while Moving are not taken, and in addition that source.coop hosts the files in a place that
+   back. The confirmation for a hosted place says instead of the moving part that files made while Moving are taken only after a yes of Walkthru.Earth, and in addition that source.coop hosts the files in a place that
    Walkthru.Earth runs, that they are public under CC BY 4.0 for anyone to use, that indoor readings can show when people are home, that the owner can ask for removal and
    that copies cannot be called back. Every save at a hosted place turns upload off, so
-   this confirmation always comes first. The switch or *Forget storage* in that device's settings stops it, and files already uploaded stay
+   this confirmation always comes first. For a sensor set to Moving a notice about its trips with a tick follows it. The switch or *Forget storage* in that device's settings stops it, and files already uploaded stay
    where they are. With the owner's own storage the board sends the files, not the app, and no copy reaches us, so we
    read it as outside what the app collects or shares. Have counsel confirm that. A hosted place is ours, so
    that reading does not cover it, see [Proposal for hosted uploads](#proposal-for-hosted-uploads). The public feed is not built. It
@@ -311,7 +312,7 @@ places, which is about 100 m, so a cell of 0.74 km² is coarse there (decision 1
 
 | Data in the hosted files | Play, Data safety | App Store, privacy label |
 | --- | --- | --- |
-| H3 cell. The dated cells of a moving sensor are not taken | Precise location | Coarse Location |
+| H3 cell. For a moving sensor a dated cell for each reading, which together show where a person was and when | Precise location | Coarse Location |
 | Organisation and link, which can name a person | Name, and Other info for the link | Name |
 | Site name, description and deployment ID | Other user-generated content | Other User Content |
 | Thing ID, device ID and sensor serial number | Device or other IDs, which the scanner already declares | Device ID |
@@ -337,6 +338,11 @@ compares. Apple asks for the types [in the manifest too](https://developer.apple
 - The address of the gateway is `https://upload.opensensor.space`.
 - Walkthru.Earth removes hosted files within 30 days of a request. The policy says so.
 
+**Decided by the owner on 2027-01-01**
+
+- Everyone may publish a moving sensor at the hosted place, by choice, after the notice about its trips. The license is
+  CC BY 4.0, as for all, and the notice says that any use is allowed. The app does not hide a home area and does not promise it.
+
 **Still to decide**
 
 1. The answers for both store forms, after a lawyer has looked at them. The lawyer also says whether an upload by the board is
@@ -344,8 +350,8 @@ compares. Apple asks for the types [in the manifest too](https://developer.apple
 2. Whether a hosted place may take raw rows at all. The rules for the public feed ask for hourly means, outdoor sensors
    only and at least three sensors in a cell ([Privacy rules](devices-and-discovery.md#privacy-rules)). A hosted place has none of this. It can
    show when people are at home.
-3. What happens to a hosted sensor that holds a file from its time as Moving. The gateway refuses the file, and by the
-   firmware source the board then stays stopped at it. The app says so and offers no way around it.
+3. Whether the dated cells of a moving sensor change an answer in the tables above, as they show the trips of a person. The
+   types stay the same in our reading. For the lawyer too.
 
 **Not confirmed**
 
@@ -391,7 +397,8 @@ an issue or a chat.
    release, which today's rule forbids.
 6. Approve the listing text in English and Arabic, the screenshots and the icon. The text is a draft in
    [store-listing.md](store-listing.md). No screenshot, store icon or feature graphic is in the repository.
-7. Merge the version to ship, then push a `v1.2.0` style tag.
+7. Check the [release condition](build-and-release.md#releases) about moving sensors, as no build may go out before it is met.
+8. Merge the version to ship, then push a `v1.2.0` style tag.
 
 **Google Play**
 

@@ -50,6 +50,7 @@ import space.opensensor.data.protocol.CreateOnly
 import space.opensensor.data.protocol.CreateOnlyOutcome
 import space.opensensor.data.protocol.OverwriteOutcome
 import space.opensensor.data.protocol.S3Style
+import space.opensensor.data.protocol.ThingMobility
 import space.opensensor.data.protocol.UploadError
 import space.opensensor.data.protocol.UploadField
 import space.opensensor.data.protocol.UploadProblem
@@ -110,6 +111,7 @@ import space.opensensor.device.resources.upload_err_hosted_secret
 import space.opensensor.device.resources.upload_err_http_refused
 import space.opensensor.device.resources.upload_err_io
 import space.opensensor.device.resources.upload_err_io_note
+import space.opensensor.device.resources.upload_err_not_accepted
 import space.opensensor.device.resources.upload_err_not_found
 import space.opensensor.device.resources.upload_err_offline
 import space.opensensor.device.resources.upload_err_region
@@ -147,8 +149,9 @@ import space.opensensor.device.resources.upload_forget
 import space.opensensor.device.resources.upload_fresh_note
 import space.opensensor.device.resources.upload_gap_effect
 import space.opensensor.device.resources.upload_hosted_guide
+import space.opensensor.device.resources.upload_hosted_mobility_unknown
 import space.opensensor.device.resources.upload_hosted_needs_update
-import space.opensensor.device.resources.upload_hosted_not_fixed
+import space.opensensor.device.resources.upload_hosted_no_receiver
 import space.opensensor.device.resources.upload_hosted_note
 import space.opensensor.device.resources.upload_key_advice
 import space.opensensor.device.resources.upload_keys_dropped
@@ -187,6 +190,9 @@ import space.opensensor.device.resources.upload_provider_hosted
 import space.opensensor.device.resources.upload_public_endpoint_hint
 import space.opensensor.device.resources.upload_queued
 import space.opensensor.device.resources.upload_read_failed
+import space.opensensor.device.resources.upload_refused
+import space.opensensor.device.resources.upload_refused_again
+import space.opensensor.device.resources.upload_refused_seen
 import space.opensensor.device.resources.upload_result_draft_held
 import space.opensensor.device.resources.upload_result_failed
 import space.opensensor.device.resources.upload_result_forgotten
@@ -245,6 +251,8 @@ import space.opensensor.strings.resources.Res as SharedRes
 @Composable
 private fun MovingNote(state: DeviceConfigUiState) {
     when {
+        // The open form gives this reason itself.
+        state.unplacedAtGateway -> if (state.upload.form == null) WarningNote(stringResource(refusalText(HostedRefusal.NO_RECEIVER)))
         state.movingAtGateway -> WarningNote(stringResource(Res.string.upload_moving_hosted_note))
         state.mayUploadATrack -> WarningNote(stringResource(Res.string.upload_moving_note))
     }
@@ -288,7 +296,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             checked = upload.switchOn,
             onCheckedChange = { onAction(DeviceConfigAction.UploadOn(it)) },
             // Off goes out in any case, also while a test runs or the card is stale.
-            enabled = state.canEdit && !upload.working && (upload.switchOn || (!upload.testing && upload.hasTarget && !upload.stale)),
+            enabled = state.canEdit && !upload.working && (upload.switchOn || (!upload.testing && upload.hasTarget && !upload.stale && !state.unplacedAtGateway)),
         )
         UploadStatusLine(upload)
         if (upload.stale) {
@@ -318,7 +326,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             if (state.level.detailed) st.done?.let { StatLine(stringResource(Res.string.upload_done), it.toString()) }
             st.lastOk?.let { LastUploadLine(it) }
             st.err?.let { err ->
-                StatLine(stringResource(Res.string.upload_last_error), stringResource(errorText(err, st.code, gateway)), valueColor = MaterialTheme.colorScheme.error)
+                StatLine(stringResource(Res.string.upload_last_error), stringResource(errorText(err, st.code, gateway, st.http)), valueColor = MaterialTheme.colorScheme.error)
                 if (state.level.developer) {
                     listOfNotNull(st.code, st.http?.toString()).takeIf { it.isNotEmpty() }?.let { StatLine(stringResource(Res.string.upload_error_detail), it.joinToString(" ")) }
                 }
@@ -330,6 +338,22 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             st.taken?.takeIf { it > 0 }?.let { taken ->
                 val count = taken.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                 InfoNote(pluralStringResource(Res.plurals.upload_taken, count, count))
+            }
+            st.refused?.takeIf { it > 0 }?.let { refused ->
+                val count = refused.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                val words = pluralStringResource(Res.plurals.upload_refused, count, count)
+                if (state.warnsOfRefused) WarningNote(words) else InfoNote(words)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (state.warnsOfRefused && state.refusedConfirmed != null) {
+                        TextButton(onClick = { onAction(DeviceConfigAction.UploadRefusedSeen) }) { Text(stringResource(Res.string.upload_refused_seen)) }
+                    }
+                    // The same request as Try again now, which a stopped upload shows itself.
+                    if (upload.switchOn && upload.form == null && st.state != UploadState.STOPPED) {
+                        TextButton(onClick = { onAction(DeviceConfigAction.UploadRetry) }, enabled = state.canEdit && !busy && !upload.stale && !state.unplacedAtGateway) {
+                            Text(stringResource(Res.string.upload_refused_again))
+                        }
+                    }
+                }
             }
         }
         SasExpiryNote(upload)
@@ -356,7 +380,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
                 if (upload.hasTarget) {
                     OutlinePillButton(stringResource(Res.string.upload_test), onClick = { onAction(DeviceConfigAction.UploadTest) }, enabled = canStart)
                     if (status?.state == UploadState.STOPPED) {
-                        OutlinePillButton(stringResource(Res.string.upload_retry), onClick = { onAction(DeviceConfigAction.UploadRetry) }, enabled = canStart)
+                        OutlinePillButton(stringResource(Res.string.upload_retry), onClick = { onAction(DeviceConfigAction.UploadRetry) }, enabled = canStart && !state.unplacedAtGateway)
                     }
                 }
                 if (stored?.hasTarget == true) {
@@ -604,6 +628,10 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
 
             val refusal = state.hostedRefusal?.takeIf { UploadPreset.atGateway(draft) }
             refusal?.let { WarningNote(stringResource(refusalText(it))) }
+            // Before the save, as the card says it only once the target is stored.
+            if (refusal == null && hosted && !state.movingAtGateway && state.location.mobility == ThingMobility.MOVING) {
+                WarningNote(stringResource(Res.string.upload_moving_hosted_note))
+            }
 
             val problems = upload.problems(secrets)
             val fields = draft.fields
@@ -935,25 +963,35 @@ internal fun problemText(problem: UploadProblem): StringResource = when (problem
     UploadProblem.NEEDS_UPDATE -> Res.string.upload_problem_needs_update
 }
 
+/** The one code with which a store says that it never takes this file for its content. */
+private const val NOT_ACCEPTED = "ObjectNotAccepted"
+
 internal fun refusalText(refusal: HostedRefusal): StringResource = when (refusal) {
     HostedRefusal.NEEDS_UPDATE -> Res.string.upload_hosted_needs_update
-    HostedRefusal.NOT_FIXED -> Res.string.upload_hosted_not_fixed
+    HostedRefusal.MOBILITY_UNKNOWN -> Res.string.upload_hosted_mobility_unknown
+    HostedRefusal.NO_RECEIVER -> Res.string.upload_hosted_no_receiver
 }
 
 /**
  * The words for [error]. The gateway of Walkthru.Earth answers with codes of its own for what it does not take
- * (opensensor-registry `gateway/src/files.ts`), and [code] then says more than the class of the error.
+ * (opensensor-registry `gateway/src/files.ts`), and [code] then says more than the class of the error. Any store
+ * may answer [http] 400 with [NOT_ACCEPTED] ("Refused files" in the profile). Newer firmware steps over that file and
+ * counts it ([UploadStatus.refused]), v0.1.0 stops at it.
  */
-internal fun errorText(error: UploadError, code: String?, gateway: Boolean): StringResource = when (code.takeIf { gateway }) {
-    "MovingThing" -> Res.string.upload_err_hosted_moving
-    "LicenseNotAllowed" -> Res.string.upload_err_hosted_license
-    "PublicEndpointWrong" -> Res.string.upload_err_hosted_public_endpoint
-    "InvalidItem" -> Res.string.upload_err_hosted_item
-    "InvalidCollection" -> Res.string.upload_err_hosted_collection
-    "InvalidAccessKeyId" -> Res.string.upload_err_hosted_key
-    "SignatureDoesNotMatch" -> Res.string.upload_err_hosted_secret
-    "DateInFuture" -> Res.string.upload_err_hosted_date
-    else -> errorText(error)
+internal fun errorText(error: UploadError, code: String?, gateway: Boolean, http: Int? = null): StringResource = if (http == 400 && code == NOT_ACCEPTED) {
+    Res.string.upload_err_not_accepted
+} else {
+    when (code.takeIf { gateway }) {
+        "MovingThing" -> Res.string.upload_err_hosted_moving
+        "LicenseNotAllowed" -> Res.string.upload_err_hosted_license
+        "PublicEndpointWrong" -> Res.string.upload_err_hosted_public_endpoint
+        "InvalidItem" -> Res.string.upload_err_hosted_item
+        "InvalidCollection" -> Res.string.upload_err_hosted_collection
+        "InvalidAccessKeyId" -> Res.string.upload_err_hosted_key
+        "SignatureDoesNotMatch" -> Res.string.upload_err_hosted_secret
+        "DateInFuture" -> Res.string.upload_err_hosted_date
+        else -> errorText(error)
+    }
 }
 
 internal fun errorText(error: UploadError): StringResource = when (error) {

@@ -5,7 +5,6 @@ import space.opensensor.data.protocol.CreateOnly
 import space.opensensor.data.protocol.PairMode
 import space.opensensor.data.protocol.S3Flavor
 import space.opensensor.data.protocol.S3Style
-import space.opensensor.data.protocol.ThingMobility
 import space.opensensor.data.protocol.UploadDraft
 import space.opensensor.data.protocol.UploadField
 import space.opensensor.data.protocol.UploadKind
@@ -211,9 +210,10 @@ enum class UploadStart { ON, TEST, RETRY }
 
 /**
  * What the owner has to say yes to before [start], for exactly the [target] the board said it holds. A [gap]
- * comes first and leads to the same question.
+ * comes first and leads to the same question. [trips] is true for a sensor set to Moving whose target needs a second
+ * yes, to publishing where it goes ([TripRule], [DeviceConfigDialog.PublishTrips]).
  */
-data class UploadQuestion(val start: UploadStart, val target: UploadTarget, val gap: CollectionGap?)
+data class UploadQuestion(val start: UploadStart, val target: UploadTarget, val gap: CollectionGap?, val trips: Boolean = false)
 
 /**
  * Whether [start] at [target] waits for a yes. A turn on always does, for the license. At a place of
@@ -221,6 +221,35 @@ data class UploadQuestion(val start: UploadStart, val target: UploadTarget, val 
  * agreed to.
  */
 internal fun asksFirst(start: UploadStart, target: UploadTarget): Boolean = start == UploadStart.ON || UploadPreset.atWalkthru(target) || !target.placeKnown
+
+/**
+ * The one rule for where a sensor goes. It is set to Moving, or upload starts on a sensor set to Moving, only after
+ * its target was read at that tap and is another place than one of Walkthru.Earth, or the owner ticked the notice for
+ * exactly this target. A target that could not be read never gets here, so nothing is sent.
+ */
+internal enum class TripRule {
+    MAY_GO,
+
+    /** [DeviceConfigDialog.PublishTrips] comes first. */
+    NEEDS_NOTICE,
+
+    /** At the gateway with no GNSS receiver. Its files would carry no location, which is not for that place. */
+    NO_RECEIVER,
+    ;
+
+    companion object {
+        /**
+         * [target] is null for a board that says it has no upload pages. One with upload says the same while it starts,
+         * so that is no proof of another place. Neither is a target the app cannot place ([placeKnown]).
+         */
+        fun of(target: UploadTarget?, receiver: Boolean, ticked: Boolean): TripRule = when {
+            UploadPreset.atGateway(target) && !receiver -> NO_RECEIVER
+            ticked -> MAY_GO
+            target == null || target.mayBeWalkthru -> NEEDS_NOTICE
+            else -> MAY_GO
+        }
+    }
+}
 
 /**
  * Whether the app could read every value that tells whose place this is ([UploadPreset.atWalkthru]). False for a
@@ -233,22 +262,35 @@ internal val UploadTarget.placeKnown: Boolean get() = hostName != null && hostUr
     null -> false
 }
 
-/** Whether [this] is the target the owner saw as [other]. Any value that changed since makes it another one. */
-internal fun UploadTarget.sameAs(other: UploadTarget): Boolean = kindText == other.kindText && UploadDraft.of(this) == UploadDraft.of(other)
+/** A place of Walkthru.Earth, or one the app cannot place. A board with no target has neither. */
+internal val UploadTarget.mayBeWalkthru: Boolean get() = UploadPreset.atWalkthru(this) || (hasTarget && !placeKnown)
+
+/**
+ * Whether [this] is the target the owner saw as [other]. Any value that changed since makes it another one. The app
+ * cannot read the values of a kind it does not know, so there every commit since, page 8 `gen`, makes it another one.
+ */
+internal fun UploadTarget.sameAs(other: UploadTarget): Boolean {
+    val mine = UploadDraft.of(this)
+    return kindText == other.kindText && mine == UploadDraft.of(other) && (mine != null || gen == other.gen)
+}
 
 /** Why a sensor cannot take a place that Walkthru.Earth runs. The form names it instead of offering the place. */
 enum class HostedRefusal {
     /** Page 9 has no `public_endpoint`, so the Collection would name the gateway, where nobody can read. */
     NEEDS_UPDATE,
 
-    /** The sensor is not set to Fixed, or did not say. The files of a moving one show where a person was. */
-    NOT_FIXED,
+    /** The app could not read whether the sensor is set to Fixed or Moving. */
+    MOBILITY_UNKNOWN,
+
+    /** Set to Moving with no GNSS receiver. Its files carry no location, so nobody could find them. */
+    NO_RECEIVER,
     ;
 
     companion object {
-        fun of(target: UploadTarget?, mobility: ThingMobility?): HostedRefusal? = when {
+        fun of(target: UploadTarget?, location: DeviceLocationState): HostedRefusal? = when {
             target?.publicEndpoint == null -> NEEDS_UPDATE
-            mobility != ThingMobility.FIXED -> NOT_FIXED
+            location.mobility == null -> MOBILITY_UNKNOWN
+            location.movingWithoutGnss -> NO_RECEIVER
             else -> null
         }
     }

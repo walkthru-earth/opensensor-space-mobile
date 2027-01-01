@@ -224,4 +224,12 @@ class UploadTargetTest {
         assertNull(UploadStatus.parse("""{"up":{"taken":null}}""").taken, "before the first count")
         for (bad in listOf("-1", "4294967296", "\"3\"", "true", "1.5")) assertNull(UploadStatus.parse("""{"up":{"taken":$bad}}""").taken, bad)
     }
+
+    /** Firmware v0.1.0 sends no `refused`, and the app works without it. */
+    @Test
+    fun `refused counts the files the store never takes`() {
+        assertEquals(2L, UploadStatus.parse("""{"up":{"state":"idle","taken":3,"refused":2}}""").refused)
+        assertEquals(0L, UploadStatus.parse("""{"up":{"refused":0}}""").refused)
+        for (none in listOf("""{"up":{"state":"idle","taken":3}}""", """{"up":{"refused":null}}""", """{"up":{"refused":-1}}""", """{"up":{"refused":"2"}}""")) assertNull(UploadStatus.parse(none).refused, none)
+    }
 }

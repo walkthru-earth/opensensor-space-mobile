@@ -47,6 +47,12 @@ object SettingsKeys {
     /** Set while bonded Bluetooth refuses the identity of a sensor, `ble_refused:<lowercase id>`. */
     fun bluetoothRefused(id: String): Preferences.Key<Boolean> = booleanPreferencesKey("ble_refused:" + id.lowercase())
 
+    /** How many files a store does not take the person has confirmed for a sensor, `refused_confirmed:<lowercase id>`. */
+    fun refusedConfirmed(id: String): Preferences.Key<Long> = longPreferencesKey("refused_confirmed:" + id.lowercase())
+
+    /** The commit count of the target [refusedConfirmed] is about, `refused_confirmed_gen:<lowercase id>`. */
+    fun refusedConfirmedGen(id: String): Preferences.Key<Long> = longPreferencesKey("refused_confirmed_gen:" + id.lowercase())
+
     /** The app wide keys. The per sensor ones are not in it. */
     val ALL: List<Preferences.Key<*>> =
         listOf(DETAIL_LEVEL, SHOW_PUBLIC_SENSORS, UNIT_SYSTEM, DERIVED_QUOTA_BYTES, MAP_CACHE_BYTES, LANGUAGE, THEME)

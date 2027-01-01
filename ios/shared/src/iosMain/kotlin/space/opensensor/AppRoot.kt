@@ -44,6 +44,7 @@ import space.opensensor.device.DeviceConfigAction
 import space.opensensor.device.DeviceConfigController
 import space.opensensor.device.DeviceConfigScreen
 import space.opensensor.device.LanAccess
+import space.opensensor.device.RefusedConfirmations
 import space.opensensor.devices.DevicesAction
 import space.opensensor.devices.DevicesPlatform
 import space.opensensor.devices.MyDevicesScreen
@@ -181,6 +182,7 @@ private class DeviceSettingsHolder(address: String, devices: DevicesBridge, link
         detailLevel = settingsRepository.detailLevel,
         // Nothing else reads the config on iOS, so the page reads it once the link is ready.
         readOnReady = true,
+        refusals = RefusedConfirmations(settingsRepository::refusedConfirmed, settingsRepository::setRefusedConfirmed),
     )
 }
 

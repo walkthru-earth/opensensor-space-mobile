@@ -25,6 +25,7 @@ import space.opensensor.data.sync.SetupPlan
 import space.opensensor.model.SetupManifest
 import space.opensensor.model.ThingSite
 import space.opensensor.settings.DetailLevel
+import space.opensensor.settings.RefusedConfirmed
 import space.opensensor.strings.UiText
 
 /** The link one upload plan holds from its first request to its commit or discard. */
@@ -103,6 +104,14 @@ data class DeviceConfigSnapshot(
     val thing: ThingStatus get() = ThingStatus(connection, syncRunning = syncRunning, heldInBackground = heldInBackground)
 }
 
+/**
+ * Keeps how many files that its store refuses the person confirmed for a sensor, by its address, so that warning ends and
+ * comes back when the number grows. On the phone only. Page 11 `refused` falls to 0 when the files are offered once
+ * more (`up.retry`), so [DeviceConfigController] takes a lower number over. Another store counts its own files, so a
+ * number holds only until the next commit of a target.
+ */
+class RefusedConfirmations(val of: (address: String) -> Flow<RefusedConfirmed>, val set: suspend (address: String, confirmed: RefusedConfirmed) -> Unit)
+
 /** The state the Device section draws: the snapshot, the detail level, and what follows from both. */
 data class DeviceConfigUiState(
     val snapshot: DeviceConfigSnapshot = DeviceConfigSnapshot(),
@@ -118,9 +127,14 @@ data class DeviceConfigUiState(
     val upload: DeviceUploadState = DeviceUploadState(),
     /** The field the owner was sent to, until it took the focus. */
     val pointer: DeviceConfigPointer? = null,
+    /** The number of refused files the person confirmed at the stored target, see [RefusedConfirmations]. Null while it is not known. */
+    val refusedConfirmed: Long? = null,
     /** What the phone knows of the GPS receiver, null without one. */
     val gps: GpsSight? = null,
 ) {
+    /** The store refused more files than the person confirmed. Firmware v0.1.0 does not count them. */
+    val warnsOfRefused: Boolean get() = (upload.status?.refused ?: 0) > (refusedConfirmed ?: 0)
+
     /** The setup steps of this Thing, from [manifest] and the last page 1 read. Null before page 1 is read. */
     val setupPlan: SetupPlan? get() = location.page?.let { SetupPlan.of(manifest, it) }
 
@@ -138,11 +152,14 @@ data class DeviceConfigUiState(
     /** A moving sensor that uploads, or may be uploading ([DeviceUploadState.mayBeOn]), so its card says what the files show. */
     val mayUploadATrack: Boolean get() = location.mobility == ThingMobility.MOVING && upload.mayBeOn
 
-    /** The sensor is set to Moving and its target is the gateway of Walkthru.Earth, which takes no file of it. */
+    /** The sensor is set to Moving and its target is the gateway of Walkthru.Earth, which takes its files only after a yes to that. */
     val movingAtGateway: Boolean get() = location.mobility == ThingMobility.MOVING && UploadPreset.atGateway(upload.stored)
 
+    /** The same with no GNSS receiver. Files with no location are not for that place, so the app starts no upload there. */
+    val unplacedAtGateway: Boolean get() = movingAtGateway && location.movingWithoutGnss
+
     /** Why the form does not offer the place that Walkthru.Earth runs at source.coop, null when it does. */
-    val hostedRefusal: HostedRefusal? get() = HostedRefusal.of(upload.stored, location.mobility)
+    val hostedRefusal: HostedRefusal? get() = HostedRefusal.of(upload.stored, location)
 
     /** What this device can do, from `INFO` (shared mapping, no schema strings in the UI). */
     val capabilities: DeviceCapabilities get() = DeviceCapabilities.from(snapshot.info)

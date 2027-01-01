@@ -592,8 +592,17 @@ It is off by default. `up.on=1` is sent only after a confirmation that lists wha
 uploads (every row, the H3 res 8 cell, the Thing ID, the footer with the device ID, the
 sensor serial and the owner fields), says that files of a moving sensor hold a dated track of areas,
 states CC BY 4.0 and says that anyone can see files in a public bucket and that they cannot be taken back. For a place of Walkthru.Earth it says that source.coop hosts the files and Walkthru.Earth runs the place, that anyone
-may use them, that indoor readings can show when people are home, that everyone who lives or works there must know and agree, that files made while Moving are not taken, and that copies
+may use them, that indoor readings can show when people are home, that everyone who lives or works there must know and agree, that files made while Moving are taken only after a yes of Walkthru.Earth, and that copies
 cannot be called back (`upload_on_consent_hosted`).
+
+**A moving sensor at a place of Walkthru.Earth** needs a second yes (owner decision, 2027-01-01). The notice says what the
+trips show, that the site name, organisation, link and description of the sensor become public next to them (the board writes
+them into its Collection as title, description and producer) and so do the sensor serial number and the deployment ID, which stand in the footer of each file for good, that they can be changed first, that trips can show who somebody is without a name, that the trips cannot be taken back, that CC BY 4.0 allows any use and that everyone who travels with the sensor must agree.
+It promises no hiding of a home area. It shows on the tap on Moving, and after the consent of each turn on and *Try again now* of a
+sensor that page 1, read again at that tap, says is Moving. A target the app cannot recognise counts the same. When page 1 or the target cannot be read nothing is sent ([the rule for Moving](device-location.md#mobility-and-gnss)).
+On *Try again now* upload is on already, so the main button is *Leave it as it is* and a line says how to turn upload off. Another phone can still
+set the sensor to Moving between that read and the request. The app does not know whether Walkthru.Earth said yes, so it only
+says to ask first. A test upload holds no location and shows no such notice.
 
 **The app sends nothing that starts an upload or a test at a place of Walkthru.Earth before the owner said yes to that
 place.** Two rules in `DeviceUploadController` hold this for every path of the app. They say nothing about a board that was
@@ -657,6 +666,14 @@ record on the board, which then offers its whole card again, and each file the s
 board leaves those files as they are and keeps its own on the card. Above 0 the card says how many files that
 is, that nothing was written over them, when that is normal and that the files are still on the card. Nothing
 tells the app that a file differs, so this is a neutral note (`InfoNote`) and there is no warning for that.
+Page 11 `refused` counts files the store never accepts because of what is in them or their date. The store says so with HTTP
+status 400 and the code `ObjectNotAccepted`, both exactly ("Refused files" in the
+[profile](https://github.com/walkthru-earth/stac-opensensor)). The board goes on with the next file, keeps the refused one and does
+not offer it to that store again by itself. Above 0 the card warns with the number. *Got it* turns the
+warning into a note, and it warns again when the number grows above the confirmed one. The phone keeps that number for each sensor
+(`RefusedConfirmations`), and a lower number from the board replaces it. *Offer them once more* sends `up.retry`, through the
+same questions as *Try again now*. The number then falls to 0 and grows with each file that is refused again. Firmware v0.1.0 sends no `refused` and stops at
+such a file, and then the card shows the last problem in words.
 
 **Following an upload.** The board pushes nothing about its uploader, so an open Cloud upload card reads page 11
 again (`DeviceUploadController.follow`). It does so only while the card is on the screen and the state still moves by
@@ -733,10 +750,13 @@ source URL is the page of the owner, or the row of the Thing in the registry.
 - **Needs `up.public_endpoint`.** The gateway only takes uploads. People read at source.coop, and the Collection must name
   that address. Firmware that does not know the key has no `public_endpoint` on page 9, and then the preset is off and says
   that the sensor needs an update. The app never sends the key to such a board (`UploadProblem.NEEDS_UPDATE`).
-- **Fixed sensors only.** The gateway refuses files made while the sensor was set to Moving, so the preset is off for such a
-  sensor, and Save is too for the same address typed by hand. The board stops at a refused file and tries it again first,
-  so one such file on the card stops uploads there also after a change back to Fixed. This follows from the firmware
-  source and was not tested on a board. The confirmations say it.
+- **Moving sensors.** The gateway takes files made while the sensor was set to Moving only after Walkthru.Earth said yes for that
+  Thing, and only files from that time on. A sensor with no GNSS receiver would send files without a location, so the preset is off
+  for it while it is set to Moving, and Save is too for the same address typed by hand. The order matters. Ask first, and set the sensor to Moving only when the yes is active at the gateway. It
+  compares the start of the quarter hour in the file name with the time of the yes, so a file that began before is refused. Firmware
+  that knows `ObjectNotAccepted` steps over a refused file and does not offer it again by itself. Firmware v0.1.0 stops at it and offers it again first, also
+  after a change back to Fixed. This follows from the contract and the firmware source and was not tested on a board. A gateway
+  that does not know such a yes refuses every one of these files with `MovingThing`, and the card says that in words.
 - **Keys.** The access key ID is the Thing UUID and is not secret. The app sends it with the secret, which the owner types.
   A key opens the folder of one Thing only. So a change to or from this preset always asks for the key again, also at the
   same endpoint (`DeviceUploadState.storedForForm`).

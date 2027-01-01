@@ -953,7 +953,8 @@ class DeviceConfigControllerTest {
         source.writeGate = CompletableDeferred()
         source.mobilityAnswer = ThingMobility.MOVING
         c.saveMobility(ThingMobility.MOVING)
-        // This board has no upload pages, which proves nothing, so the app asks.
+        // This board says it has no upload pages, which proves nothing, so the notice shows.
+        assertEquals(DeviceConfigDialog.PublishTrips(null), c.dialog.value)
         c.confirm()
         found.complete("GH")
         source.writeGate?.complete(Unit)
@@ -973,7 +974,8 @@ class DeviceConfigControllerTest {
         source.writeGate = CompletableDeferred()
         source.mobilityAnswer = ThingMobility.MOVING
         c.saveMobility(ThingMobility.MOVING)
-        // This board has no upload pages, which proves nothing, so the app asks.
+        // This board says it has no upload pages, which proves nothing, so the notice shows.
+        assertEquals(DeviceConfigDialog.PublishTrips(null), c.dialog.value)
         c.confirm()
         source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Disconnected)
         source.readGate = CompletableDeferred()
@@ -1055,7 +1057,8 @@ class DeviceConfigControllerTest {
         assertEquals(emptyList(), source.wire, "the stored mobility is not sent again")
         source.mobilityAnswer = ThingMobility.MOVING
         c.saveMobility(ThingMobility.MOVING)
-        // This board has no upload pages, which proves nothing, so the app asks.
+        // This board says it has no upload pages, which proves nothing, so the notice shows.
+        assertEquals(DeviceConfigDialog.PublishTrips(null), c.dialog.value)
         c.confirm()
         assertEquals(listOf("thing.mobility=moving\n"), source.wire)
         assertEquals(DeviceLocationResult.SAVED, c.state.value.location.result)

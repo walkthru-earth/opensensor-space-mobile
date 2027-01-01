@@ -415,6 +415,13 @@ accounts and no analytics or crash reporting of its own. Google's sticker scanne
 
 `release.yml` publishes two kinds of release from this repository. No store release exists yet.
 
+**Release condition, moving sensors.** No app with the notice about trips
+([pull request 532](https://github.com/walkthru-earth/opensensor-space-mobile/pull/532)) goes out before
+[opensensor-registry pull request 67](https://github.com/walkthru-earth/opensensor-registry/pull/67) is merged and its gateway is
+deployed. The gateway before it refuses every file of a moving sensor, also of an owner who agreed to the notice. This covers the
+rolling `latest` build too. A merge to `main` publishes that one by itself, so pull request 532 is merged only after the
+deploy. It covers each `v*` tag and each store upload as well. Remove this paragraph once the gateway is deployed.
+
 | | Rolling `latest` | `v*` tag |
 | --- | --- | --- |
 | Starts on | a push to `main` that touches more than `docs/` or Markdown, or by hand | a pushed tag of `v` and three whole numbers, such as `v1.2.0`. Any other form is refused |

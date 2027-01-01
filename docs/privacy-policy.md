@@ -125,7 +125,17 @@ What the sensor uploads is the same for both options, except for moving sensors.
   people live, an area this small can point to a single home.
 - **Moving sensors.** Files made while the sensor is set to Moving hold the area from its own GPS for each
   reading, with the time. They can show where a person was and when, also in files made before you
-  turned the upload on. This is for your own storage only. Our place at source.coop takes no such files.
+  turned the upload on. Together the areas show trips, and people can work out where someone lives and works and
+  when nobody is home. Trips alone can also show who somebody is, without any name. The owner details, the serial
+  number and the deployment ID below are uploaded beside them, so
+  change them first if they name you. Files already made keep the serial number and the deployment ID they have. Everyone
+  who carries the sensor or travels with it must know and agree.
+  Our place at source.coop takes these files only after you asked us and we said
+  yes, and only files made after that yes is active. The app offers our place for such files only on a sensor with its
+  own GPS. You ask with our public form on GitHub or by email. The form is public and ties your GitHub name to the
+  trips of the sensor. The app shows a notice first. Until you agree to it, the app starts no upload to our
+  place from a sensor that is set to Moving, and does not set a sensor that has our place to Moving. The one
+  exception is a sensor without its own GPS, which can be set to Moving once its upload is off.
 - **Identifiers.** The Thing ID and the device ID of the sensor, its model and software version, technical
   figures such as free memory and errors, and the serial number and deployment ID if you entered them.
 - **Owner details.** The site name, description, organisation and link, if you entered them. If you type your own name, it
@@ -139,9 +149,11 @@ What is different.
 - **Test upload.** When you tap Test upload, the sensor writes two small files with its Thing ID, software version and
   the time. This also works while the upload is off. In our place at source.coop these files are public,
   so the app asks you first.
-- **Asking for a place.** You ask on GitHub, in a form that anyone can read. It shows your GitHub name, the Thing ID, the
-  model of your sensor, whether it stands indoors or outdoors, and what you write about its use. The list of hosted
-  sensors, by Thing ID, is public there too. Do not write an email address, a street address or a key there.
+- **Asking for a place.** You ask with our public form on GitHub or by email. Anyone can read the form. It shows your GitHub
+  name, the Thing ID, the model of your sensor, whether it stands indoors or outdoors, and what you write about its
+  use. The files carry the same Thing ID, so the form ties your GitHub name to them, and for a moving sensor to its
+  trips. Ask by email if you do not want that. The list of hosted sensors, by Thing ID, is public on GitHub in both
+  cases. Do not write an email address, a street address or a key in the form.
 - **Storage keys.** The phone holds the keys you type in memory and sends them to your sensor over
   paired Bluetooth. It never stores them, logs them or reads them back. The sensor keeps them.
 
@@ -168,7 +180,7 @@ How to stop and how to remove files.
 ## Backups and moving to a new phone
 
 - **Android cloud backup** can hold the app's settings, with your sensor nicknames and the Bluetooth
-  addresses of the sensors you named, and the last map view, only on phones that can encrypt the backup. It leaves out your files, your sensor records and tokens.
+  addresses of the sensors you named or confirmed a warning for, and the last map view, only on phones that can encrypt the backup. It leaves out your files, your sensor records and tokens.
 - **Moving to a new Android phone** with the system transfer also copies your files, sensor records and
   history. The token arrives encrypted with a key that stays on the old phone.
 - **iPhone backup** can hold the app's settings, with your sensor nicknames, the last map view and the Bluetooth identifiers

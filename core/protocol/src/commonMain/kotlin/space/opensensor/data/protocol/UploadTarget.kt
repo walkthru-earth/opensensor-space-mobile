@@ -327,7 +327,9 @@ data class UploadTest(
  * counts on its card. [taken] is the number of files whose name the store already holds (firmware decision
  * 0007). The board compares nothing, so the bytes there can be the same or others. After a change of the target it
  * offers its whole card again, and each file the store has counts here. They stay on the card and never count in
- * [done]. Null means the board has not counted yet.
+ * [done]. Null means the board has not counted yet. [refused] is the number of files the store never accepts for their
+ * content (firmware issue 340). The board steps over them and keeps them. Null also on firmware without that count,
+ * which stops at such a file instead.
  */
 data class UploadStatus(
     val state: UploadState? = null,
@@ -343,6 +345,7 @@ data class UploadStatus(
     val lastErr: Long? = null,
     val test: UploadTest? = null,
     val taken: Long? = null,
+    val refused: Long? = null,
 ) {
     companion object {
         /** The longest `retry_s` the contract allows. */
@@ -370,6 +373,7 @@ data class UploadStatus(
                 lastOk = up.unsigned("last_ok", Long.MAX_VALUE),
                 lastErr = up.unsigned("last_err", Long.MAX_VALUE),
                 taken = up.unsigned("taken", U32),
+                refused = up.unsigned("refused", U32),
                 test = test?.let {
                     UploadTest(
                         state = UploadTestState.of(it.text("state")),

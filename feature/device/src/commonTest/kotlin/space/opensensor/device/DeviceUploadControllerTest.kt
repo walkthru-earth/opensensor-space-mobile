@@ -52,11 +52,12 @@ import space.opensensor.data.protocol.UploadTestResult
 import space.opensensor.data.protocol.UploadTestState
 import space.opensensor.data.protocol.sha256Hex
 import space.opensensor.device.resources.Res
+import space.opensensor.device.resources.upload_err_not_accepted
 import space.opensensor.device.resources.upload_on_button
 import space.opensensor.device.resources.upload_on_consent
 import space.opensensor.device.resources.upload_on_consent_hosted
 import space.opensensor.device.resources.upload_on_consent_moving
-import space.opensensor.device.resources.upload_on_consent_moving_refused
+import space.opensensor.device.resources.upload_on_consent_moving_asked
 import space.opensensor.device.resources.upload_retry
 import space.opensensor.device.resources.upload_test
 import space.opensensor.device.resources.upload_test_hosted_button
@@ -66,6 +67,7 @@ import space.opensensor.device.resources.upload_unknown_place
 import space.opensensor.model.SiteField
 import space.opensensor.model.ThingSite
 import space.opensensor.settings.DetailLevel
+import space.opensensor.settings.RefusedConfirmed
 import kotlin.io.encoding.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -124,8 +126,14 @@ internal class UploadSource(transport: TransportKind = TransportKind.BLE, pair: 
     var mobility: ThingMobility? = null
     val mobilitySent = mutableListOf<String>()
 
-    override suspend fun readLocation(): DeviceConfig? =
-        mobility?.let { DeviceConfig(location = LocationConfig(cell = "", resolution = 8, country = ""), thing = ThingConfig(mobility = it.wire)) }
+    /** The board has a GNSS receiver, so page 1 reports its cell, empty with no fix. */
+    var receiver = false
+    var locationFails = false
+
+    override suspend fun readLocation(): DeviceConfig? {
+        if (locationFails) throw error(ProtocolError.BUSY, "busy")
+        return mobility?.let { DeviceConfig(location = LocationConfig(cell = "", resolution = 8, country = "", gnssCellText = "".takeIf { receiver }), thing = ThingConfig(mobility = it.wire)) }
+    }
 
     override suspend fun writeLocation(patch: ConfigPatch): DeviceConfig? {
         mobilitySent += patch.encode()
@@ -443,7 +451,7 @@ class DeviceUploadControllerTest {
         advanceTimeBy(60_000)
         assertFalse(c.state.value.location.working, "the choice is free again")
         assertFalse(c.state.value.upload.working)
-        val asks = c.dialog.value == DeviceConfigDialog.MovingWhileUploading
+        val asks = c.dialog.value == DeviceConfigDialog.MovingWhileUploading(checkNotNull(source.target))
         assertEquals(if (asks) sent else sent + 1, source.mobilitySent.size, "asked $asks")
         return asks
     }
@@ -468,12 +476,12 @@ class DeviceUploadControllerTest {
     }
 
     /**
-     * Every answer of page 8 and page 11 at the tap on Moving, after each answer they gave before it. Only
-     * two fresh answers that say off send it without the question, whatever was read earlier or never, and
-     * also on a board that says it has no upload pages.
+     * Every answer of page 8 and page 11 at the tap on Moving, after each answer they gave before it. Two fresh answers
+     * that say off at the owner's own store send it at once. A target that was not read sends nothing and asks nothing.
+     * A board that says it has no upload pages shows the notice, as one that still starts says the same.
      */
     @Test
-    fun movingIsSentWithoutAQuestionOnlyWhenBothPagesSayOffAtTheTap() = runTest {
+    fun movingFollowsOnlyWhatTheTargetSaysAtTheTap() = runTest {
         for (before8 in Page8.entries) {
             for (before11 in Page.entries) {
                 for (page8 in Page8.entries) {
@@ -481,20 +489,28 @@ class DeviceUploadControllerTest {
                         val case = "before $before8 $before11, at the tap $page8 $page11"
                         val source = movingSource().apply { answer(before8, before11) }
                         val c = controller(source)
-                        // A first read that never ends is still under way at the tap, and then the app asks at once.
+                        // A first read that never ends is still under way at the tap, so no target can be read.
                         val hadPages = before8 == Page8.ON || before8 == Page8.OFF
                         val reading = before8 == Page8.SILENT || (hadPages && before11 == Page.SILENT)
                         advanceTimeBy(60_000)
                         assertEquals(reading, c.state.value.upload.working, case)
                         source.answer(page8, page11)
-                        val off = page8 == Page8.OFF && page11 == Page.OFF && !reading
+                        // Once a link showed the pages, a board that has none any more is a failed read.
+                        val read = !reading && (page8 == Page8.ON || page8 == Page8.OFF || (page8 == Page8.MISSING && !hadPages))
+                        val question = when {
+                            !read -> null
+                            page8 == Page8.MISSING -> DeviceConfigDialog.PublishTrips(null)
+                            page8 == Page8.OFF && page11 == Page.OFF -> null
+                            else -> DeviceConfigDialog.MovingWhileUploading(checkNotNull(source.target))
+                        }
                         c.saveMobility(ThingMobility.MOVING)
                         advanceTimeBy(60_000)
-                        assertEquals(if (off) null else DeviceConfigDialog.MovingWhileUploading, c.dialog.value, case)
-                        assertEquals(if (off) 1 else 0, source.mobilitySent.size, case)
-                        if (off) continue
-                        // One yes sends it, without a second question and whatever the board answers by then.
+                        assertEquals(question, c.dialog.value, case)
+                        assertEquals(if (read && question == null) 1 else 0, source.mobilitySent.size, case)
+                        assertEquals(!read, c.state.value.location.result == DeviceLocationResult.UPLOAD_UNREAD, case)
                         assertFalse(c.state.value.location.working, case)
+                        question ?: continue
+                        // One yes sends it while the target is the one of the question, whatever page 11 answers.
                         c.confirm()
                         advanceTimeBy(60_000)
                         assertEquals(null, c.dialog.value, case)
@@ -522,7 +538,7 @@ class DeviceUploadControllerTest {
 
     /** The same wrong answer again is no better than the first, on a tap or on the card's Try again. */
     @Test
-    fun anAnswerThatOnlyLooksLikeMissingPagesAsksHoweverOftenItComes() = runTest {
+    fun anAnswerThatOnlyLooksLikeMissingPagesSendsNothingHoweverOftenItComes() = runTest {
         for (page8 in listOf(Page8.MISSING, Page8.JSON)) {
             for (seen in listOf(true, false)) {
                 val source = movingSource(on = true)
@@ -531,7 +547,12 @@ class DeviceUploadControllerTest {
                 advanceTimeBy(60_000)
                 source.answer(page8, Page.ON)
                 repeat(3) {
-                    assertTrue(movingAsks(c, source), "$page8, seen $seen, tap $it")
+                    c.saveMobility(ThingMobility.MOVING)
+                    advanceTimeBy(60_000)
+                    val notice = page8 == Page8.MISSING && !seen
+                    assertEquals(if (notice) DeviceConfigDialog.PublishTrips(null) else null, c.dialog.value, "$page8, seen $seen, tap $it")
+                    if (!notice) assertEquals(DeviceLocationResult.UPLOAD_UNREAD, c.state.value.location.result)
+                    assertEquals(emptyList(), source.mobilitySent)
                     c.dismiss()
                     c.onAction(DeviceConfigAction.UploadRetryRead)
                     advanceTimeBy(60_000)
@@ -600,7 +621,10 @@ class DeviceUploadControllerTest {
             assertEquals(DeviceUploadResult.KEYS_NEEDED, c.state.value.upload.result, "save $save")
             assertTrue(c.state.value.upload.stale, "save $save")
             assertTrue(c.state.value.upload.mayBeOn, "save $save")
-            assertTrue(movingAsks(c, source), "save $save")
+            c.saveMobility(ThingMobility.MOVING)
+            advanceTimeBy(60_000)
+            assertEquals(DeviceLocationResult.UPLOAD_UNREAD, c.state.value.location.result, "save $save")
+            assertEquals(emptyList(), source.mobilitySent, "save $save")
         }
     }
 
@@ -667,10 +691,39 @@ class DeviceUploadControllerTest {
         }
         val c = controller(source)
         c.saveMobility(ThingMobility.MOVING)
+        assertEquals(DeviceConfigDialog.MovingWhileUploading(checkNotNull(source.target)), c.dialog.value)
         source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Disconnected)
         assertEquals(null, c.dialog.value)
         c.confirm()
         assertEquals(emptyList(), source.mobilitySent)
+    }
+
+    /** Each notice and the question without a receiver stand for what the last link said. */
+    @Test
+    fun aLostLinkClosesTheNoticeAboutTheTrips() = runTest {
+        for (receiver in listOf(true, false)) {
+            val source = hostedSource().apply {
+                this.receiver = receiver
+                target = hostedTarget
+            }
+            val c = controller(source)
+            c.saveMobility(ThingMobility.MOVING)
+            assertEquals(if (receiver) DeviceConfigDialog.PublishTrips(source.target) else DeviceConfigDialog.MovingWithoutGps, c.dialog.value)
+            val shown = c.dialog.value
+            source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Disconnected)
+            assertNull(c.dialog.value, "$receiver")
+            c.confirm(shown)
+            advanceTimeBy(60_000)
+            assertEquals(emptyList(), source.mobilitySent)
+        }
+        val source = movingHosted(on = true)
+        val c = controller(source)
+        c.retryUpload()
+        c.confirm()
+        assertTrue(c.dialog.value is DeviceConfigDialog.PublishTrips)
+        source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Disconnected)
+        assertNull(c.dialog.value)
+        assertTrue(source.sent.isEmpty())
     }
 
     @Test
@@ -2140,12 +2193,12 @@ class DeviceUploadControllerTest {
     }
 
     @Test
-    fun onlyAFixedSensorGetsAHostedPlace() = runTest {
-        for (mobility in listOf(ThingMobility.MOVING, null)) {
+    fun aHostedPlaceNeedsAFixedSensorOrAReceiver() = runTest {
+        for ((mobility, refusal) in listOf(ThingMobility.MOVING to HostedRefusal.NO_RECEIVER, null to HostedRefusal.MOBILITY_UNKNOWN)) {
             val source = hostedSource(mobility = mobility)
             val c = controller(source)
             c.openUploadForm()
-            assertEquals(HostedRefusal.NOT_FIXED, c.state.value.hostedRefusal, "$mobility")
+            assertEquals(refusal, c.state.value.hostedRefusal, "$mobility")
             c.chooseUploadPreset(UploadPreset.HOSTED)
             assertNull(c.state.value.upload.form?.preset)
             c.gatewayByHand()
@@ -2156,25 +2209,219 @@ class DeviceUploadControllerTest {
         }
         val moved = hostedSource(mobility = ThingMobility.MOVING).apply { target = hostedTarget }
         val c = controller(moved)
-        assertTrue(c.state.value.movingAtGateway)
+        assertTrue(c.state.value.unplacedAtGateway)
         c.openUploadForm()
         assertEquals(UploadPreset.HOSTED, c.state.value.upload.form?.preset)
         assertFalse(c.saveUpload(hostedSecret))
         assertTrue(moved.sent.isEmpty())
+
+        val tracked = hostedSource(mobility = ThingMobility.MOVING).apply { receiver = true }
+        val open = controller(tracked)
+        open.openUploadForm()
+        assertNull(open.state.value.hostedRefusal)
+        open.chooseUploadPreset(UploadPreset.HOSTED)
+        assertTrue(open.saveUpload(hostedSecret))
+        assertEquals(false, tracked.target?.on, "a save turns nothing on")
+        assertTrue(open.state.value.movingAtGateway)
+        assertFalse(open.state.value.unplacedAtGateway)
     }
 
-    /** On or off, since the gateway refuses the first file of a moving sensor and the board then stops. */
+    private fun movingHosted(on: Boolean = false) = hostedSource(mobility = ThingMobility.MOVING).apply {
+        receiver = true
+        target = hostedTarget.copy(on = on)
+        status = UploadStatus(state = if (on) UploadState.IDLE else UploadState.OFF, collection = CollectionState.OK)
+    }
+
+    private val turnedOn = listOf(mapOf(ConfigFields.UP_ON to "1"))
+
+    /** The yes to the place comes first and sends nothing. The notice about the trips is the last question. */
     @Test
-    fun aHostedSensorIsWarnedBeforeItIsSetToMoving() = runTest {
+    fun turningOnForAMovingSensorNeedsBothAnswers() = runTest {
+        val source = movingHosted()
+        val c = controller(source)
+        val question = consent(UploadStart.ON, source).copy(trips = true)
+        c.setUploadOn(true)
+        assertEquals(question, c.dialog.value)
+        c.confirm()
+        assertEquals(DeviceConfigDialog.PublishTrips(source.target, UploadStart.ON), c.dialog.value)
+        assertTrue(source.sent.isEmpty())
+        c.dismiss()
+        assertNull(c.dialog.value)
+        assertTrue(source.sent.isEmpty(), "Keep private")
+
+        c.setUploadOn(true)
+        c.confirm()
+        c.confirm()
+        assertEquals(turnedOn, source.sent)
+        assertNull(c.dialog.value)
+    }
+
+    /** Page 11 `refused` falls to 0 when a person asks for one more offer, and grows again with each file refused again. */
+    @Test
+    fun aConfirmedNumberOfRefusedFilesWarnsAgainOnlyWhenItGrows() = runTest {
+        val kept = MutableStateFlow(RefusedConfirmed())
+        val source = hostedSource().apply { target = ownStore.copy(on = true) }
+        val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
+        val c = DeviceConfigController(scope, source, MutableStateFlow(DetailLevel.SIMPLE), templates = MutableStateFlow(emptyList()), nowEpochS = { NOW_S }, time = testTimeSource, refusals = RefusedConfirmations({ kept }, { _, n -> kept.value = n }))
+        fun reads(refused: Long?): Boolean {
+            source.status = UploadStatus(state = UploadState.IDLE, collection = CollectionState.OK, refused = refused)
+            c.refresh()
+            advanceTimeBy(5_000)
+            assertEquals(refused, c.state.value.upload.status?.refused)
+            return c.state.value.warnsOfRefused
+        }
+        assertFalse(reads(null), "firmware v0.1.0")
+        assertTrue(reads(5))
+        c.confirmRefused()
+        assertFalse(c.state.value.warnsOfRefused)
+        assertFalse(reads(null), "before the first walk")
+        assertFalse(reads(5))
+        assertTrue(reads(6))
+        assertEquals(5, kept.value.count)
+        assertFalse(reads(2), "a lower number replaces the kept one")
+        assertEquals(2, kept.value.count)
+        assertTrue(reads(3))
+        c.confirmRefused()
+        assertEquals(3, kept.value.count)
+
+        // The app asked for the offer itself, so the same number refused again is news.
+        c.retryUpload()
+        advanceTimeBy(5_000)
+        assertEquals(DeviceUploadResult.RETRYING, c.state.value.upload.result)
+        c.confirmRefused()
+        assertEquals(3, kept.value.count, "a confirm holds while the card still shows the result")
+        c.retryUpload()
+        advanceTimeBy(5_000)
+        assertEquals(mapOf(ConfigFields.UP_RETRY to "1"), source.sent.last())
+        assertEquals(0, kept.value.count)
+        assertTrue(reads(3))
+    }
+
+    /** Another store counts its own files, also when another phone chose it while this one was away. */
+    @Test
+    fun aConfirmedNumberHoldsForItsStoreOnly() = runTest {
+        for (here in listOf(true, false)) {
+            val source = hostedSource().apply { target = ownStore.copy(on = true) }
+            source.status = UploadStatus(state = UploadState.IDLE, collection = CollectionState.OK, refused = 5)
+            val kept = MutableStateFlow(RefusedConfirmed(5, source.target?.gen))
+            val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
+            val c = DeviceConfigController(scope, source, MutableStateFlow(DetailLevel.SIMPLE), templates = MutableStateFlow(emptyList()), nowEpochS = { NOW_S }, time = testTimeSource, refusals = RefusedConfirmations({ kept }, { _, n -> kept.value = n }))
+            assertFalse(c.state.value.warnsOfRefused)
+            if (here) {
+                // The board knows no count until its next walk of the card.
+                source.afterWrite = { if (ConfigFields.UP_COMMIT in it) source.status = source.status.copy(refused = null) }
+                c.openUploadForm()
+                c.chooseUploadPreset(UploadPreset.HOSTED)
+                assertTrue(c.saveUpload(hostedSecret))
+            } else {
+                source.commitFromAnotherLink("other")
+            }
+            advanceTimeBy(60_000)
+            source.status = source.status.copy(refused = 3)
+            c.refresh()
+            advanceTimeBy(60_000)
+            assertTrue(c.state.value.warnsOfRefused, "here $here")
+            c.confirmRefused()
+            assertFalse(c.state.value.warnsOfRefused)
+            assertEquals(RefusedConfirmed(3, source.target?.gen), kept.value)
+        }
+    }
+
+    /** The screen still shows the consent when the second tap comes, so nobody saw the notice or its tick. */
+    @Test
+    fun aSecondTapOnTheConsentIsNoYesToTheTrips() = runTest {
+        val source = movingHosted()
+        val c = controller(source)
+        c.setUploadOn(true)
+        val shown = c.dialog.value
+        c.confirm(shown)
+        c.confirm(shown)
+        assertEquals(DeviceConfigDialog.PublishTrips(source.target, UploadStart.ON), c.dialog.value)
+        assertTrue(source.sent.isEmpty())
+    }
+
+    /** Another phone set it to Moving while the question for a fixed sensor was open. */
+    @Test
+    fun aSensorThatBecameMovingAsksAgain() = runTest {
+        val source = movingHosted().apply { mobility = ThingMobility.FIXED }
+        val c = controller(source)
+        c.setUploadOn(true)
+        assertEquals(consent(UploadStart.ON, source), c.dialog.value)
+        source.mobility = ThingMobility.MOVING
+        c.confirm()
+        assertTrue(source.sent.isEmpty())
+        assertEquals(consent(UploadStart.ON, source).copy(trips = true), c.dialog.value)
+    }
+
+    @Test
+    fun aHostedStartSendsNothingWhilePageOneCannotBeRead() = runTest {
+        val source = movingHosted()
+        val c = controller(source)
+        source.locationFails = true
+        c.setUploadOn(true)
+        advanceTimeBy(60_000)
+        assertNull(c.dialog.value)
+        assertTrue(source.sent.isEmpty())
+        assertEquals(DeviceUploadResult.READ_FAILED, c.state.value.upload.result)
+        assertFalse(c.state.value.upload.working)
+    }
+
+    @Test
+    fun aMovingSensorWithoutAReceiverStartsNothingAtTheGateway() = runTest {
+        val source = movingHosted().apply { receiver = false }
+        val c = controller(source)
+        c.setUploadOn(true)
+        c.retryUpload()
+        assertNull(c.dialog.value)
+        assertTrue(source.sent.isEmpty())
+        assertFalse(c.state.value.upload.working)
+    }
+
+    @Test
+    fun theOwnersOwnStoreAsksAsBeforeForAMovingSensor() = runTest {
+        val source = movingHosted().apply { target = ownStore }
+        val c = controller(source)
+        c.setUploadOn(true)
+        assertEquals(consent(UploadStart.ON, source), c.dialog.value)
+        c.confirm()
+        assertEquals(turnedOn, source.sent)
+    }
+
+    /** Its files would carry no location, so upload is off before the sensor moves. */
+    @Test
+    fun aHostedSensorWithoutAReceiverTurnsUploadOffBeforeItMoves() = runTest {
+        for (fails in listOf(false, true)) {
+            val source = movingHosted(on = true).apply {
+                mobility = ThingMobility.FIXED
+                receiver = false
+            }
+            val c = controller(source)
+            c.saveMobility(ThingMobility.MOVING)
+            advanceTimeBy(60_000)
+            assertEquals(DeviceConfigDialog.MovingWithoutGps, c.dialog.value)
+            assertTrue(source.sent.isEmpty() && source.mobilitySent.isEmpty())
+            source.offFails = fails
+            c.confirm()
+            advanceTimeBy(60_000)
+            assertEquals(if (fails) emptyList() else listOf("thing.mobility=moving\n"), source.mobilitySent, "$fails")
+            assertEquals(fails, source.target?.on)
+            assertFalse(c.state.value.location.working)
+        }
+    }
+
+    /** On or off, since a later turn on would send the files of that time too. */
+    @Test
+    fun aHostedSensorShowsTheNoticeBeforeItIsSetToMoving() = runTest {
         for (on in listOf(true, false)) {
             val source = hostedSource().apply {
+                receiver = true
                 target = hostedTarget.copy(on = on)
                 status = UploadStatus(state = if (on) UploadState.IDLE else UploadState.OFF, collection = CollectionState.OK)
             }
             val c = controller(source)
             c.saveMobility(ThingMobility.MOVING)
             advanceTimeBy(60_000)
-            assertEquals(DeviceConfigDialog.MovingWhileHosted, c.dialog.value, "$on")
+            assertEquals(DeviceConfigDialog.PublishTrips(source.target), c.dialog.value, "$on")
             assertTrue(source.mobilitySent.isEmpty())
             c.dismiss()
             assertTrue(source.mobilitySent.isEmpty())
@@ -2183,6 +2430,134 @@ class DeviceUploadControllerTest {
             c.confirm()
             assertEquals(listOf("thing.mobility=moving\n"), source.mobilitySent)
         }
+    }
+
+    private fun uploadingHosted() = hostedSource().apply {
+        receiver = true
+        target = hostedTarget.copy(on = true)
+        status = UploadStatus(state = UploadState.IDLE, collection = CollectionState.OK)
+    }
+
+    private val moved = listOf("thing.mobility=moving\n")
+
+    @Test
+    fun anUnreadTargetNeverSetsTheSensorToMoving() = runTest {
+        val source = uploadingHosted().apply { targetError = error(ProtocolError.BUSY, "busy") }
+        val c = controller(source)
+        advanceTimeBy(60_000)
+        c.saveMobility(ThingMobility.MOVING)
+        advanceTimeBy(60_000)
+        assertNull(c.dialog.value)
+        assertEquals(DeviceLocationResult.UPLOAD_UNREAD, c.state.value.location.result)
+        assertEquals(DeviceUploadResult.READ_FAILED, c.state.value.upload.result)
+        c.confirm()
+        assertEquals(emptyList(), source.mobilitySent)
+
+        // The next tap reads again.
+        source.targetError = null
+        c.saveMobility(ThingMobility.MOVING)
+        advanceTimeBy(60_000)
+        assertEquals(DeviceConfigDialog.PublishTrips(source.target), c.dialog.value)
+        assertNull(c.state.value.location.result)
+    }
+
+    /** The first read after connecting, or any other, ends before the tap reads for itself. */
+    @Test
+    fun aTapWhileTheFirstReadRunsWaitsForIt() = runTest {
+        val source = uploadingHosted()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        source.statusGate = gate
+        val c = controller(source)
+        assertTrue(c.state.value.upload.working)
+        c.saveMobility(ThingMobility.MOVING)
+        assertTrue(c.state.value.location.working)
+        assertNull(c.dialog.value)
+        gate.complete(Unit)
+        advanceTimeBy(60_000)
+        assertEquals(DeviceConfigDialog.PublishTrips(source.target), c.dialog.value)
+        assertEquals(emptyList(), source.mobilitySent)
+    }
+
+    /** Another phone moved the storage while a question was open. Each yes counts for the target it was asked about. */
+    @Test
+    fun aYesToMovingCountsForTheTargetItWasAskedAbout() = runTest {
+        val own = ownStore.copy(on = true)
+        for (asked in listOf(own, hostedTarget, null)) {
+            val source = uploadingHosted().apply { target = asked }
+            val c = controller(source)
+            c.saveMobility(ThingMobility.MOVING)
+            advanceTimeBy(60_000)
+            assertEquals(if (asked == own) DeviceConfigDialog.MovingWhileUploading(own) else DeviceConfigDialog.PublishTrips(asked), c.dialog.value)
+            source.target = hostedTarget.copy(on = true, gen = 9, prefix = "opensensor-space/other")
+            c.confirm()
+            advanceTimeBy(60_000)
+            assertEquals(emptyList(), source.mobilitySent, "$asked")
+            assertEquals(DeviceConfigDialog.PublishTrips(source.target), c.dialog.value, "$asked")
+
+            source.readsBeforeFailure = 0
+            c.confirm()
+            advanceTimeBy(60_000)
+            assertEquals(emptyList(), source.mobilitySent, "$asked")
+            assertNull(c.dialog.value)
+            assertEquals(DeviceLocationResult.UPLOAD_UNREAD, c.state.value.location.result, "$asked")
+
+            source.readsBeforeFailure = null
+            c.saveMobility(ThingMobility.MOVING)
+            advanceTimeBy(60_000)
+            c.confirm()
+            advanceTimeBy(60_000)
+            assertEquals(moved, source.mobilitySent, "$asked")
+        }
+    }
+
+    /** Places that could be of Walkthru.Earth show the notice too, before Moving and before each start. */
+    @Test
+    fun theNoticeShowsAtEachPlaceThatIsNotSurelyAnotherOne() = runTest {
+        val product = UploadTarget(on = false, kind = UploadKind.SOURCE_COOP, complete = true, gen = 3, sourceCoop = SourceCoopTarget(account = "walkthru-earth", product = "example", keySet = true), hostName = "", hostUrl = "")
+        val unread = ownStore.copy(hostUrl = null)
+        for ((place, notice) in listOf(hostedTarget to true, product to true, unread to true, ownStore to false)) {
+            val source = hostedSource().apply {
+                receiver = true
+                target = place
+            }
+            val c = controller(source)
+            c.saveMobility(ThingMobility.MOVING)
+            advanceTimeBy(60_000)
+            assertEquals(if (notice) DeviceConfigDialog.PublishTrips(place) else null, c.dialog.value, "$place")
+            assertEquals(if (notice) emptyList() else moved, source.mobilitySent, "$place")
+            c.dismiss()
+            source.mobility = ThingMobility.MOVING
+            for (start in listOf(UploadStart.ON, UploadStart.RETRY)) {
+                if (start == UploadStart.ON) c.setUploadOn(true) else c.retryUpload()
+                if (start == UploadStart.ON || notice) c.confirm()
+                assertEquals(if (notice) DeviceConfigDialog.PublishTrips(place, start) else null, c.dialog.value, "$start $place")
+                assertEquals(!notice, source.sent.isNotEmpty(), "$start $place")
+                c.dismiss()
+                source.sent.clear()
+            }
+        }
+    }
+
+    /** Files go up again, so they need the same two answers as a turn on. Without them upload goes on as it was. */
+    @Test
+    fun anotherOfferOfAMovingSensorNeedsBothAnswers() = runTest {
+        val source = movingHosted(on = true)
+        val c = controller(source)
+        c.retryUpload()
+        assertEquals(consent(UploadStart.RETRY, source).copy(trips = true), c.dialog.value)
+        c.confirm()
+        val notice = DeviceConfigDialog.PublishTrips(source.target, UploadStart.RETRY)
+        assertEquals(notice, c.dialog.value)
+        assertTrue(notice.uploadStaysOn)
+        c.dismiss()
+        assertTrue(source.sent.isEmpty())
+        assertEquals(true, source.target?.on)
+        c.retryUpload()
+        c.confirm()
+        c.confirm()
+        assertEquals(listOf(mapOf(ConfigFields.UP_RETRY to "1")), source.sent)
+        assertFalse(DeviceConfigDialog.PublishTrips(source.target, UploadStart.ON).uploadStaysOn)
+        assertFalse(DeviceConfigDialog.PublishTrips(source.target).uploadStaysOn)
     }
 
     /** Its two files are public, and the board never deletes them. */
@@ -2440,7 +2815,7 @@ class DeviceUploadControllerTest {
     /** The choice of the words the owner says yes to. */
     @Test
     fun theConsentTextFollowsThePlace() {
-        val refused = Res.string.upload_on_consent_hosted to Res.string.upload_on_consent_moving_refused
+        val refused = Res.string.upload_on_consent_hosted to Res.string.upload_on_consent_moving_asked
         val product = UploadTarget(kind = UploadKind.SOURCE_COOP, sourceCoop = SourceCoopTarget(account = "walkthru-earth", product = "opensensor-space"))
         assertEquals(refused, consentText(hostedTarget))
         assertEquals(refused, consentText(hostedTarget.copy(endpoint = "https://gateway.example.org", hostName = "", hostUrl = "")))
@@ -2460,7 +2835,7 @@ class DeviceUploadControllerTest {
         )
         assertEquals(Res.string.upload_test_hosted_confirm, words(UploadStart.TEST, unknown).body, "its endpoint still tells")
         for ((start, title) in listOf(UploadStart.ON to Res.string.upload_on_button, UploadStart.RETRY to Res.string.upload_retry)) {
-            assertEquals(ConsentWords(title, Res.string.upload_on_consent_hosted, Res.string.upload_on_button, moving = Res.string.upload_on_consent_moving_refused), words(start, hostedTarget))
+            assertEquals(ConsentWords(title, Res.string.upload_on_consent_hosted, Res.string.upload_on_button, moving = Res.string.upload_on_consent_moving_asked), words(start, hostedTarget))
             assertEquals(ConsentWords(title, Res.string.upload_on_consent, Res.string.upload_on_button), words(start, ownStore))
             assertEquals(ConsentWords(title, Res.string.upload_on_consent, Res.string.upload_on_button, before = Res.string.upload_unknown_place), words(start, ownStore.copy(endpoint = null)))
         }
@@ -2545,10 +2920,12 @@ class DeviceUploadControllerTest {
     }
 
     @Test
-    fun aKindTheAppDoesNotKnowIsAnotherTargetWhenItsNameChanges() {
-        val later = UploadTarget(kindText = "later")
-        assertTrue(later.sameAs(later.copy(gen = 9)))
+    fun aKindTheAppDoesNotKnowIsAnotherTargetAfterAnyCommit() {
+        val later = UploadTarget(on = false, kindText = "later", gen = 1)
+        assertTrue(later.sameAs(later.copy(on = true)))
+        assertFalse(later.sameAs(later.copy(gen = 2)), "the app cannot read what changed")
         assertFalse(later.sameAs(later.copy(kindText = "other")))
+        assertTrue(ownStore.sameAs(ownStore.copy(gen = 9)), "the values the app can read decide")
     }
 
     @Test
@@ -2919,6 +3296,11 @@ class DeviceUploadControllerTest {
             assertEquals(errorText(UploadError.REJECTED), errorText(UploadError.REJECTED, code, gateway = false), code)
         }
         for (code in listOf(null, "", "AccessDenied")) assertEquals(errorText(UploadError.AUTH), errorText(UploadError.AUTH, code, gateway = true))
+        // Any store may say it, with the status 400 and in this spelling only.
+        for (gateway in listOf(true, false)) {
+            assertEquals(Res.string.upload_err_not_accepted, errorText(UploadError.REJECTED, "ObjectNotAccepted", gateway, http = 400))
+            for ((code, http) in listOf("ObjectNotAccepted" to 403, "ObjectNotAccepted" to null, "objectNotAccepted" to 400)) assertEquals(errorText(UploadError.REJECTED), errorText(UploadError.REJECTED, code, gateway, http))
+        }
     }
 
     @Test
