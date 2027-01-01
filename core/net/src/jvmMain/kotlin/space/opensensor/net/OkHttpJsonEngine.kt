@@ -57,6 +57,8 @@ class OkHttpJsonEngine internal constructor(private val client: OkHttpClient) : 
                 .retryOnConnectionFailure(false)
                 .followRedirects(false)
                 .followSslRedirects(false)
+                // OkHttp sends again by itself after a 503 that allows it at once, so it never sees that word.
+                .addNetworkInterceptor { it.proceed(it.request()).newBuilder().removeHeader("Retry-After").build() }
                 .build(),
         )
     }

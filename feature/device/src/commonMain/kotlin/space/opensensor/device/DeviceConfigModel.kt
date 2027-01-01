@@ -148,7 +148,7 @@ data class DeviceConfigUiState(
     val sections: List<DeviceSection> get() {
         val declared = DeviceSection.of(manifest, level, pairingNeedsAttention, capabilities.sensorIdentity)
         val owner = DeviceSection.Location.takeIf { upload.shown && upload.stored?.hasTarget == true && site.supported != false && it !in declared }
-        return declared + listOfNotNull(owner, DeviceSection.Upload.takeIf { upload.shown })
+        return declared + listOfNotNull(owner, DeviceSection.Upload.takeIf { upload.shown || place.step != null })
     }
 
     /** A moving sensor that uploads, or may be uploading ([DeviceUploadState.mayBeOn]), so its card says what the files show. */

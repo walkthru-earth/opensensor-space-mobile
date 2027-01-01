@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
@@ -177,6 +178,12 @@ sealed interface DeviceConfigAction {
     /** The Cloud upload card came on the screen or left it ([FollowUpload]). */
     data class UploadShown(val shown: Boolean) : DeviceConfigAction
 
+    /** Opens the page where the person says yes to a hosted place. [open] hands the link to the browser and keeps it nowhere. */
+    class PlaceOpenPage(val language: PlaceLanguage, val open: (link: String) -> Boolean) : DeviceConfigAction
+
+    /** Goes on with the place, with the key that is here or a request for one. */
+    data object PlaceGoOn : DeviceConfigAction
+
     /** The GPS line came on the screen or left it. */
     data class GpsShown(val shown: Boolean) : DeviceConfigAction
 
@@ -253,6 +260,8 @@ fun DeviceConfigController.onAction(action: DeviceConfigAction): Boolean {
         is DeviceConfigAction.SaveBoard -> saveBoard(action.fields)
         DeviceConfigAction.UploadRetryRead -> retryUploadRead()
         is DeviceConfigAction.UploadShown -> showUpload(action.shown)
+        is DeviceConfigAction.PlaceOpenPage -> openPlacePage(action.language, action.open)
+        DeviceConfigAction.PlaceGoOn -> goOnWithPlace()
         is DeviceConfigAction.GpsShown -> showGps(action.shown)
         DeviceConfigAction.UploadOpen -> openUploadForm()
         is DeviceConfigAction.UploadPresetChosen -> chooseUploadPreset(action.preset)
@@ -359,6 +368,11 @@ fun DeviceConfigEffects(
     snackbar: SnackbarHostState,
     reconnectOverBluetooth: () -> Unit = controller::reconnectOverBluetooth,
 ) {
+    // The whole screen and not the card, as a card that scrolls away did not leave the app.
+    LifecycleResumeEffect(controller) {
+        controller.placeInFront(true)
+        onPauseOrDispose { controller.placeInFront(false) }
+    }
     val dialog by controller.dialog.collectAsState()
     val reconnect by rememberUpdatedState(reconnectOverBluetooth)
     LaunchedEffect(controller) {

@@ -508,10 +508,13 @@ internal class DeviceUploadController(
         val sent = if (stored.caSet == true) draft.copy(ca = CaChange.Clear) else draft
         val plan = planOf(sent, stored.copy(s3 = stored.s3?.copy(keyIdSet = false, secretSet = false)), ownerProvider(), nowEpochS()) as? UploadPlan.Ready ?: return PlaceGiven.REFUSED
         keysStopped(plan)?.let { return it.asGiven() }
+        // The key opens the folder of one sensor, so it goes to no other, also when the ID changes on the way.
+        val same = { thing() == draft.keyId }
         if (gen != generation || !before(status)) return PlaceGiven.NOT_NOW
+        if (!same()) return PlaceGiven.NOT_FOR_THIS
         try {
             source.readWhenFree { writeOne(UploadRequests.on(false)) }
-            send(plan, gen)
+            send(plan, gen, same)
         } catch (e: CancellationException) {
             throw e
         } catch (_: UnansweredException) {
@@ -519,12 +522,13 @@ internal class DeviceUploadController(
         } catch (e: Exception) {
             return failure(e, carried = plan.carriedKeys).first.asGiven()
         }
+        if (!same()) return PlaceGiven.NOT_FOR_THIS
         val target = freshTarget() ?: return PlaceGiven.NOT_NOW
         update(gen) { it.copy(stored = target, stale = false, test = null) }
         val newer = target.gen.let { now -> now != null && stored.gen.let { it == null || now > it } }
         if (!newer || target.complete != true || target.s3?.secretSet != true || !target.holds(sent)) return PlaceGiven.NOT_NOW
         took()
-        if (gen != generation) return PlaceGiven.ON_BOARD
+        if (gen != generation || !same()) return PlaceGiven.ON_BOARD
         unchecked = null
         started(gen, UploadStart.ON, agreed = target, tripsAgreed = false, ask)?.join()
         return if (_state.value.result == DeviceUploadResult.TURNED_ON) PlaceGiven.ON else PlaceGiven.ON_BOARD
@@ -586,9 +590,9 @@ internal class DeviceUploadController(
      * other end throws [UnansweredException]. True when only `gen` says a commit landed. Another link
      * may have made it, so the caller checks the target it reads back holds what the plan sent.
      */
-    private suspend fun send(plan: UploadPlan.Ready, gen: Int): Boolean = source.onUploadLink(plan.carriesSecret) { link ->
+    private suspend fun send(plan: UploadPlan.Ready, gen: Int, same: () -> Boolean = { true }): Boolean = source.onUploadLink(plan.carriesSecret) { link ->
         val before = genQuietly(link)
-        val first = pass(link, plan, gen) ?: return@onUploadLink false
+        val first = pass(link, plan, gen, same) ?: return@onUploadLink false
         if (gen == generation && before != null && first.cause.cause !is UploadLinkLostException) {
             val after = genQuietly(link)
             if (after != null) {
@@ -596,7 +600,7 @@ internal class DeviceUploadController(
                 if (first.draftOpen) discardQuietly(link)
                 if (gen != generation) return@onUploadLink false
                 if (plan.carriesSecret && !ui().uploadSecretsAllowed) throw first.cause
-                val second = pass(link, plan, gen) ?: return@onUploadLink false
+                val second = pass(link, plan, gen, same) ?: return@onUploadLink false
                 if (second.draftOpen && gen == generation) discardQuietly(link)
                 throw second.cause
             }
@@ -615,13 +619,18 @@ internal class DeviceUploadController(
     /**
      * Sends each request of [plan] in order on [link]. Null when every request was answered or a new
      * link stopped the plan. A refusal with `ERROR` discards the draft and is thrown, a request with
-     * no answer ends the pass with [Unanswered] and leaves its draft to the caller.
+     * no answer ends the pass with [Unanswered] and leaves its draft to the caller. [same] is asked right before each
+     * request, and when it says no the draft goes and nothing more is sent.
      */
-    private suspend fun pass(link: UploadLink, plan: UploadPlan.Ready, gen: Int): Unanswered? {
+    private suspend fun pass(link: UploadLink, plan: UploadPlan.Ready, gen: Int, same: () -> Boolean): Unanswered? {
         // Marked before each draft request, as one with no answer may still have opened the draft. A
         // request the board refused with `ERROR` was not applied, so it opened none.
         var draft = false
         for (request in plan.requests) {
+            if (!same()) {
+                if (draft) discardQuietly(link)
+                return null
+            }
             if (gen != generation) return null
             val commit = ConfigFields.UP_COMMIT in request.keys
             val before = draft

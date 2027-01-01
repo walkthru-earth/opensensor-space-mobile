@@ -329,6 +329,12 @@ places, which is about 100 m, so a cell of 0.74 km² is coarse there (decision 1
 | App Store, linked to the user | Yes | The name and the link stand beside the data |
 | App Store, tracking | No | No advertising and no data broker |
 
+**With the button for a place.** It is in the code and off (`OFFERS_HOSTED_PLACE`), so no answer counts it today. Once it
+is on, the app itself sends the Thing UUID and a random receipt to `place.opensensor.space`, which Walkthru.Earth runs at
+Cloudflare, after the person tapped the button. Device or other IDs is then collected by the app too, for app
+functionality, optional and encrypted in transit, and the App Store type is Device ID. The pull request that turns it on
+changes the policy and these answers together.
+
 Once a lawyer has looked at the answers and the owner agrees, these change in one step, both store forms, the tables above, `PrivacyInfo.xcprivacy`
 (`NSPrivacyCollectedDataTypes` is empty today) and its row in `PlatformNeedsTable`, which `IosBundleGateTest`
 compares. Apple asks for the types [in the manifest too](https://developer.apple.com/documentation/bundleresources/describing-data-use-in-privacy-manifests).

@@ -2098,7 +2098,10 @@ class DeviceLinkOwner @Inject constructor(
                 val known = knownDeviceDao.get(address)
                 known?.companionAssociationId?.let { companionPresence.disassociate(address, it) }
                 // No cell of a forgotten Thing stays on the phone, from any of its epochs.
-                (listOfNotNull(known?.thing) + thingEpochDao.forDevice(address).map { it.thing }).distinct().forEach { places.remove(it) }
+                (listOfNotNull(known?.thing) + thingEpochDao.forDevice(address).map { it.thing }).distinct().forEach {
+                    places.remove(it)
+                    sensorSettings.forgetThing(it)
+                }
                 sensorSettings.forget(address)
                 // The row and its Thing epochs go in one transaction (#394).
                 knownDeviceDao.forget(address)

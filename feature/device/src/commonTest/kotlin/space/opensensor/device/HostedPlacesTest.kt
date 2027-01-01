@@ -178,6 +178,41 @@ class HostedPlacesTest {
         vault.texts[THING] = "another app"
         assertNull(receipts.find(THING)?.kept)
     }
+
+    /** What an earlier install left goes once, and a receipt of this install never does. */
+    @Test
+    fun aNewInstallStartsWithNoReceiptOfTheOldOne() = runTest {
+        val left = MemoryVault().apply { texts["old"] = "old" }
+        var mark = false
+        var cleared = 0
+        var clears = true
+        var marks = true
+        fun start() = VaultOfThisInstall(
+            left,
+            known = { mark },
+            clear = { check(clears).also { cleared++; left.texts.clear() } },
+            remember = { check(marks).also { mark = true } },
+        )
+        // A store that cannot be emptied or marked takes nothing, as the next start would delete it.
+        clears = false
+        assertFailsWith<IllegalStateException> { start().write("new", "text") }
+        clears = true
+        marks = false
+        assertFailsWith<IllegalStateException> { start().read("old") }
+        assertEquals(emptyMap(), left.texts)
+        marks = true
+        cleared = 0
+        val first = start()
+        first.settle()
+        first.write("new", "text")
+        assertEquals("text", first.read("new"))
+        val second = start()
+        second.settle()
+        assertEquals("text", second.read("new"), "the next start of the same install")
+        second.remove("new")
+        assertEquals(emptyMap(), left.texts)
+        assertEquals(1, cleared)
+    }
 }
 
 /** The encrypted store of a phone. Its errors hold what a careless one could print. */

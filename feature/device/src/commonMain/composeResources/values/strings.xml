@@ -438,4 +438,31 @@
     <string name="publish_no_target">The sensor will not publish a summary yet. Its storage is not complete. Finish the storage settings.</string>
     <string name="publish_unknown">The sensor did not say if it will publish a summary. Check the Organisation and the Link in the Site card.</string>
     <string name="publish_not_written">The sensor will not publish a summary. Check the site name and description for hidden characters, and check the storage settings.</string>
+    <!-- The way to a hosted place with nothing typed, PlaceBlock. -->
+    <string name="place_offer_title">A place for your sensor</string>
+    <string name="place_offer">No storage of your own? This sensor can get a free place on the internet. Everyone can read it, and files already on the sensor go there too. A page opens in your browser. Read it there, say yes if you want that, and come back to the app.</string>
+    <string name="place_open">Open the page</string>
+    <string name="place_open_again">Open the page again</string>
+    <string name="place_end">The id of this sensor ends in %1$s. The page shows the same.</string>
+    <string name="place_page">Did you say yes on the page? Then go on here within one hour. If not, open the page again.</string>
+    <string name="place_said_yes">I said yes, go on</string>
+    <string name="place_go_on">Go on</string>
+    <string name="place_asking">Asking for the place. Stay on this page and near the sensor.</string>
+    <string name="place_waiting">No answer yet. Check the internet on this phone. The app tries again by itself.</string>
+    <string name="place_slow">Too many requests came from your network. The app tries again in a minute.</string>
+    <string name="place_no_answer">No answer. Check the internet on this phone, then try again. Nothing was published.</string>
+    <string name="place_refused">There is no place yet. Open the page again and say yes there, that is safe. A sensor that already has a place, or whose data is already public, gets no new one here. Questions go to %1$s.</string>
+    <string name="place_fault">The app made a mistake, so there is no place. Nothing was published. Update the app or write to %1$s.</string>
+    <string name="place_full">All places for today are taken. New ones come after midnight UTC.</string>
+    <string name="place_sending">Setting up the sensor. Stay near it.</string>
+    <string name="place_needs_bluetooth">The place is set up over Bluetooth only. Stay near the sensor, connect over Bluetooth, then go on here.</string>
+    <string name="place_needs_pairing">The place needs a paired Bluetooth link. Set pairing to random or fixed first, then go on here.</string>
+    <string name="place_sensor_busy">The sensor is busy or did not answer. Wait a moment, then go on here.</string>
+    <string name="place_test_waits">A test upload still runs on the sensor. Wait until it is done, then go on here.</string>
+    <string name="place_not_taken">The sensor did not take the place. Open the page again and say yes once more.</string>
+    <string name="place_not_for_this">This sensor cannot get a place now. It has to be set to Fixed, have a location and have no storage of its own.</string>
+    <string name="place_no_store">The phone could not save what it needs for this. Nothing was published. Try again, or restart the phone first.</string>
+    <string name="place_no_browser">The phone could not open the page. Check that it has a browser, then try again.</string>
+    <string name="place_ended">The place of this sensor has ended, so nothing goes up any more. The sensor keeps its files. Questions go to %1$s.</string>
+    <string name="place_on">Upload is on now. Files that are already on the sensor go up too. The switch above turns it off.</string>
 </resources>

@@ -183,6 +183,7 @@ private class DeviceSettingsHolder(address: String, devices: DevicesBridge, link
         // Nothing else reads the config on iOS, so the page reads it once the link is ready.
         readOnReady = true,
         refusals = RefusedConfirmations(settingsRepository::refusedConfirmed, settingsRepository::setRefusedConfirmed),
+        place = HostedPlaceIos.ports,
     )
 }
 

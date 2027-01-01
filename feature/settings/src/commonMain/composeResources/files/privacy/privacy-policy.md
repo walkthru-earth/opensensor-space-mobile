@@ -154,6 +154,14 @@ What is different.
   use. The files carry the same Thing ID, so the form ties your GitHub name to them, and for a moving sensor to its
   trips. Ask by email if you do not want that. The list of hosted sensors, by Thing ID, is public on GitHub in both
   cases. Do not write an email address, a street address or a key in the form.
+- **Getting a place in the app.** [Draft for a later version. No app does this yet.] For a sensor set to Fixed you can get a place
+  without the form. When you open the Cloud upload card, the app asks our service at place.opensensor.space whether new
+  sensors can come in, and sends nothing about you or the sensor. When you tap the button, a page of ours opens in your browser. Its
+  address holds the last four characters of the Thing ID and a check value made from it and a random number. After
+  you say yes there, the app sends the Thing ID and the random number, and gets the key of the place. It holds the key in memory and
+  sends it to your sensor over paired Bluetooth. It keeps the random number encrypted on the phone until the first
+  file went up or you remove the sensor from the app. An iPhone keeps it when you delete the app, and the app deletes it when it
+  starts for the first time after you install it again. The service runs at Cloudflare, and both see your IP address.
 - **Storage keys.** The phone holds the keys you type in memory and sends them to your sensor over
   paired Bluetooth. It never stores them, logs them or reads them back. The sensor keeps them.
 

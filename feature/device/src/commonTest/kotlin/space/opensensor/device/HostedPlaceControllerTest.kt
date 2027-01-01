@@ -361,15 +361,18 @@ class HostedPlaceControllerTest {
         assertEquals(listOf(desk.key(2)), source.secrets())
     }
 
+    /** The yes of a person holds for an hour, whatever the desk says about itself. */
     @Test
-    fun theDeskSaysThatItClosedOrIsFullToSomebodyWhoStarted() = runTest {
+    fun somebodyWhoStartedGoesOnWhateverTheDeskSaysAboutItself() = runTest {
         opened(source()).page(yes = false)
-        for ((state, step) in listOf("closed" to PlaceStep.CLOSED, "full" to PlaceStep.FULL, "open" to PlaceStep.PAGE)) {
+        desk.asked.clear()
+        for (state in listOf("closed", "full", "open", "other")) {
             desk.state = state
-            assertEquals(step, opened(source()).step, state)
+            assertEquals(PlaceStep.PAGE, opened(source()).step, state)
         }
         desk.offline = true
-        assertEquals(PlaceStep.NO_ANSWER, opened(source()).step)
+        assertEquals(PlaceStep.PAGE, opened(source()).step)
+        assertEquals(emptyList(), desk.asked)
     }
 
     /** The desk gives the key once, so the app asks for it only when the board could take it. */
@@ -451,6 +454,41 @@ class HostedPlaceControllerTest {
         advanceTimeBy(1_000)
         assertEquals(emptyList(), source.secrets())
         assertEquals(1, desk.keyRequests)
+    }
+
+    /** The link stays ready, so nothing but the ID tells that it is another sensor. */
+    @Test
+    fun anIdThatChangesOnAReadyLinkStopsTheKey() = runTest {
+        val moments = mapOf<String, (UploadSource, () -> Unit) -> Unit>(
+            "before the first request" to { s, change -> s.beforeTargetRead = { if (desk.keys > 0) change() } },
+            "after the first request" to { s, change -> s.afterWrite = { change() } },
+        )
+        for ((name, at) in moments) {
+            val source = source()
+            val c = opened(source)
+            c.page()
+            at(source) { source.snapshot.value = source.snapshot.value.let { it.copy(info = it.info?.copy(thing = OTHER)) } }
+            c.placeInFront(true)
+            advanceTimeBy(60_000)
+            assertEquals(emptyList(), source.secrets(), name)
+            assertTrue(source.sent.none { it[ConfigFields.UP_ON] == "1" }, name)
+            assertEquals(HostedPlaceState(PlaceStep.OFFER, "0c14"), c.state.value.place, name)
+            desk.aDayLater()
+            desk.keys = 0
+            vault.texts.clear()
+        }
+    }
+
+    @Test
+    fun anIdThatChangesOnAReadyLinkIsReadAnew() = runTest {
+        val source = source()
+        val c = opened(source)
+        assertEquals(false, c.state.value.upload.stored?.hasTarget)
+        source.commitFromAnotherLink("mine")
+        source.snapshot.value = source.snapshot.value.let { it.copy(info = it.info?.copy(thing = OTHER)) }
+        advanceTimeBy(1_000)
+        assertEquals(source.target, c.state.value.upload.stored)
+        assertNull(c.step, "the other sensor has a store of its own")
     }
 
     @Test
@@ -572,6 +610,21 @@ class HostedPlaceControllerTest {
         desk.overrides = HttpJsonAnswer(400, """{"error":"input"}""")
         advanceTimeBy(2_000)
         assertEquals(PlaceStep.FAULT, c.step)
+    }
+
+    @Test
+    fun aDeskThatStaysSlowEndsWithATap() = runTest {
+        val c = opened(source())
+        c.page()
+        desk.overrides = HttpJsonAnswer(429, """{"error":"slow"}""")
+        c.placeInFront(true)
+        advanceTimeBy(3_600_000)
+        assertEquals(HostedPlaceController.PAUSES_S.size + 1, desk.keyRequests)
+        assertEquals(PlaceStep.NO_ANSWER, c.step)
+        desk.overrides = null
+        c.goOnWithPlace()
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.ON, c.step)
     }
 
     /** `last_ok` from before, or a file that went to another place, keeps the receipt. */

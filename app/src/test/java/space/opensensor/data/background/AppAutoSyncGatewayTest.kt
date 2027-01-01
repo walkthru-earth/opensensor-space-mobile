@@ -16,6 +16,7 @@ import space.opensensor.data.CollectionAdmission
 import space.opensensor.data.DeviceConnectionManager
 import space.opensensor.data.TransportFactory
 import space.opensensor.data.demo.DemoDevices
+import space.opensensor.data.di.PlaceModule
 import space.opensensor.data.lan.LanDiscovery
 import space.opensensor.data.lan.LanDiscoveryState
 import space.opensensor.data.local.database.KnownDeviceDao
@@ -34,7 +35,7 @@ class AppAutoSyncGatewayTest {
         val context = RuntimeEnvironment.getApplication()
         val io = StandardTestDispatcher(testScheduler)
         val discovery = LanDiscovery(context)
-        val settings = SettingsModule.provideSensorSettings(SettingsModule.provideSettingsRepository(context))
+        val settings = SettingsModule.provideSensorSettings(SettingsModule.provideSettingsRepository(context), PlaceModule.providePlaceReceipts(context))
         val app = AppAutoSyncGateway(
             context,
             DeviceConnectionManager({ error("no link here") }, LanDiscoveryState(discovery, unusedDao, backgroundScope, io), CollectionAdmission(), backgroundScope, io),

@@ -475,8 +475,10 @@ class DeviceFacadeTest {
         h.until { h.repo.plan.value != null && !h.repo.busy.value }
         h.repo.readLocation()
         assertEquals(1, h.places.all.size)
+        val thing = checkNotNull(h.knownDao.get(ADDRESS)?.thing)
         h.repo.forget(ADDRESS)
         assertNull(h.knownDao.get(ADDRESS))
+        assertEquals("the receipt of its place goes too", listOf(thing), h.forgottenThings)
         assertTrue("no cell of a forgotten Thing stays on the phone", h.places.all.isEmpty())
     }
 
@@ -2420,6 +2422,7 @@ class DeviceFacadeTest {
 
         /** Addresses whose nickname the owner dropped. */
         val forgottenSettings = mutableListOf<String>()
+        val forgottenThings = mutableListOf<String>()
 
         /** Addresses whose identity bonded Bluetooth refused, which a background run leaves alone there. */
         val refusedOverBluetooth = mutableSetOf<String>()
@@ -2482,6 +2485,10 @@ class DeviceFacadeTest {
                 sensorSettings = object : SensorSettings {
                     override suspend fun forget(address: String) {
                         forgottenSettings += address
+                    }
+
+                    override suspend fun forgetThing(thing: String) {
+                        forgottenThings += thing
                     }
 
                     override suspend fun setBluetoothRefused(address: String, refused: Boolean) {

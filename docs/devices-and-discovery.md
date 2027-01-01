@@ -766,7 +766,7 @@ source URL is the page of the owner, or the row of the Thing in the registry.
 
 Built and **off** (`OFFERS_HOSTED_PLACE`). While it is off the app asks nothing new and shows nothing new. Turning it on is one
 pull request with the true sentence of the privacy policy, and the owner decides it. `PolicyHostsTest` holds the two together.
-The states below have no screen yet.
+The words and buttons of each state are in `PlaceBlock`, see [the card](screens.md#cloud-upload-card).
 
 A person with a sensor set to Fixed and no store of their own gets a place at the store of Walkthru.Earth from the app alone.
 The server side is the desk of walkthru-earth/opensensor-registry, and the part "What the app does" of its
@@ -783,15 +783,20 @@ The server side is the desk of walkthru-earth/opensensor-registry, and the part 
 - **When it shows.** Page 1 says Fixed and has a cell, page 9 has `public_endpoint`, and the board has no target, or this phone has
   an unfinished try there. A store of the owner that lost its keys is still theirs, so it gets no button. The card asks
   `GET /v1/state` once when it opens for such a sensor, with nothing in the request, and only while "Show public sensors" is on.
+  While the desk is closed, or gives no answer, the card stays as it is. Somebody who started goes on whatever the desk says
+  about itself, so then it is not asked.
 - **The yes.** The desk gives the key only after a yes on its page, whose notice says what the question of the app says. So the
   key counts as the yes, for exactly the target that was just set. When the board reads back as another one, upload stays
   off and the normal question comes.
 - **A key only for a board that can take it.** The desk gives it once. So the app asks for it only while the link is paired
   Bluetooth, and waits up to 10 seconds for a link that comes back after the browser.
+- **A key for one sensor only.** The app looks at the Thing UUID of the link again right before each request that sets the place, and stops when
+  it is another one. A new UUID on a link that stays ready also counts as a new sensor, so everything is read again.
 - **The same receipt for each new try.** The app can be killed at any moment. With another receipt the desk gives no key
   for a day, so a store that cannot be read makes no new one.
 - **What is where.** The key is in memory from the answer until the board has it. The receipt is in the encrypted store and in
-  the request of step 3. Neither is in a state of a screen, a message or an exception, and no class prints one. An
+  the request of step 3. On an iPhone it stays when the app is deleted, as iOS keeps the Keychain, and the first start of a new install
+  takes it away (`VaultOfThisInstall`). Neither is in a state of a screen, a message or an exception, and no class prints one. An
   error of the network or the store is dropped where it happens, since its text can hold one.
 - **A debug build** uses the places for tests (`HostedPlace.DEVELOPMENT`) and a release the real ones. The typed key goes to the
   real place in each build.
@@ -799,10 +804,11 @@ The server side is the desk of walkthru-earth/opensensor-registry, and the part 
 | What breaks | What the app does |
 | --- | --- |
 | No network, or no answer | It asks again after 5, 15, 45, 120 and 300 seconds, and then by a tap |
+| Too many requests from this network | The same, with a minute at least between two |
 | The page was closed half way | The desk says `refused`. The page can be opened again with the same receipt |
 | The answer got lost after the key was made | The same. The next yes gives a new key and the old one ends |
 | Bluetooth was lost before the board had the key | The key stays in memory and goes by a tap once the link is back. When the app is gone too, the page gives a new one |
-| The places of the day are given | The card says so and has no button. The same receipt works on the next day |
+| The places of the day are given | The card says so and has no button, and that new ones come after midnight UTC. The page says it to somebody who started, and the same receipt works on the next day |
 | The sensor has a place or is public already | The desk says `refused` and never why, so the sentence covers this too |
 | The app was killed | The next time the card opens it goes on with the same receipt |
 

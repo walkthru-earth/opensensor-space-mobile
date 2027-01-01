@@ -7,6 +7,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.flow.first
+import space.opensensor.device.PlaceReceipts
 import space.opensensor.settings.DismissedSetupStore
 import space.opensensor.settings.SettingsKeys
 import space.opensensor.settings.SettingsRepository
@@ -39,8 +40,12 @@ object SettingsModule {
         DeveloperLevel { settings.detailLevel.first().developer }
 
     @Provides
-    fun provideSensorSettings(settings: SettingsRepository): SensorSettings = object : SensorSettings {
+    fun provideSensorSettings(settings: SettingsRepository, receipts: PlaceReceipts): SensorSettings = object : SensorSettings {
         override suspend fun forget(address: String) = settings.forgetSensor(address)
+        override suspend fun forgetThing(thing: String) {
+            receipts.remove(thing)
+        }
+
         override suspend fun setBluetoothRefused(address: String, refused: Boolean) = settings.setBluetoothRefused(address, refused)
         override suspend fun isBluetoothRefused(address: String): Boolean = settings.isBluetoothRefused(address)
     }
@@ -57,6 +62,9 @@ fun interface DeveloperLevel {
 /** What the phone keeps per sensor outside the database, its nickname and a refusal over Bluetooth, dropped when it is forgotten. */
 interface SensorSettings {
     suspend fun forget(address: String)
+
+    /** The same for what the phone keeps by the Thing UUID, the receipt of a hosted place. */
+    suspend fun forgetThing(thing: String)
 
     /** Bonded Bluetooth [refused] the identity of [address], or accepted it again. */
     suspend fun setBluetoothRefused(address: String, refused: Boolean)
