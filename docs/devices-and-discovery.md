@@ -858,7 +858,7 @@ The server side is the desk of walkthru-earth/opensensor-registry, and the part 
   "When the app offers the page again" in the contract). A visit begins when the phone could open the page. The same link may open again for an
   hour, and the next visit is offered 24 hours after the last one began, or at once when the clock of the phone was set back. The app asks the desk
   for its state first. From the third visit on that brought no file the card also names hi@walkthru.earth. The times and the count lie with the receipt.
-  A card that stays open offers the page by itself when the next visit is due, and asks the desk once then.
+  A card that stays open offers the page by itself when the next visit is due, and asks the desk once then. Until that moment it keeps what the desk said, also when Bluetooth is lost, and asks anew only for another store.
 - **Which store.** The one chosen on the card, in every build ([the two stores](#the-two-stores)). Each has a receipt of its own, so a try
   at the store for tests goes on there after the app was killed. The choice waits while a key may be on its way.
 

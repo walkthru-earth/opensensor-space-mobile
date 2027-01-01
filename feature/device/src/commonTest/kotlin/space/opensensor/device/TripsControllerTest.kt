@@ -498,6 +498,26 @@ class TripsControllerTest {
         assertEquals(PlaceStep.OFFER, c.state.value.place.step)
     }
 
+    /** The desk is full when the next visit is due, and the phone loses the internet with the tap. The card names no time that is over. */
+    @Test
+    fun noAnswerOnADayWithNoPlacesNamesNoTime() = runTest {
+        val source = source()
+        app(source).page(yes = false)
+        now = START_S + 90_000
+        desk.moving = "full"
+        val c = app(source)
+        assertEquals(PlaceStep.FULL, c.step)
+        desk.offline = true
+        c.goOnWithTrips()
+        advanceTimeBy(600_000)
+        assertEquals(PlaceStep.NO_ANSWER, c.state.value.trips.stepAt(now))
+        desk.offline = false
+        c.showUpload(false)
+        c.showUpload(true)
+        advanceTimeBy(5_000)
+        assertEquals(PlaceStep.FULL, c.step, "a card that opens anew asks the desk")
+    }
+
     @Test
     fun aVisitThatBeganWithTheCardOpenIsDueThereADayLater() = runTest {
         val c = app(source())

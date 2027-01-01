@@ -37,7 +37,7 @@ data class TripsState(
     val over: Boolean = false,
 ) {
     /** [step] as it is at [nowS]. With a time there already nobody needs the page after no answer. */
-    fun stepAt(nowS: Long): PlaceStep? = if (step == PlaceStep.NO_ANSWER && from != null) step else step?.at(nowS, visitAt)
+    fun stepAt(nowS: Long): PlaceStep? = if (step == PlaceStep.NO_ANSWER && from != null) step else step?.shownAt(nowS, visitAt)
 
     /** From when on the page is offered again. */
     val laterAt: Long? get() = visitAt?.plus(PlaceVisits.DAY_S)
@@ -284,7 +284,7 @@ internal class TripsController(
     /** A file was sent with this receipt and the board has no place, so the desk has no second key for it. */
     private fun noKey(want: Want): PlaceStep = if (want.ended) PlaceStep.ENDED else PlaceStep.NEEDS_NEW_KEY
 
-    private fun busy(): Boolean = job?.isActive == true || (state.value.stepAt(nowEpochS()) !in LOOKS && !unknown)
+    private fun busy(): Boolean = job?.isActive == true || (state.value.let { if (it.step == PlaceStep.NO_ANSWER && it.from != null) it.step else it.step?.at(nowEpochS(), it.visitAt) } !in LOOKS && !unknown)
 
     /** Where a sensor is that has a time. */
     private fun resting(note: TripsNote, moving: Boolean, on: Boolean): PlaceStep = when {
