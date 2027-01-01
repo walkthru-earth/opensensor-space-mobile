@@ -49,8 +49,8 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
   turns all of them off (`docs/devices-and-discovery.md`). No analytics or accounts.
   The same switch turns off the two requests to the desk of Walkthru.Earth, which gives a Fixed sensor its place. The first asks
   only whether it is open. The second goes when the person comes back from its page, also without a yes, and holds the Thing UUID and the receipt. `OFFERS_HOSTED_PLACE` takes both
-  out of the app, and `PolicyHostsTest` ties it to the privacy policy. `OFFERS_TRIPS` is off and keeps a third one out, which asks the desk for tests
-  from when on trips of a moving sensor count. The policy does not name it yet, so the owner turns it on with its sentences.
+  out of the app, and `PolicyHostsTest` ties it to the privacy policy. `OFFERS_TRIPS` does the same for a third one, which asks the desk for tests
+  from when on trips of a moving sensor count, with the same two values.
 - The phone uploads nothing itself. The board uploads (firmware pages 8 to 12), to the owner's own object
   storage or to a place that Walkthru.Earth runs at source.coop, which hosts the files, for an owner who has none. What is there is
   public under CC BY 4.0. The target is set and changed only from the Cloud upload card of that device's

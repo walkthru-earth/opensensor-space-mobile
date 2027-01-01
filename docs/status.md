@@ -432,9 +432,7 @@ Other checks owed, with no open issue of their own.
      [privacy-policy-ar.md](privacy-policy-ar.md), which are machine drafted.
   Record the date, commit, phone, board and firmware commit, and the result of each step. Turn upload off at the end.
 - **Before the button for public trips goes out.** Not run on any phone. Tests on a computer against a stand in for the desk only (`TripsControllerTest`, `PlaceBlockTest`).
-  Build with `OFFERS_TRIPS` on, by this line in a checkout of its own that nobody commits.
-  `sed -i 's/OFFERS_TRIPS: Boolean = false/OFFERS_TRIPS: Boolean = true/' feature/device/src/commonMain/kotlin/space/opensensor/device/HostedPlaces.kt`
-  The public network has no trips also then. Use a board with a GNSS receiver and firmware v0.3.0 or later, whose trips may all be public, choose the store for tests and pair over Bluetooth.
+  The public network has no trips. Use a board with a GNSS receiver and firmware v0.3.0 or later, whose trips may all be public, choose the store for tests and pair over Bluetooth.
   1. **A board with no storage.** Open the page, say yes and come back. The card shows two times, upload is off and the sensor is still on Fixed.
   2. **Too early.** *Set to Moving now* is off until the second time. Close the app and open it after that. It works, and upload turns on with it.
   3. **The wait.** The card says until when the files wait, as no fault. A file of the trip arrives in the store on the day after the next one.

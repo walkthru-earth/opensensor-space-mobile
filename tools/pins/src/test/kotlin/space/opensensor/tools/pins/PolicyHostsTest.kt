@@ -31,7 +31,8 @@ class PolicyHostsTest {
         // The request about trips goes to a desk that the policy names already, so the host alone does not show it.
         val trips = Regex("""const val OFFERS_TRIPS: Boolean = (true|false)\n""").findAll(code).single().groupValues[1].toBoolean()
         val policy = Repo.text("docs/privacy-policy.md").replace(Regex("\\s+"), " ")
-        assertTrue(!trips || "**Public trips.**" in policy, "the same pull request adds a part with this title to the policy")
+        assertEquals(trips, "- **Public trips.**" in Repo.text("docs/privacy-policy.md"), "the same pull request adds a part with this title to the policy")
+        assertEquals(trips, "- **التنقلات العامة.**" in Repo.text("docs/privacy-policy-ar.md"), "and the same part to the Arabic one")
         assertEquals(!trips, "It does so only for a sensor that is set to Fixed" in policy, "that sentence changes with the switch")
         for (desk in DESKS) assertEquals(offers, desk in REQUESTED, "one pull request turns the button on, moves $desk to the requested hosts and adds it to the policy")
         fun named(part: String) = Regex("""\b$part = "([^"]+)"""").findAll(code).map { it.groupValues[1] }.toSet()

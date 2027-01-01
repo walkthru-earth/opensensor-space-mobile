@@ -46,7 +46,7 @@ Re-check the linked store pages before each submission. They change yearly.
   The original fix is never stored or sent. No background location is requested.
   See [device-location.md](device-location.md).
 - The app asks a server of ours at Cloudflare, `place.opensensor.space` or for the store for tests `place-dev.opensensor.space`, and only to get a place for a sensor
-  ([below](#the-button-for-a-place)). Discover reads anonymous public files with read-only GETs
+  or, at the store for tests, from when on its trips may be public ([below](#the-button-for-a-place)). Discover reads anonymous public files with read-only GETs
   (the OpenAQ aggregates and the basemap on `data.source.coop`, map glyphs and sprites on
   `protomaps.github.io`), all under the "Show public sensors" switch. The switch is
   on by default, so the first open of Discover reads the aggregates and the basemap. No request
@@ -389,6 +389,10 @@ already. With the key it stores one line for the sensor with its UUID, the versi
 Once the sensor uploads, the same line also holds how many files and how much data it sent, the name of its last new data file, and the results
 of our checks. It has no name of a person and no network address. So these answers count as soon as an app with the button is in a store, also when
 the answers above for the hosted files are still open. They are our reading, for the owner and the lawyer to confirm.
+
+The button for public trips is for the store for tests alone, so only at the Developer level. It sends the same UUID and receipt there and nothing about where the
+sensor was. The line then also holds from when on trips count, whether and when a first file had to wait, and the name, the day and the number of the last trip files. In our reading the
+answers below stay the same.
 
 | Question | Play, Data safety | App Store, privacy label |
 | --- | --- | --- |

@@ -86,11 +86,12 @@ For readings and sensor descriptions, the app contacts no other host, even when 
 another. The map is different. These hosts can send a request for a map piece on to another host. That host
 then also sees your IP address and which map pieces were asked for.
 
-The app also asks a service of ours, place.opensensor.space, which runs at Cloudflare. For our place for tests it asks
-place-dev.opensensor.space there instead. It does so only for a sensor that is
-set to Fixed, has a location, and has no storage yet or has lost the key of our place. It asks when you open the Cloud
-upload card of that sensor, and when you
-come back to the app from our page for a place. We and Cloudflare then see your IP address. The section Uploads from your sensor says what the app
+The app also asks a service of ours, place.opensensor.space, which runs at Cloudflare. For our place for tests
+it asks place-dev.opensensor.space there instead. It does so only for two kinds of sensors. One is set to Fixed,
+has a location, and has no storage yet or has lost the key of our place. The other is for our place for tests
+alone. It has a GPS receiver, and it has no storage yet or has its place there. The app asks when you open the
+Cloud upload card of that sensor, when you come back to the app from our page, and at the moments named under
+Public trips. We and Cloudflare then see your IP address. The section Uploads from your sensor says what the app
 sends.
 
 Turn off Show public sensors and the app makes none of these
@@ -138,18 +139,18 @@ What the sensor uploads is the same for both options, except for moving sensors.
 - **Area.** The area of the sensor on a standard map grid, an H3 resolution 8 cell of about 0.74 km². Where few
   people live, an area this small can point to a single home.
 - **Moving sensors.** Files made while the sensor is set to Moving hold the area from its own GPS for each
-  reading, with the time. They can show where a person was and when, also in files made before you
-  turned the upload on. Together the areas show trips, and people can work out where someone lives and works and
-  when nobody is home. Trips alone can also show who somebody is, without any name. The owner details, the serial
-  number and the deployment ID below are uploaded beside them, so
-  change them first if they name you. Files already made keep the serial number and the deployment ID they have. Everyone
-  who carries the sensor or travels with it must know and agree.
-  Our place at source.coop takes these files only after you asked us and we said
-  yes, and only files made after that yes is active. The app offers our place for such files only on a sensor with its
-  own GPS. You ask with our public form on GitHub or by email. The form is public and ties your GitHub name to the
-  trips of the sensor. The app shows a notice first. Until you agree to it, the app starts no upload to our
-  place from a sensor that is set to Moving, and does not set a sensor that has our place to Moving. The one
-  exception is a sensor without its own GPS, which can be set to Moving once its upload is off.
+  reading, with the time. They can show where a person was and when, also in files made before you turned the
+  upload on. Together the areas show trips, and people can work out where someone lives and works and when
+  nobody is home. Trips alone can also show who somebody is, without any name. The owner details, the serial
+  number and the deployment ID below are uploaded beside them, so change them first if they name you. Files
+  already made keep the serial number and the deployment ID they have. Everyone who carries the sensor or
+  travels with it must know and agree. Our place at source.coop takes these files only after you asked us and we
+  said yes, and only files made after that yes is active. The app offers our place for such files only on a
+  sensor with its own GPS. You ask with our public form on GitHub or by email. The form is public and ties your
+  GitHub name to the trips of the sensor. At our place for tests you can also say yes in the app. The app shows
+  a notice first. Until you agree to it, the app starts no upload to our place from a sensor that is set to
+  Moving, and does not set a sensor that has our place to Moving. The one exception is a sensor without its own
+  GPS, which can be set to Moving once its upload is off.
 - **Identifiers.** The Thing ID and the device ID of the sensor, its model and software version, technical
   figures such as free memory and errors, and the serial number and deployment ID if you entered them.
 - **Owner details.** The site name, description, organisation and link, if you entered them. If you type your own name, it
@@ -178,14 +179,27 @@ What is different.
   shows later that this phone got the place. It deletes the number when you remove the sensor from the app or when it sees
   that the sensor has a new Thing ID. An iPhone keeps it when you delete the app, and the app deletes it when it starts for the
   first time after you install it again.
-- **What our service keeps of that.** Without a yes, it stores neither the Thing ID nor the random number. After a yes
-  and its key, it stores one line for the sensor, with the Thing ID, the version of its key, a check value of your yes,
-  the time, and the number of the notice that was on the page. Once the sensor uploads, the same line also holds how many
-  files and how much data it sent, the name of its last new data file, and the results of our checks. That line has no
-  name of a person and no network address. It can stay
-  after we took the files down, so that the place stays ended. When you say yes and no key follows, the service keeps
-  only a check value of that yes, the number of the notice and the time, with no ID. It deletes them with the next yes
-  of anybody, once an hour has passed. A backup can hold them for up to 30 days more.
+- **Public trips.** At our place for tests you can say yes to public trips in the app. The button opens a page
+  of ours in your browser, with an address as above. When you come back to the app, it sends the Thing ID and
+  the random number to our service, also when you did not say yes. After a yes our service says from when on
+  trips may be public. The app asks for that time again when you tap a button there, and, while the Cloud upload
+  card is open, when our place has refused files or gives an error. For a new sensor the same yes brings the
+  key, and the upload starts only when you tap for it. The app keeps the time and how far you got encrypted on
+  the phone, until you remove the sensor from the app or the app sees that the sensor has a new Thing ID. An
+  iPhone keeps that when you delete the app, and the app deletes it when it starts for the first time after you
+  install it again.
+- **What our service keeps of that.** Without a yes, it stores neither the Thing ID nor the random number. After
+  a yes and its key, it stores one line for the sensor, with the Thing ID, the version of its key, a check value
+  of your yes, the time, and the number of the notice that was on the page. Once the sensor uploads, the same
+  line also holds how many files and how much data it sent, the name of its last new data file, and the results
+  of our checks. After a yes to public trips the line also holds from when on its files wait and its trips may
+  be public, the number of that notice, whether and when a first file had to wait, the name of the last public
+  file of a trip, and the last day with such a file and how many came on it. This is also so for a sensor that
+  had its place before and gets no new key. That line has no name of a person and no network address. It can
+  stay after we took the files down, so that the place stays ended. When you say yes and no key and no time
+  follows, the service keeps only a check value of that yes, the number of the notice and the time, with no ID.
+  It deletes them with the next yes of anybody, once an hour has passed. A backup can hold them for up to 30
+  days more.
 - **Who else sees something of that.** After a yes, our service asks GitHub and Source Cooperative whether the Thing ID
   is public already. The service runs at Cloudflare. Our service and Cloudflare see your IP address, also without a yes. The service
   counts requests by IP address over 10 seconds, so that nobody sends too many, and writes no log of its own. When our

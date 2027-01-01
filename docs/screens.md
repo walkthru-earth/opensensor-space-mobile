@@ -708,7 +708,7 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
   while the storage form is open and stays when the link is lost. Coming back to the app goes on by itself. At the end it
   says that upload is on, that files already on the sensor go up too, and that the switch turns it off. [The steps and the
   rules](devices-and-discovery.md#a-place-with-nothing-typed).
-- **Public trips with nothing typed** (`TripsBlock`, off in the code). For a sensor with a GNSS receiver, at the store for tests. It works as the block above, with
+- **Public trips with nothing typed** (`TripsBlock`). For a sensor with a GNSS receiver, at the store for tests. It works as the block above, with
   words of its own. It shows from when on trips count and when the sensor may be carried, and *Set to Moving now* waits for that time. *Not now* leaves it.
   After that it says whether upload is on, with *Turn upload on* when it is not, and how to stop. [The steps and the rules](devices-and-discovery.md#public-trips-with-nothing-typed).
 - **Public address** (`up.public_endpoint`) is where people read the files when that is not the endpoint. The form shows
