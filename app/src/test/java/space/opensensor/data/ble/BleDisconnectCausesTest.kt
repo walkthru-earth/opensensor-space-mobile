@@ -8,6 +8,7 @@ import space.opensensor.link.AuthKind
 import space.opensensor.link.DisconnectCause
 import space.opensensor.link.TimeoutPhase
 import space.opensensor.link.retryable
+import kotlin.time.Duration.Companion.seconds
 
 class BleDisconnectCausesTest {
     @Test
@@ -52,6 +53,16 @@ class BleDisconnectCausesTest {
         assertEquals(DisconnectCause.Unreachable, BleDisconnectCauses.ofOpenFailure(connectFailed))
         val staleAtConnect = TransportException("repair", BleDisconnectCauses.KEY_MISSING, BleLinkDriver.ConnectFailedException("gatt", 133))
         assertEquals(DisconnectCause.Auth(AuthKind.BOND_MISSING), BleDisconnectCauses.ofOpenFailure(staleAtConnect))
+    }
+
+    @Test
+    fun `a pairing that lasted its 30 seconds ran out of time`() {
+        assertFalse("a wrong PIN or a cancel", BleDisconnectCauses.pairingRanOut(12.seconds))
+        assertTrue(BleDisconnectCauses.pairingRanOut(30.seconds))
+        // establish() wraps the reason, and a board that closes the link first adds a status.
+        val late = TransportException("link lost", BleDisconnectCauses.PEER_USER, BleLinkDriver.BondException("pairing timed out", timedOut = true))
+        assertEquals(DisconnectCause.Auth(AuthKind.BOND_TIMED_OUT), BleDisconnectCauses.ofOpenFailure(late))
+        assertFalse(BleDisconnectCauses.needsPairingRepair(DisconnectCause.Auth(AuthKind.BOND_TIMED_OUT)))
     }
 
     @Test

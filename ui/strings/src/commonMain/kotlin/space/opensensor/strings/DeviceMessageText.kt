@@ -61,6 +61,7 @@ import space.opensensor.strings.resources.msg_no_reboot_syncing
 import space.opensensor.strings.resources.msg_no_thing
 import space.opensensor.strings.resources.msg_not_enough_space
 import space.opensensor.strings.resources.msg_pairing_saved
+import space.opensensor.strings.resources.msg_pairing_timed_out
 import space.opensensor.strings.resources.msg_pin_saved
 import space.opensensor.strings.resources.msg_rebooting
 import space.opensensor.strings.resources.msg_reconnect_failed
@@ -131,6 +132,7 @@ fun DeviceMessage.text(): UiText = when (this) {
         },
     )
     DeviceMessage.PairingRepair -> UiText.of(Res.string.conn_pairing_repair)
+    DeviceMessage.PairingTimedOut -> UiText.of(Res.string.msg_pairing_timed_out)
     is DeviceMessage.NewerProtocol -> UiText.of(Res.string.msg_newer_protocol, device, app)
     is DeviceMessage.FirmwareUpdateRequired ->
         device?.let { UiText.of(Res.string.msg_firmware_update_required, it, app) }

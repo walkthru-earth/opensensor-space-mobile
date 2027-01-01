@@ -14,6 +14,7 @@
     <string name="files_list_failed_simple">Could not read the file list.</string>
     <string name="files_in_archive">%1$d in archive, %2$s</string>
     <string name="files_refresh">Refresh list</string>
+    <string name="files_tap_refresh">Tap Refresh to read the file list.</string>
     <string name="files_more">More</string>
     <string name="files_share_zip">Share archive as zip</string>
     <string name="files_save_zip">Save zip to…</string>

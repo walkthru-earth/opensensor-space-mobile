@@ -31,6 +31,9 @@ sealed interface SetupLink {
     /** The OS pairing was cancelled or the PIN was wrong. Both platforms report the two the same way. */
     data object PairingRefused : SetupLink
 
+    /** Nobody typed the PIN within the 30 seconds of a Bluetooth pairing. Only Android can tell. */
+    data object PairingTimedOut : SetupLink
+
     data object Unreachable : SetupLink
 
     /** The link owner refused the sensor's INFO for a `proto` below 3, before any known row. */
@@ -41,7 +44,7 @@ sealed interface SetupLink {
 }
 
 /** One message per failed phase. */
-enum class SetupFailure { UPDATE_FIRMWARE, PAIRING, UNREACHABLE, BLUETOOTH }
+enum class SetupFailure { UPDATE_FIRMWARE, PAIRING, PAIRING_TIME, UNREACHABLE, BLUETOOTH }
 
 /**
  * What the wizard needs from a platform. The nickname stays on the phone (`SettingsRepository`).
@@ -253,6 +256,7 @@ class SetupController(
             SetupLink.Idle, SetupLink.Connecting -> return
             is SetupLink.Ready -> if ((link.protocol ?: 0) < DeviceGatt.PROTOCOL_VERSION) SetupFailure.UPDATE_FIRMWARE else null
             SetupLink.PairingRefused -> SetupFailure.PAIRING
+            SetupLink.PairingTimedOut -> SetupFailure.PAIRING_TIME
             SetupLink.Unreachable -> SetupFailure.UNREACHABLE
             SetupLink.UpdateFirmware -> SetupFailure.UPDATE_FIRMWARE
             SetupLink.NoBluetooth -> SetupFailure.BLUETOOTH

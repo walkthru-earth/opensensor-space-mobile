@@ -137,6 +137,7 @@ import space.opensensor.files.resources.files_share_zip
 import space.opensensor.files.resources.files_stop
 import space.opensensor.files.resources.files_sync_all
 import space.opensensor.files.resources.files_syncing
+import space.opensensor.files.resources.files_tap_refresh
 import space.opensensor.files.resources.files_title
 import space.opensensor.files.resources.files_track_body
 import space.opensensor.files.resources.files_track_title
@@ -200,7 +201,7 @@ fun FilesScreen(
     transport: TransportKind? = null,
     banner: (@Composable () -> Unit)? = null,
     chart: (@Composable () -> Unit)? = null,
-    /** Shown when there is no device listing, before the archive groups. */
+    /** Shown while no sensor is connected and there is no listing, before the archive groups. */
     idleHint: String? = null,
     menuLead: MenuItems? = null,
     menuTail: MenuItems? = null,
@@ -336,6 +337,8 @@ fun FilesScreen(
             // The last successful listing stays on screen through a refresh and through its failure
             // (ManifestState keeps `last`), Loading and Error only add a line above it.
             when {
+                // A connected sensor is not asked by itself, as a long list takes Bluetooth about 20 seconds.
+                manifest is ManifestState.Idle && ready -> if (!sync.running) item(key = "hint") { Hint(stringResource(Res.string.files_tap_refresh)) }
                 manifest is ManifestState.Idle -> idleHint?.let { item(key = "hint") { Hint(it) } }
                 // The card of a running sync already says that the list is read.
                 manifest.isLoading && listing == null && !sync.running -> item(key = "listing") {
@@ -353,7 +356,7 @@ fun FilesScreen(
                     ListFailedCard(manifest.message, level, ready, onDeviceAction)
                 }
             }
-            if (listing == null && groups.isEmpty() && idleHint == null && manifest is ManifestState.Idle) {
+            if (listing == null && groups.isEmpty() && idleHint == null && !ready && manifest is ManifestState.Idle) {
                 item(key = "archive-empty") {
                     MascotGuide(title = stringResource(Res.string.files_empty_title), body = stringResource(filesCopy.emptyBody))
                 }

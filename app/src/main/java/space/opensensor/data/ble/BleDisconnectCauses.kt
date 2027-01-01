@@ -3,6 +3,8 @@ package space.opensensor.data.ble
 import space.opensensor.link.AuthKind
 import space.opensensor.link.DisconnectCause
 import space.opensensor.link.TimeoutPhase
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Maps Android GATT statuses to a [DisconnectCause]. Pure, so the table is tested on the host.
@@ -40,8 +42,8 @@ object BleDisconnectCauses {
     /**
      * GATT 5 reaches here only from a closed link or an operation that still failed after the bond
      * retry, so the keys exist but do not work, the same as 15, and [BleConnectionFailure] treats
-     * both as a repair. A pairing that never finished (a PIN prompt that timed out) arrives as a
-     * [BleLinkDriver.BondException] and stays [AuthKind.BOND_FAILED] in [ofOpenFailure].
+     * both as a repair. A pairing that never finished arrives as a [BleLinkDriver.BondException] and stays
+     * [AuthKind.BOND_FAILED], or [AuthKind.BOND_TIMED_OUT] when the PIN came too late, in [ofOpenFailure].
      */
     fun ofStatus(status: Int): DisconnectCause = when (status) {
         PEER_USER, BleLinkDriver.GATT_DISCONNECTED -> DisconnectCause.PeerClosed()
@@ -52,10 +54,16 @@ object BleDisconnectCauses {
 
     /**
      * The bond keys exist but failed, or are gone. Pairing again fixes it. A pairing that was never
-     * finished ([AuthKind.BOND_FAILED], for example a PIN prompt that timed out) is not one.
+     * finished ([AuthKind.BOND_FAILED], [AuthKind.BOND_TIMED_OUT]) is not one.
      */
     fun needsPairingRepair(cause: DisconnectCause?): Boolean =
         cause == DisconnectCause.Auth(AuthKind.BOND_MISSING) || cause == DisconnectCause.Auth(AuthKind.ENCRYPTION_FAILED)
+
+    /**
+     * Bluetooth ends a pairing that waits 30 seconds for an answer, and no app can make that longer. One that
+     * ended without a bond after [took] ran out when it lasted that long, with room for a late broadcast.
+     */
+    fun pairingRanOut(took: Duration): Boolean = took >= 28.seconds
 
     /** Why [BleLinkDriver.open] failed. Pairing failures are credentials, the rest is the link. */
     fun ofOpenFailure(e: TransportException): DisconnectCause {
@@ -64,6 +72,7 @@ object BleDisconnectCauses {
         val bond = chain.filterIsInstance<BleLinkDriver.BondException>().firstOrNull()
         return when {
             bond?.missing == true -> DisconnectCause.Auth(AuthKind.BOND_MISSING)
+            bond?.timedOut == true -> DisconnectCause.Auth(AuthKind.BOND_TIMED_OUT)
             bond != null -> DisconnectCause.Auth(AuthKind.BOND_FAILED)
             chain.any { it is BleLinkDriver.ConnectTimeoutException } -> DisconnectCause.Timeout(TimeoutPhase.OPEN, 0)
             else -> {

@@ -14,6 +14,7 @@
     <string name="files_list_failed_simple">تعذّرت قراءة قائمة الملفات.</string>
     <string name="files_in_archive">%1$d في الأرشيف، %2$s</string>
     <string name="files_refresh">تحديث القائمة</string>
+    <string name="files_tap_refresh">قائمة الملفات بتظهر بعد الضغط على زرار التحديث.</string>
     <string name="files_more">المزيد</string>
     <string name="files_share_zip">مشاركة الأرشيف كملف zip</string>
     <string name="files_save_zip">حفظ ملف zip في…</string>

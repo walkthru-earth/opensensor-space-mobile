@@ -72,6 +72,7 @@ import kotlin.io.encoding.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -974,7 +975,7 @@ class DeviceUploadControllerTest {
     }
 
     @Test
-    fun theOpenFormTakesALaterQuestionForTheLinkAndEndsWithItsConnection() = runTest {
+    fun theOpenFormTakesALaterQuestionForTheLink() = runTest {
         val source = UploadSource().apply {
             target = generic(keys = true)
             status = UploadStatus(state = UploadState.OFF, collection = CollectionState.OK)
@@ -985,14 +986,70 @@ class DeviceUploadControllerTest {
         source.status = noSource()
         c.setUploadOn(true)
         assertEquals(true, c.state.value.upload.form?.sourceAsked)
+    }
 
-        val open = source.snapshot.value
-        source.snapshot.value = open.copy(connection = ConnectionState.Disconnected)
-        source.status = UploadStatus(state = UploadState.OFF, collection = CollectionState.OK)
-        source.snapshot.value = open
-        assertNull(c.state.value.upload.form)
+    private fun wifiSource() = UploadSource(transport = TransportKind.LAN).apply { snapshot.value = snapshot.value.copy(info = snapshot.value.info?.copy(thing = THING)) }
+
+    /** The link ends and another one opens, to the sensor [thing], as after Reconnect over Bluetooth. */
+    private fun UploadSource.changeLink(thing: String = THING, transport: TransportKind = TransportKind.BLE) {
+        val open = snapshot.value
+        snapshot.value = open.copy(connection = ConnectionState.Disconnected)
+        snapshot.value = open.copy(transport = transport, info = open.info?.copy(thing = thing))
+    }
+
+    @Test
+    fun theOpenFormKeepsWhatWasTypedWhenTheLinkChanges() = runTest {
+        val source = wifiSource()
+        val c = controller(source)
         c.openUploadForm()
-        assertEquals(false, c.state.value.upload.form?.sourceAsked)
+        c.chooseUploadPreset(UploadPreset.CUSTOM)
+        c.editUpload(UploadField.ENDPOINT, "https://s3.example.org")
+        c.editUpload(UploadField.BUCKET, "air")
+        val typed = c.state.value.upload.form
+        // Save without the keys marks the fields, and the marks do not come along.
+        assertFalse(c.saveUpload(UploadSecrets.NONE))
+        source.changeLink()
+        assertEquals(typed, c.state.value.upload.form)
+        val draft = assertNotNull(c.state.value.upload.form?.draft)
+        assertEquals(listOf(null, null, null, null), listOf(draft.keyId, draft.secret, draft.scKey, draft.sas))
+        assertEquals(emptyList(), source.sent)
+        c.closeUploadForm()
+        source.changeLink()
+        assertNull(c.state.value.upload.form, "a closed form stays closed")
+    }
+
+    @Test
+    fun theOpenFormWaitsForAGoodRead() = runTest {
+        val source = wifiSource()
+        val c = controller(source)
+        c.openUploadForm()
+        c.chooseUploadPreset(UploadPreset.CUSTOM)
+        c.editUpload(UploadField.BUCKET, "air")
+        source.readsBeforeFailure = 0
+        source.changeLink()
+        // Past the tries of a busy board.
+        advanceTimeBy(60_000)
+        assertNull(c.state.value.upload.form)
+        source.changeLink()
+        advanceTimeBy(60_000)
+        assertNull(c.state.value.upload.form)
+        assertEquals(DeviceUploadResult.READ_FAILED, c.state.value.upload.result)
+        source.readsBeforeFailure = null
+        c.refresh()
+        assertEquals("air", c.state.value.upload.form?.draft?.bucket)
+    }
+
+    @Test
+    fun theOpenFormNeverReachesAnotherSensor() = runTest {
+        val source = wifiSource()
+        val c = controller(source)
+        c.openUploadForm()
+        c.chooseUploadPreset(UploadPreset.CUSTOM)
+        source.changeLink(thing = "0190a5f0-0000-7000-8000-000000000002")
+        assertEquals(true, c.state.value.upload.supported)
+        assertNull(c.state.value.upload.form)
+        source.changeLink()
+        assertNull(c.state.value.upload.form, "nor comes back later")
     }
 
     @Test
@@ -1728,6 +1785,7 @@ class DeviceUploadControllerTest {
         assertTrue(source.sent.none { ConfigFields.UP_DISCARD in it })
         assertNull(c.state.value.upload.result)
         assertFalse(c.state.value.upload.working)
+        assertNull(c.state.value.upload.form, "the board may hold the target already")
     }
 
     @Test
