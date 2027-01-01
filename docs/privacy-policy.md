@@ -121,7 +121,7 @@ the phone. This is off until you turn it on for that sensor and confirm. There a
   Radiant Earth. We run the place there. It is a shared place for all people, with a folder for each sensor. There is a
   second one for tests, under the same rules. Its files are public too and can be deleted at any time. The app remembers,
   encrypted on the phone, which of the two a sensor belongs to, and until its first file there the times of its last upload and
-  test from before you set the place up. That stays until you remove the sensor from the app or the
+  test from before you set the place up, with a number that counts the changes of its storage settings. That stays until you remove the sensor from the app or the
   app sees that the sensor has a new Thing ID. An iPhone keeps that
   when you delete the app, and the app deletes it when it starts for the first time after you install it again. The
   sensor sends its files to a service of ours that runs at Cloudflare, which checks them and passes them on. The service and Cloudflare see the IP address of the network that the sensor uploads
