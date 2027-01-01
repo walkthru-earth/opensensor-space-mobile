@@ -1820,14 +1820,15 @@ class DeviceLinkOwner @Inject constructor(
 
     /**
      * Page 1 for a GPS line left open, in the way of [peekUploadStatus]. An empty answer means the board has no page 1.
-     * It tells the setup watch nothing, so a page left open never makes the wizard open.
+     * It keeps only whether there is a position and when. An open page saves no area, so it moves no Discover pin, and it
+     * tells the setup watch nothing, so it never makes the wizard open.
      */
     suspend fun peekLocation(): space.opensensor.data.protocol.DeviceConfig? {
         val session = stateLock.withLock { _session.value.takeUnless { _busy.value || _collectionActive.value || lending || lends.get() != 0 } }
         if (session == null || !session.isUsable) return null
         val page = session.getLocationPage() ?: return space.opensensor.data.protocol.DeviceConfig()
         if (_session.value !== session) return null
-        recordPosition(page, clock.nowEpochMs())
+        recordSight(page, clock.nowEpochMs())
         return page
     }
 
@@ -1864,19 +1865,20 @@ class DeviceLinkOwner @Inject constructor(
 
     /** Keeps the connected Thing's Discover pin in step with the location [page] it returned. */
     private suspend fun recordPlace(page: space.opensensor.data.protocol.DeviceConfig?): space.opensensor.data.protocol.DeviceConfig? {
+        val thing = _info.value?.thing
         val now = clock.nowEpochMs()
-        if (page != null) recordPosition(page, now)
+        if (page != null && thing != null) places.recordFrom(thing, page, now)
+        if (page != null) recordSight(page, now)
         val id = boundAddress
         if (page != null && id != null) setupWatch.pageRead(id, page, now, SetupPlan.manifestOf(_info.value, ServedTemplates.shared.all.value))
         return page?.takeIf { it.location != null }
     }
 
-    /** What a location [page] says of the Discover pin and of the GPS line. */
-    private suspend fun recordPosition(page: space.opensensor.data.protocol.DeviceConfig, now: Long) {
+    /** What a location [page] says to the GPS line, never where. */
+    private fun recordSight(page: space.opensensor.data.protocol.DeviceConfig, now: Long) {
         val thing = _info.value?.thing ?: return
         val status = _status.value
         GpsSights.shared.record(thing, page, now, status?.status?.upSeconds, status?.receivedAtEpochMs)
-        places.recordFrom(thing, page, now)
     }
 
     fun startWifiScan() {

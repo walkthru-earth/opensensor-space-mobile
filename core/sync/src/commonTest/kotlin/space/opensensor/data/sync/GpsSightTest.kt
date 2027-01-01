@@ -40,6 +40,15 @@ class GpsSightTest {
     }
 
     @Test
+    fun aPositionNotReadAgainForThreeMinutesIsOnlyTheLastOne() {
+        read(found, 3)
+        assertTrue(sight!!.hasPosition(6 * MINUTE))
+        assertFalse(sight!!.hasPosition(6 * MINUTE + 1))
+        read(empty, 4)
+        assertFalse(sight!!.hasPosition(4 * MINUTE))
+    }
+
+    @Test
     fun aBoardWithNoPositionSearchesForFifteenMinutesFromItsStart() {
         read(empty, 2)
         assertEquals(GpsState.SEARCHING, sight?.state)

@@ -12,6 +12,7 @@ import space.opensensor.data.sync.GpsSight
 import space.opensensor.data.sync.GpsState
 import space.opensensor.strings.rememberAgoFormatter
 import space.opensensor.strings.resources.gps_found
+import space.opensensor.strings.resources.gps_last
 import space.opensensor.strings.resources.gps_none
 import space.opensensor.strings.resources.gps_none_hint
 import space.opensensor.strings.resources.gps_none_last
@@ -29,7 +30,7 @@ fun GpsLine(gps: GpsSight, modifier: Modifier = Modifier, hint: Boolean = true) 
     val ago = rememberAgoFormatter(seconds = false)
     val last = gps.foundEpochMs?.let { ago(now - it) }
     val text = when (gps.state) {
-        GpsState.FOUND -> stringResource(SharedRes.string.gps_found, last.orEmpty())
+        GpsState.FOUND -> stringResource(if (gps.hasPosition(now)) SharedRes.string.gps_found else SharedRes.string.gps_last, last.orEmpty())
         GpsState.SEARCHING -> if (last == null) stringResource(SharedRes.string.gps_searching) else stringResource(SharedRes.string.gps_searching_last, last)
         GpsState.NONE -> if (last == null) stringResource(SharedRes.string.gps_none) else stringResource(SharedRes.string.gps_none_last, last)
     }

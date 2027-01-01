@@ -301,7 +301,8 @@ phone. The rest is open.
   ([#424](https://github.com/walkthru-earth/opensensor-space-mobile/pull/424),
   [#441](https://github.com/walkthru-earth/opensensor-space-mobile/pull/441)).
 - Every PM reading and the battery voltage row on each board, the set bits of a status column in the file
-  details, and the History scale of each metric. A native reader checks the Arabic uptime units
+  details, and the History scale of each metric. A native reader checks the Arabic of the GPS line (`gps_found` to
+  `gps_none_hint`) and of `msg_bluetooth_not_reached`, which are machine drafted, and the Arabic uptime units
   ([#426](https://github.com/walkthru-earth/opensensor-space-mobile/pull/426),
   [#431](https://github.com/walkthru-earth/opensensor-space-mobile/pull/431),
   [#432](https://github.com/walkthru-earth/opensensor-space-mobile/pull/432),
@@ -391,6 +392,8 @@ Other checks owed, with no open issue of their own.
   3. Put the antenna up under open sky. Within a minute of the first position the line must say that it was found.
   4. Take the antenna off. The line must change to searching with the age of the last position.
   5. Open a board without a receiver. There must be no line.
+  6. Sync for more than 3 minutes with a position found. The line must change to the last GPS position with its age.
+  7. Carry a moving sensor into another area with Today open. Its pin on Discover must stay until Device settings is opened.
   Record the date, commit, phone, board and firmware commit, and the result of each step.
 - The TalkBack and VoiceOver walk in English and Arabic from
   [cross-platform-guide.md](cross-platform-guide.md).

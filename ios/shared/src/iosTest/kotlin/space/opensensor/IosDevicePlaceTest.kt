@@ -171,7 +171,7 @@ class IosDevicePlaceTest {
     }
 
     @Test
-    fun aQuietReadKeepsTheGpsLineAndThePinAndTellsTheSetupWatchNothing() = runTest {
+    fun aQuietReadSavesNoAreaAndTellsTheSetupWatchNothing() = runTest {
         val port = RecordingPort()
         val link = IosLink(port, false, "synthetic-gps-test", StandardTestDispatcher(testScheduler), StandardTestDispatcher(testScheduler))
         val places = MemoryThingPlaces()
@@ -186,7 +186,7 @@ class IosDevicePlaceTest {
                 read.await()
                 assertEquals(state, GpsSights.shared.all.value[thing]?.state)
             }
-            assertEquals(listOf(cell), places.all.map { it.cell })
+            assertEquals(emptyList(), places.all, "an open page moves no pin")
             val fixed = async { source.peekLocation() }
             runCurrent()
             link.reply(Frame.Config(0, gps("", "fixed")))

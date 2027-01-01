@@ -141,11 +141,14 @@ the first position. Today leaves the hint out for a Fixed sensor, which stands a
 - The source is `location.gnss_cell` of page 1, as the board sends no state and no age. `GpsSight` keeps only whether it
   held a cell and when this phone last read one, in memory. The age is the time since that read, so it can be up to 15 s
   too small, and a position found while no phone was connected is not known.
+- No read happens during a sync. A position last read more than 3 minutes ago is shown as *Last GPS position* with its
+  age, as the receiver can have lost it since (`GpsSight.hasPosition`).
 - The 15 minutes count from the last position this phone saw, else from the start of the board (`up_s` of STATUS). A
   restart begins them again.
 - `GpsFollower` reads page 1 again while the line is on the screen, every 30 s while the receiver searches and every
   60 s with a position. It waits while a command or a sync uses the link, and reads a board without a receiver once for
-  each link. These reads also keep the Discover pin, and never open the setup wizard.
+  each link. These reads save no area, so an open page never moves a pin on Discover, and they never open the setup
+  wizard. The pin moves with the read of Device settings, as before.
 - Page 1 does not tell a receiver that gives no answer (a loose cable, no power) from one that has no position. Both read as
   searching and then as no position. The smallest addition to the firmware for later is two keys on page 1, about 40 bytes:
   `location.gnss_state` (0 unknown, 1 no answer, 2 off, 3 searching, 4 position) and `location.gnss_age_s`, the seconds

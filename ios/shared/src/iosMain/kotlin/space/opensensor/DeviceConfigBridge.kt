@@ -341,11 +341,11 @@ internal class IosDeviceConfigSource(
     override suspend fun peekUploadStatus(): space.opensensor.data.protocol.UploadStatus? =
         if (state.syncBusy || working.value || lent.isLocked) null else borrow { it.getUploadStatus() }
 
-    /** Page 1 for a GPS line left open, in the way of [peekUploadStatus]. It tells the setup watch nothing. */
+    /** Page 1 for a GPS line left open, in the way of [peekUploadStatus]. It saves no area and tells the setup watch nothing. */
     override suspend fun peekLocation(): DeviceConfig? {
         if (state.syncBusy || working.value || lent.isLocked) return null
         val page = borrow { it.getLocationPage() ?: LOCATION_UNSUPPORTED }
-        if (page != null && page !== LOCATION_UNSUPPORTED) recordPosition(page, now())
+        if (page != null && page !== LOCATION_UNSUPPORTED) recordSight(page, now())
         return page
     }
 
@@ -383,14 +383,16 @@ internal class IosDeviceConfigSource(
      * setup watch what page 1 says now (#272).
      */
     private suspend fun recordPlace(page: DeviceConfig?): DeviceConfig? {
+        val thing = devices.thingFor(address)
         val read = now()
-        if (page != null) recordPosition(page, read)
+        if (page != null && !thing.isNullOrBlank()) places.recordFrom(thing, page, read)
+        if (page != null) recordSight(page, read)
         if (page != null) devices.setup.pageRead(address, page, read, SetupPlan.manifestOf(snapshot.value.info, ServedTemplates.shared.all.value))
         return page?.takeIf { it.location != null }
     }
 
-    /** What a location [page] says of the Discover pin and of the GPS line. */
-    private suspend fun recordPosition(page: DeviceConfig, read: Long) {
+    /** What a location [page] says to the GPS line, never where. */
+    private fun recordSight(page: DeviceConfig, read: Long) {
         val thing = devices.thingFor(address)
         if (thing.isNullOrBlank()) return
         val lan = state.connectedLanForThing(thing)
@@ -398,7 +400,6 @@ internal class IosDeviceConfigSource(
         val status = if (lan != null) state.lanStatus[lan] else state.status.takeIf { bluetooth }
         val statusAt = if (lan != null) state.lanStatusAtEpochMs[lan] else state.statusAtEpochMs.takeIf { bluetooth }
         GpsSights.shared.record(thing, page, read, status?.upSeconds, statusAt)
-        places.recordFrom(thing, page, read)
     }
 
     override suspend fun applySensorConfig(patch: ConfigPatch): ConfigSnapshot {

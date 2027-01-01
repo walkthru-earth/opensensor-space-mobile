@@ -244,6 +244,7 @@
     <string name="uptime_hours_minutes">%1$dh %2$dm</string>
     <string name="uptime_minutes_seconds">%1$dm %2$ds</string>
     <string name="gps_found">GPS position found, %1$s</string>
+    <string name="gps_last">Last GPS position %1$s</string>
     <string name="gps_searching">GPS searching</string>
     <string name="gps_searching_last">GPS searching, last position %1$s</string>
     <string name="gps_none">GPS has no position</string>

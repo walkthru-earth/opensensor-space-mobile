@@ -44,9 +44,18 @@ data class GpsSight(
     /** When the wait for a position began. Null while there is one. */
     private val waitingSinceEpochMs: Long?,
 ) {
+    /**
+     * Whether the position is still known to be there at [nowEpochMs]. A long sync stops the reads, and the receiver can
+     * lose its position meanwhile.
+     */
+    fun hasPosition(nowEpochMs: Long): Boolean = state == GpsState.FOUND && foundEpochMs != null && nowEpochMs - foundEpochMs <= FRESH_MS
+
     companion object {
         /** A cold receiver under open sky has its first position well before this. */
         const val LONG_WAIT_MS = 15 * 60_000L
+
+        /** How old the last read of a position may be to still say that there is one, three reads of [GpsFollower]. */
+        const val FRESH_MS = 3 * 60_000L
 
         /**
          * The sight after a location [page] read at [nowEpochMs], from the one [before] it. Null when the

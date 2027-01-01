@@ -265,6 +265,7 @@
     <string name="uptime_hours_minutes">%1$d س %2$d د</string>
     <string name="uptime_minutes_seconds">%1$d د %2$d ث</string>
     <string name="gps_found">تم تحديد موقع GPS، %1$s</string>
+    <string name="gps_last">آخر تحديد لموقع GPS كان %1$s</string>
     <string name="gps_searching">جاري البحث عن موقع GPS</string>
     <string name="gps_searching_last">جاري البحث عن موقع GPS، آخر تحديد %1$s</string>
     <string name="gps_none">مفيش موقع GPS</string>

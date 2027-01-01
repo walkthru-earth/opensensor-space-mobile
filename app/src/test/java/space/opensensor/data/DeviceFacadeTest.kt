@@ -1841,7 +1841,7 @@ class DeviceFacadeTest {
     }
 
     @Test
-    fun `a page 1 read for the GPS line keeps the pin and the line and tells the setup watch nothing`() = harnessTest(chunkDelayMs = 1) { h ->
+    fun `a page 1 read for the GPS line saves no area and tells the setup watch nothing`() = harnessTest(chunkDelayMs = 1) { h ->
         assertNull("no link", h.repo.peekLocation())
         h.device.mobility = "moving"
         h.device.gnssCell = ""
@@ -1854,10 +1854,15 @@ class DeviceFacadeTest {
         h.device.gnssCell = "8828308281fffff"
         h.repo.peekLocation()
         assertEquals(GpsState.FOUND, sight()?.state)
-        assertEquals(listOf("8828308281fffff"), h.places.all.map { it.cell })
+        assertTrue("an open page saves no area", h.places.all.isEmpty())
         h.device.mobility = "fixed"
         h.repo.peekLocation()
         assertTrue("an open page asks for no setup", h.setupWatch.needs(flowOf(emptyList())).first().isEmpty())
+        h.device.mobility = "moving"
+        h.repo.readLocation()
+        h.device.gnssCell = "8828308283fffff"
+        h.repo.peekLocation()
+        assertEquals("only Device settings moves the pin", listOf("8828308281fffff"), h.places.all.map { it.cell })
 
         h.device.gnssCell = null
         h.repo.peekLocation()

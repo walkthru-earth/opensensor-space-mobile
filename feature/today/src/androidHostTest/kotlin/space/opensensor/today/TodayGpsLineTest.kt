@@ -71,6 +71,7 @@ class TodayGpsLineTest {
     @Test
     fun theLineSaysWhetherThereIsAPositionAndHowOldItIs() {
         assertEquals(listOf("GPS position found, 1 min ago"), lines(sight("moving", 1 to true)))
+        assertEquals(listOf("Last GPS position 40 min ago"), lines(sight("moving", 40 to true)), "a long sync stopped the reads")
         assertEquals(listOf("GPS searching, last position 5 min ago"), lines(sight("moving", 5 to true, 1 to false)))
         assertEquals(emptyList(), lines(null), "no receiver")
     }
