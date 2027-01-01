@@ -106,12 +106,16 @@ internal object IosArchive {
     /** Each known sensor's thing generations, current and older. */
     val thingEpochs: ThingEpochDao get() = database.thingEpochs
 
-    /** Drops the saved cells and the receipts and stores of [things] once their sensor is forgotten, so none stays on the phone. */
+    /**
+     * Drops the saved cells and the receipts and stores of [things] once their sensor is forgotten, so none stays on the phone.
+     * Throws when the Keychain kept one. The sensor then stays in the list, and the person can forget it again.
+     */
     suspend fun forgetPlaces(things: List<String>) {
-        things.forEach {
+        val left = things.count {
             places.remove(it)
-            HostedPlaceIos.receipts.forget(it)
+            !HostedPlaceIos.receipts.forget(it)
         }
+        check(left == 0) { "the Keychain kept a receipt" }
     }
 
     /** The History tiers, Room's `metric_bucket`, which [deriver] keeps in step with the archive. */

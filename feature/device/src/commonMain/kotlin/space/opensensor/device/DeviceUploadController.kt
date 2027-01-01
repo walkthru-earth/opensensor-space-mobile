@@ -409,8 +409,7 @@ internal class DeviceUploadController(
         if (UploadPreset.atGateway(base) && HostedRefusal.of(s.stored, location()) != null) return false
         // A sensor ID is never in both stores. The card says why here too.
         val place = HostedPlace.of(base)
-        if (place != null && s.thing != null && !stores().loaded) {
-            // The phone has not read its own notes yet, which takes a moment.
+        if (notesMissing(place)) {
             notify(DeviceConfigNotice.Device(DeviceMessage.Busy))
             return false
         }
@@ -504,6 +503,9 @@ internal class DeviceUploadController(
 
     /** A file of this sensor went to one of the two stores, and [place] is the other one. */
     private fun atOtherStore(place: HostedPlace?): Boolean = place != null && stores().used.let { it != null && it != place }
+
+    /** The phone has not read yet where this sensor belongs, which takes a moment. */
+    private fun notesMissing(place: HostedPlace?): Boolean = place != null && thing() != null && !stores().loaded
 
     /**
      * Gives the board the place of [draft], which has its key, and turns upload on there. The key came from the desk
@@ -762,6 +764,11 @@ internal class DeviceUploadController(
             update(gen) { it.copy(working = false, stored = target.copy(on = on), status = it.status.readBack(status), stale = on, result = settled) }
             return null
         }
+        if (notesMissing(HostedPlace.of(target))) {
+            update(gen) { it.copy(working = false, stored = target) }
+            notify(DeviceConfigNotice.Device(DeviceMessage.Busy))
+            return null
+        }
         // Another phone, which does not know where this sensor belongs, can have set up the other store. A test writes files there too.
         if (atOtherStore(HostedPlace.of(target))) {
             update(gen) { it.copy(working = false, stored = target) }
@@ -878,10 +885,11 @@ internal class DeviceUploadController(
         DeviceUploadResult.MAY_BE_ON
     }
 
-    /** `up.forget=1`, after its dialog. No draft of this phone is open then, as each plan ends its own. */
-    fun forget() = run(DeviceUploadResult.FORGOTTEN, closeForm = true, clearTest = true) {
+    /** `up.forget=1`, after its dialog. No draft of this phone is open then, as each plan ends its own. [forgotten] once the board took it. */
+    fun forget(forgotten: () -> Unit) = run(DeviceUploadResult.FORGOTTEN, closeForm = true, clearTest = true) {
         writeOne(UploadRequests.action(UploadAction.FORGET))
         unchecked = null
+        forgotten()
     }
 
     /**
