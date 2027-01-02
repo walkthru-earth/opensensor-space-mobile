@@ -154,6 +154,7 @@ internal object IosKnown {
      * shows [LinkPhase.RECONNECTING] until it is back, and a lost bond or a refused identity, with its
      * [failure], shows [LinkPhase.FAILED] until a new connection starts. Core Bluetooth reports no bonding step, so iOS never shows
      * [LinkPhase.PAIRING]. [bluetoothBackground] and [lanBackground] mark Auto-sync steps.
+     * [lanThings] says which thing a Wi-Fi session reaches.
      */
     fun active(
         selectedId: String?,
@@ -169,6 +170,7 @@ internal object IosKnown {
         lanPaused: Set<String> = emptySet(),
         lanBackground: Set<String> = emptySet(),
         failure: DeviceMessage? = null,
+        lanThings: Map<String, String> = emptyMap(),
     ): List<ActiveLink> {
         val bluetooth = (selectedId ?: reconnectingId ?: failedId)?.let {
             val phase = when {
@@ -204,6 +206,7 @@ internal object IosKnown {
                     filesDone = s.filesDone,
                     filesTotal = s.filesTotal,
                     background = n in lanBackground,
+                    thing = lanThings[n]?.takeIf(String::isNotEmpty),
                 )
             }
         return listOfNotNull(bluetooth) + wifi
@@ -526,6 +529,7 @@ class DevicesBridge internal constructor(
             lanPaused = state.lanPaused,
             lanBackground = state.lanBackground,
             failure = state.refusedId?.takeIf { it == failedId }?.let { state.identityRefusal(it, thing = null) },
+            lanThings = state.lanThings,
         )
     }
 

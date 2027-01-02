@@ -461,8 +461,9 @@ class DevicesBridgeTest {
             "aq-c" to LanSessionState(connected = false, busy = true, message = UiText.None, filesDone = 0, filesTotal = 0, bytesDone = 0),
             "aq-d" to LanSessionState(connected = false, busy = false, message = UiText.None, filesDone = 0, filesTotal = 0, bytesDone = 0),
         )
-        val links = IosKnown.active(a, connected = false, syncBusy = false, syncDone = 0, syncTotal = 0, name = "Kitchen", lanSessions = sessions)
+        val links = IosKnown.active(a, connected = false, syncBusy = false, syncDone = 0, syncTotal = 0, name = "Kitchen", lanSessions = sessions, lanThings = mapOf("aq-b" to "st-b", "aq-c" to ""))
         assertEquals(listOf(a, "wifi:aq-b", "wifi:aq-c"), links.map { it.id })
+        assertEquals(listOf(null, "st-b", null), links.map { it.thing }, "so that the count of sensors to sync leaves it out")
         assertEquals(LinkPhase.CONNECTING, links[0].phase)
         assertTrue(links[1].collecting)
         assertEquals(4, links[1].filesTotal)

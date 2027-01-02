@@ -60,6 +60,8 @@ data class ActiveLink(
     val failure: DeviceMessage? = null,
     /** What the person calls it on this phone, see [DeviceRow.nickname]. */
     val nickname: String? = null,
+    /** The thing behind a link whose [id] is not that of a known sensor, as a Wi-Fi session on iOS. */
+    val thing: String? = null,
 ) {
     /** The running sync reads its file list over a ready link. Before that the row says only that it connects. */
     val listing: Boolean get() = phase == LinkPhase.CONNECTED && readsFileList(collecting, filesTotal)
