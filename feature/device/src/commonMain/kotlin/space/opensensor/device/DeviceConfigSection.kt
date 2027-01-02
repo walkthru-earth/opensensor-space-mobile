@@ -46,9 +46,9 @@ import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.CardGap
 import space.opensensor.designsystem.InfoNote
 import space.opensensor.designsystem.ReconnectAction
-import space.opensensor.designsystem.ScreenPadding
 import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.headingSemantics
+import space.opensensor.designsystem.pageSides
 import space.opensensor.designsystem.preferredLanguage
 import space.opensensor.device.resources.Res
 import space.opensensor.device.resources.board_action_button
@@ -591,7 +591,7 @@ fun DeviceConfigScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
+            contentPadding = PaddingValues(start = pageSides(), end = pageSides(), top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
             verticalArrangement = Arrangement.spacedBy(CardGap),
         ) {
             if (!state.ready) {

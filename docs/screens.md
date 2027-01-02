@@ -299,7 +299,8 @@ palette `sensing`. `BrandTokensTest` pins every value and checks text contrast o
 - **Shape and components.** One content card radius, 32 dp (`CardShape`, used by `BrandCard`,
   tones Plain, Soft, Hero and Alert). Every content card on every screen is a `BrandCard` or
   wraps one (`SectionCard` adds an eyebrow title), list rows included. Screen lists pad their
-  sides by `ScreenPadding` (16 dp) and space their cards by `CardGap` (12 dp). File names,
+  sides by `pageSides()`, 16 dp on a phone. On a tablet or a wide browser it keeps the cards in the middle, at most
+  720 dp wide (`PageWidth`). Only Debug uses the whole width, for its raw lines. They space their cards by `CardGap` (12 dp). File names,
   endpoints and logs use the theme's `mono()` style. `ThemeLintTest` in `:ui:strings` fails on a
   raw card radius, `RoundedCornerShape`, `FontFamily`, `sp` size or `Color(0x` literal in a
   screen, and on a screen list without the two tokens, with a short allowlist for map swatches,

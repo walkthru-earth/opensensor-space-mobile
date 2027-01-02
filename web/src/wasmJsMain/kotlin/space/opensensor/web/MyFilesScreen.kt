@@ -48,6 +48,7 @@ import space.opensensor.designsystem.CardGap
 import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.InfoNote
 import space.opensensor.designsystem.OutlinePillButton
+import space.opensensor.designsystem.PageWidth
 import space.opensensor.designsystem.Peacock
 import space.opensensor.designsystem.PeacockExpression
 import space.opensensor.designsystem.PillButton
@@ -144,8 +145,6 @@ import space.opensensor.strings.resources.Res as SharedRes
 
 /** The names shown under one reason. A zip can hold thousands. */
 private const val NAMES_SHOWN = 5
-
-private val PageWidth = 720.dp
 
 /**
  * [content] once this page has the recordings, and before that why not. The bar stays, so Back works. Leaving the page

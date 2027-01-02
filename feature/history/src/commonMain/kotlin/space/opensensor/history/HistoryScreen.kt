@@ -93,6 +93,7 @@ import space.opensensor.designsystem.drawnValue
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.metricLabelRes
+import space.opensensor.designsystem.pageSides
 import space.opensensor.designsystem.pm25CorrectionInfo
 import space.opensensor.designsystem.rangeText
 import space.opensensor.designsystem.readsPlain
@@ -191,7 +192,7 @@ fun HistoryScreen(
     Scaffold(topBar = topBar) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(ScreenPadding),
+            contentPadding = PaddingValues(horizontal = pageSides(), vertical = ScreenPadding),
             verticalArrangement = Arrangement.spacedBy(CardGap),
         ) {
             if (state.initializing) {
