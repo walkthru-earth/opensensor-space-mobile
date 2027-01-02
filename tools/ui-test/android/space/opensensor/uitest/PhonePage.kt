@@ -45,6 +45,9 @@ data class Phone(val arabic: Boolean = false, val font: Float = 1f, val width: I
 /** Small phones, each language at normal and at the largest text. */
 val SmallPhones: List<Phone> = listOf(false, true).flatMap { arabic -> listOf(1f, 2f).map { Phone(arabic, it) } }
 
+/** Phones on their side with the largest text, where the cards stand in the middle of a low window. */
+val SidePhones: List<Phone> = listOf(false, true).flatMap { arabic -> listOf(800 to 360, 915 to 412).map { (w, h) -> Phone(arabic, font = 2f, width = w, height = h) } }
+
 /** One page in a real window of Robolectric, which needs `GraphicsMode.NATIVE`. Every size is in px, and one dp is two of them. */
 class PhonePage(private val phone: Phone, content: @Composable () -> Unit) : AutoCloseable {
     private val controller = run {

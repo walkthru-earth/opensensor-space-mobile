@@ -23,8 +23,8 @@ val CardGap: Dp = 12.dp
 val PageWidth: Dp = 720.dp
 
 /**
- * The side padding of a list that fills the window. [ScreenPadding] on a phone, and on a tablet what keeps the
- * cards in the middle at [PageWidth]. As padding of the list and not as its width, so the page still scrolls
+ * The side padding of a list that fills the window. [ScreenPadding] on an upright phone, and in a wider window what
+ * keeps the cards in the middle at [PageWidth], on a tablet and also on a phone on its side. As padding of the list and not as its width, so the page still scrolls
  * from anywhere. Everything that is not a lazy list takes [Modifier.pageSides], which goes by its own room.
  */
 @Composable
