@@ -51,7 +51,7 @@ class PublicStationsTest {
         }
     }
 
-    private class FakeClock(var ms: Long = 1_000_000L) : Clock {
+    private class FakeClock(var ms: Long = Instant.parse("2027-01-02T10:00:00Z").toEpochMilliseconds()) : Clock {
         override fun now(): Instant = Instant.fromEpochMilliseconds(ms)
     }
 
@@ -85,7 +85,7 @@ class PublicStationsTest {
     fun `a station has its name its cell its last file and its last value`() = runTest {
         store.body = file(line())
         val value = StationValue("pm25_ug_m3", 13.7, Instant.parse("2027-01-02T09:15:00Z"), Instant.parse("2027-01-02T09:30:00Z"))
-        val station = PublicStation(id(1), "Roof 1", CELL.toLong(16), Instant.parse("2027-01-02T09:30:00Z"), value)
+        val station = PublicStation(id(1), "Roof 1", CELL.toLong(16), StationPlacement.UNKNOWN, Instant.parse("2027-01-02T09:30:00Z"), value)
         assertEquals(StationsSnapshot(StationList(Instant.parse("2027-01-02T09:39:00Z"), listOf(station)), current = true), stations().read())
     }
 
@@ -99,8 +99,34 @@ class PublicStationsTest {
     fun `a name stays on one line and cannot turn the text around it`() = runTest {
         assertEquals("Roof of hall", read(file(line(name = " Roof\\n of \\u202Ehall\\u2066\\u0007 ")))!!.stations.single().name)
         assertEquals("سطح المدرسة", read(file(line(name = "سطح المدرسة")))!!.stations.single().name)
-        assertEquals(200, read(file(line(name = "a".repeat(900))))!!.stations.single().name!!.length)
-        assertNull(read(file(line(name = " \\u202E ")))!!.stations.single().name)
+        assertEquals("Roof of hall", read(file(line(name = "Roof\\u2028of\\u2029\\u0085\\u00A0hall")))!!.stations.single().name)
+        // The marks and joiners inside a name stay.
+        for (name in listOf("حساس\u200F (A)", "می\u200Cخواهم", "\uD83D\uDC69\u200D\uD83D\uDD2C")) {
+            assertEquals(name, read(file(line(name = name)))!!.stations.single().name)
+        }
+    }
+
+    @Test
+    fun `a long name is cut and never in the middle of an emoji`() = runTest {
+        assertEquals("a".repeat(200), read(file(line(name = "a".repeat(900))))!!.stations.single().name)
+        assertEquals("a".repeat(199), read(file(line(name = "a".repeat(199) + "\uD83C\uDF33")))!!.stations.single().name)
+    }
+
+    @Test
+    fun `a name that nobody can see is no name`() = runTest {
+        for (name in listOf("", " ", "\\u202E", "\\u200B", "\\uFEFF", "\\u00AD", "\\u200E", "\\u200F \\u061C", "\\u2028", "\\u3164", "\\uFE0F")) {
+            assertNull(read(file(line(name = name)))!!.stations.single().name, name)
+        }
+    }
+
+    @Test
+    fun `indoors or outdoors is read and any other word is unknown and keeps the line`() = runTest {
+        suspend fun placement(given: String) = read(file(line().replaceFirst("{", "{$given")))!!.stations.single().placement
+        assertEquals(StationPlacement.INDOOR, placement(""""placement":"indoor","""))
+        assertEquals(StationPlacement.OUTDOOR, placement(""""placement":"outdoor","""))
+        for (other in listOf("", """"placement":null,""", """"placement":"balcony",""", """"placement":"",""", """"placement":1,""", """"placement":{"a":[1]},""")) {
+            assertEquals(StationPlacement.UNKNOWN, placement(other), other)
+        }
     }
 
     @Test
@@ -141,12 +167,8 @@ class PublicStationsTest {
 
     @Test
     fun `no file is no station and not a failure`() = runTest {
-        for (status in listOf(403, 404)) {
-            store.status = status
-            assertEquals(StationsSnapshot(null, current = true), stations().read(), "$status")
-        }
+        assertEquals(StationsSnapshot(null, current = true), stations().read())
         // A list with nobody in it is one too.
-        store.status = null
         store.body = file()
         assertEquals(emptyList<PublicStation>(), stations().read().list!!.stations)
     }
@@ -195,7 +217,7 @@ class PublicStationsTest {
     fun `a server that fails leaves the last good copy`() = runTest {
         store.body = file(line())
         val good = stations().read().list
-        for (status in listOf(302, 500, 503)) {
+        for (status in listOf(302, 403, 429, 500, 503)) {
             store.status = status
             assertEquals(StationsSnapshot(good, current = false), stations().read(), "$status")
         }
@@ -213,6 +235,9 @@ class PublicStationsTest {
             file(line(2), version = 2),
             file(line(2), license = "proprietary"),
             file(line(2), generated = "today"),
+            // Made after today, with readings that would look new for years.
+            file(line(2), generated = "2027-01-03T12:00:00Z"),
+            file(line(2).replace("2027", "2099"), generated = "2099-01-02T09:39:00Z"),
             file("{}", "7"),
             file(*lines(50_000)),
         )
@@ -226,6 +251,11 @@ class PublicStationsTest {
             stations.read()
             assertEquals(asked, store.requests.size, body.take(80))
         }
+    }
+
+    @Test
+    fun `a phone whose clock is up to a day behind still reads the list`() = runTest {
+        assertEquals(1, read(file(line(), generated = "2027-01-03T10:00:00Z"))!!.stations.size)
     }
 
     @Test

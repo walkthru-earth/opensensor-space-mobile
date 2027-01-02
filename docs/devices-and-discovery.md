@@ -599,16 +599,33 @@ the device's registered public key and keeps raw rows private until the hourly r
 
 ```json
 {"version": 1, "generated": "2027-01-02T09:39:00Z", "license": "CC-BY-4.0", "stations": [
-  {"id": "<Thing UUID>", "name": "Roof", "entry": true, "cell": "8828308281fffff", "seen": "2027-01-02T09:30:00Z",
-   "column": "pm25_ug_m3", "value": 13.7, "from": "2027-01-02T09:15:00Z", "to": "2027-01-02T09:30:00Z"}]}
+  {"id": "00000000-0000-4000-8000-000000000001", "name": "Roof", "entry": true, "cell": "8828308281fffff", "placement": "outdoor",
+   "seen": "2027-01-02T09:30:00Z", "column": "pm25_ug_m3", "value": 13.7, "from": "2027-01-02T09:15:00Z", "to": "2027-01-02T09:30:00Z"}]}
 ```
 
-- Only stations set to Fixed with a known cell are in it. `cell` is resolution 8 and there is no other place in the file.
-- `name` counts only with `entry` true, once a maintainer accepted the station. Without it the app uses a neutral name.
-- `seen` is the end of the last file. `value` is the mean of `column` over the newest file, and all four are left out when that file
-  did not pass the checks. The values are as old as the daily run, so a screen always says their time.
+It lists single stations with their newest file, unlike the OpenAQ areas and privacy rules 3 to 6, because every row of such a station is
+public already by the yes of its owner to a public place under CC BY 4.0.
+
+| Field | What the registry writes | What the app does otherwise |
+| --- | --- | --- |
+| `version` | `1` | Uses no other version and keeps its last good copy. An app that is out never learns a new one, so a new form needs a new file name, or both files for a while |
+| `generated` | When the file was made | More than a day after the clock of the phone, the whole file is not used |
+| `license` | Exactly `CC-BY-4.0` | The whole file is not used |
+| `stations` | Only stations set to Fixed with a known cell. **An empty list is valid and empties the map**, so a run that could not read the store writes no file | A file with lines of which none is right is not used |
+| `id` | The Thing UUID, once in the file | The first line with it counts. Without a right one the line is left out |
+| `entry` | `true` or `false`, whether a maintainer accepted the station. Not the path or null that `index.json` has under this word | Missing is false. A path or null leaves the line out |
+| `name` | The accepted name, on one line | Counts only with `entry` true, and is cut at 200. Without a name to see the app uses a neutral one |
+| `cell` | The 15 hex digits of the resolution 8 cell, without the `H3-` of `grid_code` in `index.json`. There is no other place in the file | The line is left out |
+| `placement` | `indoor` or `outdoor`, as the owner said. The word for this field waits for the spec | Missing or any other word is unknown. It never costs the line |
+| `seen` | The end of the last file | Missing, or more than 1 hour after `generated`, the line is left out |
+| `column` | The `opensensor:primary` of the Collection, such as `pm25_ug_m3`. Its unit is the one of that column there. PM2.5 is what the sensor reports, with no correction | Without it there is no value |
+| `value` | The mean of `column` over the newest file, a number, only of rows that its `opensensor:valid_when` allows | Without it there is no value. Any other type leaves the line out |
+| `from`, `to` | Start and end of that file | Without both, or with `to` more than 1 hour after `generated`, there is no value |
+
+- Times are ISO 8601 in UTC with `Z`. `column`, `value`, `from` and `to` are left out together when the newest file did not pass the checks.
+  The values are as old as the daily run, so a screen always says their time.
 - The phone reads at most 1 MB, about 4,400 stations, at most once an hour and with `If-None-Match`. The last good copy answers without
-  internet and for a file that is broken, too large or of another version. With no file there, the copy on the phone goes too.
+  internet and for a file that cannot be used. A 404 means that there is no list, and the copy on the phone goes too. A 403 does not.
 
 ### Cloud upload from the board
 

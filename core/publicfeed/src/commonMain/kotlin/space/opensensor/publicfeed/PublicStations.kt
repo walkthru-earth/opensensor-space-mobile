@@ -7,6 +7,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import space.opensensor.model.H3Cell
 import space.opensensor.net.BlockCache
@@ -14,6 +16,7 @@ import space.opensensor.net.BodyLimit
 import space.opensensor.net.HttpRangeEngine
 import space.opensensor.net.HttpRangeException
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 
@@ -25,11 +28,15 @@ data class PublicStation(
     val name: String?,
     /** The H3 cell it stands in, always at [H3Cell.RESOLUTION]. The file has no finer place. */
     val cell: Long,
+    val placement: StationPlacement,
     /** The end of the last file it sent. */
     val seen: Instant,
     /** Its last value, null when the newest file has none that passed the checks. */
     val last: StationValue?,
 )
+
+/** Where its owner says that a station stands. A file that does not say it, or says another word, gives [UNKNOWN]. */
+enum class StationPlacement { INDOOR, OUTDOOR, UNKNOWN }
 
 /** The mean of the main reading [column] over one file, from [from] to [to]. */
 data class StationValue(val column: String, val value: Double, val from: Instant, val to: Instant)
@@ -50,9 +57,9 @@ data class StationsSnapshot(val list: StationList?, val current: Boolean)
  * - The answer stands for [TTL_MS]. Then the file is asked for with the ETag of the last good copy, so an
  *   unchanged file is not loaded again.
  * - The last good copy is kept in memory and in [blocks]. It answers when the network fails, and when the file is
- *   larger than [MAX_BYTES], is broken, or has another version or license. A failed network is tried again after
- *   [RETRY_MS].
- * - A store without the file (404 or 403) has no public station, so the kept copy is removed.
+ *   larger than [MAX_BYTES], is broken, is from the future, or has another version or license. A failed network is
+ *   tried again after [RETRY_MS].
+ * - A store without the file (404) has no public station, so the kept copy is removed. Any other answer, a 403 too, is a failed read.
  * - A line that is not right is left out alone. A file with no line that is right counts as broken.
  *
  * [read] throws for cancellation only, so the other feed on the map never fails with it. Nothing builds one yet.
@@ -98,13 +105,15 @@ class PublicStations(
             OK -> {
                 val body = response.body.decodeToString()
                 val list = withContext(Dispatchers.Default) { parse(body) }
+                // Its stations would look new for years, and it would take the place of the last good copy.
+                if (list.generated > clock.now() + WRONG_CLOCK) throw Unusable("from the future")
                 kept = Kept(response.etag, list)
                 blocks?.put(NAME, FeedJson.json.encodeToString(Stored(response.etag, body)).encodeToByteArray())
             }
 
             NOT_MODIFIED -> if (kept == null) throw HttpRangeException(response.status, url)
 
-            in MISSING -> {
+            MISSING -> {
                 kept = null
                 blocks?.remove(NAME)
             }
@@ -129,6 +138,8 @@ class PublicStations(
         val name: String? = null,
         val entry: Boolean = false,
         val cell: String,
+        /** Of any type, so that no form of it can cost the line. */
+        val placement: JsonElement? = null,
         val seen: String,
         val column: String? = null,
         val value: Double? = null,
@@ -158,17 +169,23 @@ class PublicStations(
         private const val OK = 200
         private const val NOT_MODIFIED = 304
 
-        /** S3 answers 403 for a missing key without list rights. */
-        private val MISSING = setOf(403, 404)
+        private const val MISSING = 404
 
         private val UUID = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
         /** The registry reads the stations while it runs, and the clocks of two machines differ a little. */
         private val SKEW = 1.hours
 
+        /** How far the clock of a phone may be behind. */
+        private val WRONG_CLOCK = 1.days
+
         /** Characters that turn the direction of the text around a name. */
         private val TURNS = ('\u202A'..'\u202E') + ('\u2066'..'\u2069')
-        private val SPACES = Regex("\\s+")
+        private val SPACES = Regex(" +")
+
+        /** Characters that draw nothing on their own: soft hyphen, joiners, marks, fillers and variation selectors. */
+        private val UNSEEN = setOf('\u00AD', '\u034F', '\u061C', '\u115F', '\u1160', '\u3164', '\uFEFF', '\uFFA0') +
+            ('\u180B'..'\u180F') + ('\u200B'..'\u200F') + ('\u2060'..'\u206F') + ('\uFE00'..'\uFE0F')
 
         private fun keptOf(bytes: ByteArray): Kept? = runCatching {
             FeedJson.json.decodeFromString<Stored>(bytes.decodeToString()).let { Kept(it.etag, parse(it.body)) }
@@ -196,10 +213,17 @@ class PublicStations(
                 id = given.id.lowercase().also { require(UUID.matches(it)) },
                 name = if (given.entry) given.name?.let(::nameOf) else null,
                 cell = requireNotNull(H3Cell.parseHex(given.cell, H3Cell.RESOLUTION)),
+                placement = placementOf(given.placement),
                 seen = Instant.parse(given.seen).also { require(it <= latest) },
                 last = valueOf(given, latest),
             )
         }.getOrNull()
+
+        private fun placementOf(given: JsonElement?): StationPlacement = when ((given as? JsonPrimitive)?.contentOrNull) {
+            "indoor" -> StationPlacement.INDOOR
+            "outdoor" -> StationPlacement.OUTDOOR
+            else -> StationPlacement.UNKNOWN
+        }
 
         /** A value without its column or its time is not shown, since nobody could say what or when it was. */
         private fun valueOf(line: Line, latest: Instant): StationValue? {
@@ -210,8 +234,16 @@ class PublicStations(
             return if (from < to && to <= latest) StationValue(column, value, from, to) else null
         }
 
-        /** [text] on one line, without characters that reach past it. Null when nothing is left. */
-        private fun nameOf(text: String): String? =
-            text.replace(SPACES, " ").filterNot { it.isISOControl() || it in TURNS }.trim().take(MAX_NAME).ifEmpty { null }
+        /**
+         * [text] on one line, as the registry cleans it. The characters that reach past it go. Marks and joiners inside
+         * it stay, since Arabic and emoji need them. Null when a reader would see nothing.
+         */
+        private fun nameOf(text: String): String? {
+            val line = text.filterNot { it in TURNS }.map { if (it.isWhitespace() || it.isISOControl()) ' ' else it }.joinToString("").replace(SPACES, " ").trim()
+            if (line.all { it == ' ' || it in UNSEEN }) return null
+            val cut = line.take(MAX_NAME)
+            // Never half of an emoji.
+            return if (cut.last().isHighSurrogate()) cut.dropLast(1) else cut
+        }
     }
 }
