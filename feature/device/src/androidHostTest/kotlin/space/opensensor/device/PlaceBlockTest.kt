@@ -258,6 +258,30 @@ class PlaceBlockTest {
         assertFalse(DeviceSection.Upload in state(null, upload = DeviceUploadState()).sections)
     }
 
+    /** Both ways to the other place are taps, and the card says what the key of a fixed place ends before its page opens. */
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h1400dp-xhdpi")
+    fun aPersonWithAYesForTripsCanChooseAFixedPlace() {
+        val button = "Only a fixed place instead"
+        val open = trips(PlaceStep.LATER).let { it.copy(place = it.place.copy(open = true)) }
+        drawn(open, "en-trips-or-fixed") { tap(it, button) }
+        assertEquals(listOf<DeviceConfigAction>(DeviceConfigAction.TripsStayFixed), actions)
+        assertFalse(drawn(trips(PlaceStep.LATER)) { button in it.words() }, "no place for this sensor, as on Moving")
+        assertFalse(drawn(open.copy(trips = open.trips.copy(from = null, asks = true, leaves = true))) { button in it.words() }, "Not now is enough")
+        assertFalse(drawn(open.copy(trips = open.trips.copy(step = PlaceStep.NEEDS_NEW_KEY))) { button in it.words() })
+
+        actions.clear()
+        val ends = "Its key ends a yes to public trips"
+        fun place(step: PlaceStep) = state(step).let { it.copy(place = it.place.copy(endsTrips = true)) }
+        drawn(place(PlaceStep.OFFER), "en-fixed-ends-trips") { nodes ->
+            assertTrue(nodes.words().any { ends in it } && "Open the page" in nodes.words())
+            tap(nodes, "Back to public trips")
+        }
+        assertEquals(listOf<DeviceConfigAction>(DeviceConfigAction.PlaceBackToTrips), actions)
+        drawn(place(PlaceStep.ASKING)) { nodes -> assertTrue(nodes.words().any { ends in it } && "Back to public trips" !in nodes.words()) }
+        drawn(state(PlaceStep.OFFER)) { nodes -> assertFalse(nodes.words().any { ends in it } || "Back to public trips" in nodes.words()) }
+    }
+
     private fun canTap(nodes: List<SemanticsNode>, words: String) =
         nodes.single { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == words } && SemanticsActions.OnClick in node.config }.config.getOrNull(SemanticsProperties.Disabled) == null
 

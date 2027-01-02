@@ -73,7 +73,12 @@ data class TripsNote(
     val moved: Boolean = false,
     /** The key came by this yes and upload was not on since. So the tap that sets the sensor to Moving turns it on. */
     val turnsOn: Boolean = false,
-)
+    /** The person wants a place for a fixed sensor instead, so the card shows that way. The yes still counts until that page brings a key. */
+    val fixed: Boolean = false,
+) {
+    /** There was a yes with a time. Without one *Not now* is enough to get back to the other way. */
+    val counted: Boolean get() = from != null || moved
+}
 
 /**
  * What this phone keeps of a sensor and the two stores, over the [vault]. One try for each store, and the store that took
@@ -162,12 +167,12 @@ class PlaceReceipts(private val vault: PlaceVault, private val random: () -> Byt
         val parts = vault.read(tripsName(thing)).orEmpty().split(' ')
         val known = parts.size == 3 && parts[0] == FORM
         val left = known && parts[2] == LEFT
-        Trips(if (known && !left) TripsNote(parts[1].toLongOrNull(), PAGE in parts[2], MOVED in parts[2], TURNS_ON in parts[2]) else null, left)
+        Trips(if (known && !left) TripsNote(parts[1].toLongOrNull(), PAGE in parts[2], MOVED in parts[2], TURNS_ON in parts[2], FIXED in parts[2]) else null, left)
     }
 
     /** False when the vault did not take it. */
     suspend fun keepTrips(thing: String, note: TripsNote): Boolean = quietly {
-        val marks = listOfNotNull(PAGE.takeIf { note.page }, MOVED.takeIf { note.moved }, TURNS_ON.takeIf { note.turnsOn }).joinToString("").ifEmpty { NONE }
+        val marks = listOfNotNull(PAGE.takeIf { note.page }, MOVED.takeIf { note.moved }, TURNS_ON.takeIf { note.turnsOn }, FIXED.takeIf { note.fixed }).joinToString("").ifEmpty { NONE }
         vault.write(tripsName(thing), "$FORM ${note.from ?: NONE} $marks")
     } != null
 
@@ -220,6 +225,7 @@ class PlaceReceipts(private val vault: PlaceVault, private val random: () -> Byt
         const val PAGE = "p"
         const val MOVED = "m"
         const val TURNS_ON = "u"
+        const val FIXED = "s"
         const val LEFT = "left"
 
         /** The start of the part with the visits. No receipt has this character. */

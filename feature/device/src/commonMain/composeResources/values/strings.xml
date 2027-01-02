@@ -488,6 +488,8 @@
     <string name="place_key_ended">The key of this place has ended before a file went up. The sensor keeps its files. Open the page and say yes there to get a new key.</string>
     <string name="place_needs_new_key">This sensor had a place here and sent files there, so it gets no new one from this page. Only Walkthru.Earth can give it a new key. Write to %1$s with the id of this sensor.</string>
     <string name="place_on">Upload is on now. Files that are already on the sensor go up too. The switch above turns it off.</string>
+    <string name="place_ends_trips">With this place the sensor stays set to Fixed and no trips go up. Its key ends a yes to public trips of this sensor, so trips that were not uploaded yet never go up. They stay on the card. For trips after that, a new yes is needed. Until the key is here nothing changes.</string>
+    <string name="place_back_to_trips">Back to public trips</string>
     <string name="trips_block_title">Public trips</string>
     <string name="trips_offer">This sensor can publish its trips at the store for tests. They become public for everyone, and everyone who carries it has to agree. A page opens in your browser. Read it there, say yes if you want that, and come back to the app.</string>
     <string name="trips_stays">This sensor has a public place already. Its files there stay public, and the trips get the same ID. They can start and end at that place, which may be your home. Only a factory reset gives a new ID.</string>
@@ -515,5 +517,6 @@
     <string name="trips_ended_later">There is no yes for trips any more, so new trips do not go up. From %4$s on you can open the page again to say yes once more.</string>
     <string name="trips_not_taken">Some files did not go up. They were made while Moving before trips count, or the store does not take them. The sensor goes on without them, and they stay on the card.</string>
     <string name="trips_ready">Trips count since %2$s. Set the sensor to Moving here when you want to start. Files made while Moving before that never go up, but the phone can copy them.</string>
+    <string name="trips_stay_fixed">Only a fixed place instead</string>
     <string name="trips_held">The place of this sensor is on hold for now, so its files wait on the sensor. It goes on by itself, and there is nothing to do here.</string>
 </resources>

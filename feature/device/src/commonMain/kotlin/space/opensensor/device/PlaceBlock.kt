@@ -29,8 +29,10 @@ import space.opensensor.designsystem.rememberNowMillis
 import space.opensensor.device.resources.Res
 import space.opensensor.device.resources.lan_reconnect_ble
 import space.opensensor.device.resources.place_asking
+import space.opensensor.device.resources.place_back_to_trips
 import space.opensensor.device.resources.place_end
 import space.opensensor.device.resources.place_ended
+import space.opensensor.device.resources.place_ends_trips
 import space.opensensor.device.resources.place_fault
 import space.opensensor.device.resources.place_full
 import space.opensensor.device.resources.place_go_on
@@ -85,6 +87,7 @@ import space.opensensor.device.resources.trips_page_closed
 import space.opensensor.device.resources.trips_ready
 import space.opensensor.device.resources.trips_refused
 import space.opensensor.device.resources.trips_setting
+import space.opensensor.device.resources.trips_stay_fixed
 import space.opensensor.device.resources.trips_stays
 import space.opensensor.device.resources.trips_turn_on
 import space.opensensor.device.resources.upload_store_new_id
@@ -96,13 +99,15 @@ import space.opensensor.strings.resources.Res as SharedRes
 internal const val PLACE_EMAIL = "hi@walkthru.earth"
 
 /** What the person can do at a [PlaceStep], the main thing first. */
-internal enum class PlaceTap { OPEN_PAGE, GO_ON, RECONNECT, MOVE, LEAVE }
+internal enum class PlaceTap { OPEN_PAGE, GO_ON, RECONNECT, MOVE, LEAVE, FIXED, TRIPS }
 
 /** The sentence of each step and the ways on from it. Steps with no way on end by themselves or need nobody. */
 internal class PlaceWords(val text: StringResource, val warns: Boolean = false, val runs: Boolean = false, val taps: List<Pair<PlaceTap, StringResource>> = emptyList())
 
 /** Without the way to the page when it is not [offered]. */
 internal fun PlaceWords.offering(offered: Boolean): PlaceWords = if (offered) this else PlaceWords(text, warns, runs, taps.filter { (tap, _) -> tap != PlaceTap.OPEN_PAGE })
+
+private fun PlaceWords.and(tap: Pair<PlaceTap, StringResource>) = PlaceWords(text, warns, runs, taps + tap)
 
 /** The next visit could begin, and after no answer nobody knows whether the desk has places for it. */
 internal fun isDue(laterAt: Long?, nowS: Long): Boolean = laterAt != null && nowS >= laterAt
@@ -189,11 +194,15 @@ internal fun PlaceBlock(state: DeviceConfigUiState, onAction: (DeviceConfigActio
     Column(modifier.fillMaxWidth().padding(top = 12.dp).testTag("place-block"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(Res.string.place_offer_title), style = MaterialTheme.typography.titleSmall)
         StorePicker(state, onAction)
-        StepOnTheWay(state, placeWords(step).offering(step != PlaceStep.NO_ANSWER || !isDue(state.place.laterAt, nowS)), state.place.end.takeIf { step in SHOWS_END }, times = listOf(timeOf(state.place.laterAt)), often = state.place.often) { tap, language, open ->
+        // Said before the button for the page, whose key ends that yes.
+        if (state.place.endsTrips) InfoNote(stringResource(Res.string.place_ends_trips))
+        val words = placeWords(step).offering(step != PlaceStep.NO_ANSWER || !isDue(state.place.laterAt, nowS)).let { if (state.place.endsTrips && step !in ON_ITS_WAY) it.and(PlaceTap.TRIPS to Res.string.place_back_to_trips) else it }
+        StepOnTheWay(state, words, state.place.end.takeIf { step in SHOWS_END }, times = listOf(timeOf(state.place.laterAt)), often = state.place.often) { tap, language, open ->
             onAction(
                 when (tap) {
                     PlaceTap.OPEN_PAGE -> DeviceConfigAction.PlaceOpenPage(language, open)
                     PlaceTap.RECONNECT -> DeviceConfigAction.ReconnectOverBluetooth
+                    PlaceTap.TRIPS -> DeviceConfigAction.PlaceBackToTrips
                     else -> DeviceConfigAction.PlaceGoOn
                 },
             )
@@ -238,12 +247,15 @@ internal fun TripsBlock(state: DeviceConfigUiState, onAction: (DeviceConfigActio
                 else -> true
             }
         }
-        StepOnTheWay(state, PlaceWords(words.text, words.warns, words.runs, taps), trips.end.takeIf { step in SHOWS_END || step == PlaceStep.TRIPS_ENDED }, times, canMove = ready && state.canEdit, often = trips.often) { tap, language, open ->
+        // The board needs a key, so the sensor can also get the place for a fixed one.
+        val fixed = (PlaceTap.FIXED to Res.string.trips_stay_fixed).takeIf { state.place.open && trips.counted && step in TripsController.FIXES }
+        StepOnTheWay(state, PlaceWords(words.text, words.warns, words.runs, taps + listOfNotNull(fixed)), trips.end.takeIf { step in SHOWS_END || step == PlaceStep.TRIPS_ENDED }, times, canMove = ready && state.canEdit, often = trips.often) { tap, language, open ->
             onAction(
                 when (tap) {
                     PlaceTap.OPEN_PAGE -> DeviceConfigAction.TripsOpenPage(language, open)
                     PlaceTap.MOVE -> DeviceConfigAction.TripsMove
                     PlaceTap.LEAVE -> DeviceConfigAction.TripsLeave
+                    PlaceTap.FIXED -> DeviceConfigAction.TripsStayFixed
                     PlaceTap.RECONNECT -> DeviceConfigAction.ReconnectOverBluetooth
                     else -> DeviceConfigAction.TripsGoOn
                 },
@@ -260,6 +272,9 @@ internal fun TripsBlock(state: DeviceConfigUiState, onAction: (DeviceConfigActio
 
 /** The sentences that say when the page comes back. */
 private val LATER = setOf(Res.string.place_later, Res.string.trips_later, Res.string.trips_ended_later)
+
+/** A request for the key runs or waits for its next try, so nobody leaves the way. */
+private val ON_ITS_WAY = setOf(PlaceStep.ASKING, PlaceStep.WAITING, PlaceStep.SLOW, PlaceStep.SENDING)
 
 /** The desk offers no page for trips now. */
 private val NO_PAGE = setOf(PlaceStep.FULL, PlaceStep.PAGE_CLOSED)

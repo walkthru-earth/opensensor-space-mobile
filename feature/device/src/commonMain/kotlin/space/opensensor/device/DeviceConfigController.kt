@@ -462,6 +462,15 @@ class DeviceConfigController(
         trips?.leave()
     }
 
+    /** Offers the place for a fixed sensor to a person with a yes to trips ([TripsController.stayFixed]). */
+    fun fixedInsteadOfTrips() {
+        trips?.stayFixed()
+    }
+
+    fun backToTrips() {
+        trips?.wantTrips()
+    }
+
     fun refresh() {
         if (now.ready && now.isV2) {
             source.refreshConfig()

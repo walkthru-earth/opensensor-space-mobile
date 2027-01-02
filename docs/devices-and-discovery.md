@@ -911,6 +911,10 @@ of walkthru-earth/opensensor-registry. `TripsController` follows it, and `TripsB
   have one count for the sentence with hi@walkthru.earth. While a time is known and the board has its key there is no page.
   When the desk is full or closed on that day, a person who opened the page before still gets *I said yes, go on*, as the desk can have a time that the phone never kept.
 - **Not now** ends it quietly. Nothing of trips shows after the hour until the next visit is due. One whose yes ended hears that alone, with the time of the next page.
+- **Only a fixed place instead.** A person with a yes that has a time can still want the sensor Fixed from now on, with no trips. While the board needs a key, is set to Fixed and no file
+  went up, the card has that button, and it shows the way to [a fixed place](#a-place-with-nothing-typed) in place of this one. That card says before its page opens that the key ends
+  the yes. The note stays until the desk gave that key, and *Back to public trips* leads back until then. On Moving the card for trips comes back by itself.
+  A board that has its key needs no page for that, only the switch.
 - **An error of the gateway** (`server` on page 11) means that the key is still good and a maintainer may hold the sensor, so the card says that it waits, and no page shows.
 - **A key that has ended** shows as that and not as a yes. Before the first file the page for trips brings the next one, by the same rule. Upload is then off again
   until the tap. After a file no page comes back and the card names hi@walkthru.earth. A phone with no receipt says that another one set the sensor up.

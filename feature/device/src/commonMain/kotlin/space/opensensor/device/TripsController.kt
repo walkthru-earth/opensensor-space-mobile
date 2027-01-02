@@ -48,6 +48,9 @@ data class TripsState(
     /** There is a yes, so nobody has to ask for one. */
     val agreed: Boolean get() = step != null && from != null
 
+    /** There was a yes with a time, so *Not now* does not lead to the place for a fixed sensor ([TripsNote.counted]). */
+    val counted: Boolean get() = from != null || (asks && !leaves)
+
     /** Nobody carries the sensor before this, as a Fixed one writes the place where it stood into its file of 15 minutes. */
     val readyAt: Long? get() = from?.plus(WAIT_S)
 
@@ -239,6 +242,8 @@ internal class TripsController(
      */
     private suspend fun where(want: Want, kept: PlaceTry?, note: TripsNote?, refused: Boolean): PlaceStep? {
         if (!want.onBoard && kept?.done == true) return noKey(want)
+        // The person wants the other way, which shows now and leads back here.
+        if (note?.fixed == true && want.fixed && !want.onBoard) return null
         if (kept != null && note?.from != null && want.onBoard) return resting(note, want.moving, want.on)
         // The page for a fixed sensor brings its next key.
         if (note == null && want.ended && want.fixed) return null
@@ -278,7 +283,7 @@ internal class TripsController(
 
     /** What the board shows changes the note. Somebody can set the sensor to Moving or turn upload on without this way. */
     private suspend fun seen(want: Want, note: TripsNote): TripsNote {
-        val now = note.copy(moved = note.moved || (note.from != null && want.moving), turnsOn = note.turnsOn && !want.on)
+        val now = note.copy(moved = note.moved || (note.from != null && want.moving), turnsOn = note.turnsOn && !want.on, fixed = note.fixed && want.fixed && !want.onBoard)
         if (now != note) ports.receipts.keepTrips(want.thing, now)
         return now
     }
@@ -353,7 +358,7 @@ internal class TripsController(
             if (want.held) return@launch step(PlaceStep.TRIPS_HELD)
             if (kept.visits.now(nowEpochS(), want.ended, trips = true) == PageTime.WAITS) return@launch step(PlaceStep.LATER, kept, before)
             val next = ports.receipts.change(thing, PLACE) { it.copy(visits = it.visits.opened(nowEpochS(), trips = true)) } ?: return@launch step(PlaceStep.NO_STORE)
-            val note = (before ?: TripsNote()).copy(from = null, page = true)
+            val note = (before ?: TripsNote()).copy(from = null, page = true, fixed = false)
             if (!ports.receipts.keepTrips(thing, note)) return@launch step(PlaceStep.NO_STORE)
             fixed.storeChanges()
             state.value = state.value.copy(stays = want.onBoard)
@@ -397,6 +402,41 @@ internal class TripsController(
             }
             if (note != null) ports.receipts.leaveTrips(thing)
             fixed.again()
+        }
+    }
+
+    /**
+     * The person wants the sensor Fixed from now on, with a place for that and no trips. Only while the board needs a key and no file went up, as
+     * the desk gives a next one until then. That key ends the yes, so nothing changes here but the way that the card shows, and [wantTrips] leads back.
+     */
+    fun stayFixed() {
+        val thing = of ?: return
+        if (state.value.step !in FIXES || job?.isActive == true) return
+        job = scope.launch {
+            val want = candidate(drawn.value) ?: return@launch
+            val kept = (ports.receipts.find(thing, PLACE) ?: return@launch step(PlaceStep.NO_STORE)).kept
+            val note = (ports.receipts.trips(thing) ?: return@launch step(PlaceStep.NO_STORE)).note
+            if (!want.fixed || want.onBoard || want.held || kept == null || kept.done || note?.counted != true) return@launch
+            if (!ports.receipts.keepTrips(thing, note.copy(fixed = true))) return@launch step(PlaceStep.NO_STORE)
+            held = null
+            pageLeft = false
+            step(null)
+            fixed.again()
+        }
+    }
+
+    /** Back from the place for a fixed sensor, as long as no key of that way came. */
+    fun wantTrips() {
+        val thing = of ?: return
+        if (!fixed.rests || job?.isActive == true) return
+        job = scope.launch {
+            val note = ports.receipts.trips(thing)?.note?.takeIf { it.fixed } ?: return@launch
+            val want = candidate(drawn.value) ?: return@launch
+            val now = note.copy(fixed = false)
+            if (!ports.receipts.keepTrips(thing, now)) return@launch
+            fixed.storeChanges()
+            val kept = ports.receipts.find(thing, PLACE)?.kept
+            step(where(want, kept, now, refused = false), kept, now)
         }
     }
 
@@ -483,7 +523,7 @@ internal class TripsController(
     }
 
     /** Written before the key goes out, so that it holds also when the app ends right after. */
-    private suspend fun turnsOnLater(thing: String): Boolean = ports.receipts.trips(thing)?.let { ports.receipts.keepTrips(thing, (it.note ?: TripsNote(page = true)).copy(turnsOn = true)) } == true
+    private suspend fun turnsOnLater(thing: String): Boolean = ports.receipts.trips(thing)?.let { ports.receipts.keepTrips(thing, (it.note ?: TripsNote(page = true)).copy(turnsOn = true, fixed = false)) } == true
 
     companion object {
         /** The only store with a page for trips. */
@@ -504,6 +544,12 @@ internal class TripsController(
         private val MOVES = setOf(PlaceStep.TRIPS_AGREED, PlaceStep.TRIPS_FIXED, PlaceStep.TRIPS_OFF)
 
         private val OPENS = setOf(PlaceStep.OFFER, PlaceStep.PAGE, PlaceStep.REFUSED, PlaceStep.NO_BROWSER, PlaceStep.NO_STORE, PlaceStep.NO_ANSWER, PlaceStep.NOT_TAKEN, PlaceStep.KEY_ENDED, PlaceStep.TRIPS_ENDED)
+
+        /** The steps of a sensor that needs a key, in which nothing is on its way. */
+        internal val FIXES = setOf(
+            PlaceStep.OFFER, PlaceStep.PAGE, PlaceStep.REFUSED, PlaceStep.NO_BROWSER, PlaceStep.NO_ANSWER, PlaceStep.NOT_TAKEN, PlaceStep.LATER, PlaceStep.FULL, PlaceStep.PAGE_CLOSED, PlaceStep.KEY_ENDED,
+            PlaceStep.TRIPS_ENDED, PlaceStep.NEEDS_UPDATE,
+        )
         private val LEAVES = setOf(PlaceStep.PAGE, PlaceStep.REFUSED, PlaceStep.NO_BROWSER, PlaceStep.NO_ANSWER, PlaceStep.NOT_TAKEN, PlaceStep.LATER, PlaceStep.FULL, PlaceStep.PAGE_CLOSED)
     }
 }

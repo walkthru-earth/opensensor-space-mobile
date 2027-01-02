@@ -197,6 +197,10 @@ sealed interface DeviceConfigAction {
     data object TripsMove : DeviceConfigAction
     data object TripsLeave : DeviceConfigAction
 
+    /** Shows the way to a place for a fixed sensor in place of the one to trips, and back. */
+    data object TripsStayFixed : DeviceConfigAction
+    data object PlaceBackToTrips : DeviceConfigAction
+
     /** The GPS line came on the screen or left it. */
     data class GpsShown(val shown: Boolean) : DeviceConfigAction
 
@@ -282,6 +286,8 @@ fun DeviceConfigController.onAction(action: DeviceConfigAction): Boolean {
         DeviceConfigAction.TripsGoOn -> goOnWithTrips()
         DeviceConfigAction.TripsMove -> startTrips()
         DeviceConfigAction.TripsLeave -> leaveTrips()
+        DeviceConfigAction.TripsStayFixed -> fixedInsteadOfTrips()
+        DeviceConfigAction.PlaceBackToTrips -> backToTrips()
         is DeviceConfigAction.GpsShown -> showGps(action.shown)
         DeviceConfigAction.UploadOpen -> openUploadForm()
         is DeviceConfigAction.UploadPresetChosen -> chooseUploadPreset(action.preset)
