@@ -203,7 +203,7 @@ private fun ReadyPreview(preview: CollectionPreview.Ready) {
     }
 }
 
-/** How a sensor with a storage of its owner comes on the public map. The two buttons copy an address and open a page, no more. */
+/** How a sensor with a storage of its owner comes on the public list of the network. The two buttons copy an address and open a page, no more. */
 @Composable
 private fun RegistryHint(address: String) {
     var copied by remember(address) { mutableStateOf(false) }

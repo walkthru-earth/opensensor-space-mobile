@@ -758,8 +758,9 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
 - **What the sensor will publish** is read only and shows while the form is closed. It lists the facts of the Thing
   Collection the board will write from the saved site and target, with *Show the summary file* and *Copy the summary
   file*. When the board will refuse, it says why instead, unless the card already does.
-  After the first upload of a Fixed sensor to a storage of its owner it also says how the sensor comes on the public map.
-  That is the form of the registry, which *Open the form* opens in the browser, and the address of the Collection, which
+  After the first upload of a Fixed sensor to a storage of its owner it also says how the sensor comes on the public list of
+  the network, and that somebody checks each sensor before it is added. It promises no map, since the page of the registry is a table
+  and Discover reads OpenAQ only. *Open the form* opens the form of the registry in the browser, and it shows the address of the Collection, which
   *Copy the address* copies (`registryAddress`, `CollectionStorage.address`). The app sends nothing for it, and it cannot tell
   whether the address opens without a key, so the words ask the person to try it. A moving sensor does not get the proposal.
 
