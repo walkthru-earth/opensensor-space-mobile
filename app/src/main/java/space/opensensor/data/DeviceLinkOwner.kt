@@ -1730,6 +1730,13 @@ class DeviceLinkOwner @Inject constructor(
         }
     }
 
+    /** Page 0 for a caller that waits for the answer. */
+    suspend fun readConfig(): ConfigSnapshot {
+        val session = interactiveSession() ?: throw IllegalStateException("Connect to the device first")
+        if (!tryBeginCommand()) throw IllegalStateException("link busy")
+        try { return session.getConfig().also { _config.value = it } } finally { endCommand() }
+    }
+
     /**
      * `SET_CONFIG`. Validation already happened in [ConfigPatch]; `ERROR` 12 names the key the
      * device still rejected. A `ble.*` change is reported as pending until the next boot.

@@ -284,6 +284,16 @@ class ConfigPatch private constructor(private val lines: List<Pair<String, Strin
             return add(KEY_WIFI_PSK, psk)
         }
 
+        /**
+         * Wi-Fi off, and its network name and passphrase emptied. All three go in one request, as the board refuses an
+         * empty name while Wi-Fi is on.
+         */
+        fun forgetWifi(): Builder {
+            wifiOn(false)
+            add(ConfigFields.WIFI_SSID, "")
+            return add(KEY_WIFI_PSK, "")
+        }
+
         fun lanOn(on: Boolean): Builder = add(ConfigFields.LAN_ON, if (on) "1" else "0")
 
         fun rotateToken(): Builder = add(ConfigFields.LAN_ROTATE_TOKEN, "1")

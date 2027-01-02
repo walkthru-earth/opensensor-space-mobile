@@ -34,6 +34,8 @@ kotlin {
             // Shared action words such as Cancel.
             implementation(project(":ui:strings"))
             implementation(libs.jetbrains.lifecycle.runtime.compose)
+            // The system Back of the page Give away.
+            implementation(libs.jetbrains.navigationevent.compose)
         }
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
@@ -43,6 +45,8 @@ kotlin {
             // modules, for the end to end test of a board no app code names.
             kotlin.srcDir(rootProject.file("core/model/src/acmeFixture/kotlin"))
             kotlin.srcDir(rootProject.file("core/history/src/legacyFooterFixtures/kotlin"))
+            // The demo sensor answers Give away in real frames. Tests only, no release build links it.
+            dependencies { implementation(project(":core:demo")) }
         }
         // Robolectric lays out Android's own dialogs, which differ from the iOS ones.
         getByName("androidHostTest").kotlin.srcDir(rootProject.file("tools/ui-test/android"))

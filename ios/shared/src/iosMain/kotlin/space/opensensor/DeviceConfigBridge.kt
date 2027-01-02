@@ -180,6 +180,11 @@ internal class IosDeviceConfigSource(
         }
     }
 
+    override suspend fun readConfig(): ConfigSnapshot {
+        if (state.syncBusy) throw IllegalStateException("a sync holds the link")
+        return borrow { it.getConfig() }?.also { config.value = it } ?: throw IllegalStateException("link busy")
+    }
+
     override fun applyConfig(patch: ConfigPatch, change: ConfigChange) {
         command(Command.SET_CONFIG, bluetoothOnly = patch.carriesSecret) { session ->
             val snap = session.setConfig(patch)
@@ -415,7 +420,7 @@ internal class IosDeviceConfigSource(
 
     override suspend fun applySensorConfig(patch: ConfigPatch): ConfigSnapshot {
         if (state.syncBusy) throw IllegalStateException("a sync holds the link")
-        return borrow { it.setConfig(patch) }?.also { config.value = it } ?: throw IllegalStateException("link busy")
+        return borrow(bluetoothOnly = patch.carriesSecret) { it.setConfig(patch) }?.also { config.value = it } ?: throw IllegalStateException("link busy")
     }
 
     /** iOS keeps no sensor history of its own yet. The board's echoed identity is the record. */
