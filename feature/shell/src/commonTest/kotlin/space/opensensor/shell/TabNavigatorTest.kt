@@ -160,6 +160,21 @@ class TabNavigatorTest {
     }
 
     @Test
+    fun `finish setup on the page of a sensor comes back to that one page`() {
+        nav.select(TopTab.MY_DEVICES)
+        show(TodayKey("A"))
+        nav.finishSetup(TodayKey("A"))
+        nav.finishSetup(TodayKey("A"))
+        val wizard = SetupKey(resume = "A")
+        assertEquals(listOf(ScanKey, TodayKey("A"), wizard), stack(TopTab.MY_DEVICES))
+        nav.finishSetupAt(wizard, "A")
+        assertEquals(listOf(ScanKey, TodayKey("A")), stack(TopTab.MY_DEVICES))
+        nav.finishSetup(TodayKey("A"))
+        nav.popIfTop { it == wizard }
+        assertEquals(TodayKey("A"), nav.top)
+    }
+
+    @Test
     fun `an own sensor tapped on the map opens its one page in My devices`() {
         nav.select(TopTab.MY_DEVICES)
         show(TodayKey("B"), HistoryKey("B"))

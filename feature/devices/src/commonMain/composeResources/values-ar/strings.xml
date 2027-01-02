@@ -28,7 +28,6 @@
     <string name="scan_tag_on_lan_no_token">على Wi-Fi، بلا رمز وصول</string>
     <string name="scan_tag_new">جديد</string>
     <string name="scan_tag_set_up">متظبط من قبل</string>
-    <string name="scan_finish_setup">أكمل الإعداد</string>
     <string name="scan_background">المزامنة شغالة في الخلفية</string>
     <plurals name="scan_collect_all">
         <item quantity="zero">مزامنة %1$d حساس</item>

@@ -1,6 +1,7 @@
 package space.opensensor.setup
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -149,6 +150,7 @@ class SetupScreenTest {
             onConfigAction = {},
             onClose = { run.closes++ },
             onOpenSensor = { run.opened += it },
+            now = { Text("now $it") },
         )
     }
 
@@ -156,6 +158,13 @@ class SetupScreenTest {
         // The link is collected on the composition's scope, so let it subscribe first.
         waitForIdle()
         port.ready("AA")
+        waitForIdle()
+    }
+
+    /** Pairs and leaves the page with the live reading for the first step. */
+    private fun ComposeUiTest.begin(port: FakePort) {
+        pair(port)
+        onNode(hasText("Go on") and hasClickAction()).performClick()
         waitForIdle()
     }
 
@@ -174,11 +183,11 @@ class SetupScreenTest {
     }
 
     @Test
-    fun systemBackOnTheFirstStepAsksBeforeLeaving() = runComposeUiTest {
+    fun systemBackOnAStepAsksBeforeLeaving() = runComposeUiTest {
         val port = FakePort()
         val run = show(port, LocationSource(LocationConfig(cell = "", resolution = 8, country = "")))
         val c = run.controller!!
-        pair(port)
+        begin(port)
         // Page 1 was read before pairing ended, and the plan still reaches the wizard.
         assertEquals(SetupPage.Step(StepId.LOCATION), c.state.value.page)
         back.backCompleted()
@@ -202,13 +211,35 @@ class SetupScreenTest {
     }
 
     @Test
-    fun theNamePageShowsTheSavedNameAsItIsNow() = runComposeUiTest {
+    fun aNewSensorShowsItsReadingAndLaterOpensIt() = runComposeUiTest {
         val port = FakePort()
-        val manifest = Plans.manifest(Plans.step("name"))
-        val run = show(port, LocationSource(LocationConfig(cell = Plans.CELL, resolution = 8, country = ""), asks = true), manifest = manifest)
-        val c = run.controller!!
+        val run = show(port, LocationSource(LocationConfig(cell = "", resolution = 8, country = "")), manifest = Plans.BOARD)
         pair(port)
-        assertEquals(SetupPage.Step(StepId.NAME), c.state.value.page)
+        onNodeWithText("now AA").assertExists()
+        onNodeWithText("Two things are left, the place and Wi-Fi. Then it also saves what it measures.").assertExists()
+        onNode(hasText("Do it later") and hasClickAction()).performClick()
+        waitForIdle()
+        assertEquals(listOf("AA"), run.opened)
+        assertEquals(0, run.closes)
+    }
+
+    /** The last page of a board that asks for Wi-Fi only. */
+    private fun ComposeUiTest.toTheEnd(port: FakePort): Run {
+        val manifest = Plans.manifest(Plans.step("wifi"))
+        val source = LocationSource(LocationConfig(cell = Plans.CELL, resolution = 8, country = ""), mobility = "fixed", asks = true)
+        source.written = Plans.page(cell = Plans.CELL, setupV = SetupAck.version(manifest.setup.map { it.id.id }), ack = 0b1)
+        val run = show(port, source, manifest = manifest)
+        begin(port)
+        onNode(hasText("Next") and hasClickAction()).performClick()
+        waitForIdle()
+        assertEquals(SetupPage.Done, run.controller!!.state.value.page)
+        return run
+    }
+
+    @Test
+    fun theLastPageShowsTheSavedNameAsItIsNow() = runComposeUiTest {
+        val port = FakePort()
+        toTheEnd(port)
         // The field shows its hint once it has the focus.
         onNode(hasSetTextAction()).performClick()
         waitForIdle()
@@ -228,18 +259,23 @@ class SetupScreenTest {
     }
 
     @Test
-    fun theLastPageOpensTheSensorOrCloses() = runComposeUiTest {
-        val port = FakePort()
-        val manifest = Plans.manifest(Plans.step("wifi"))
-        val source = LocationSource(LocationConfig(cell = Plans.CELL, resolution = 8, country = ""), mobility = "fixed", asks = true)
-        source.written = Plans.page(cell = Plans.CELL, setupV = SetupAck.version(manifest.setup.map { it.id.id }), ack = 0b1)
-        val run = show(port, source, manifest = manifest)
-        pair(port)
-        onNode(hasText("Next") and hasClickAction()).performClick()
-        waitForIdle()
-        assertEquals(SetupPage.Done, run.controller!!.state.value.page)
+    fun theLastPageOpensTheSensor() = runComposeUiTest {
+        val run = toTheEnd(FakePort())
         onNode(hasText("Open sensor") and hasClickAction()).performClick()
         waitForIdle()
+        assertEquals(listOf("AA"), run.opened)
+        assertEquals(0, run.closes)
+    }
+
+    @Test
+    fun systemBackOnTheLastPageKeepsTheTypedName() = runComposeUiTest {
+        val port = FakePort()
+        val run = toTheEnd(port)
+        onNode(hasSetTextAction()).performTextInput("Balcony")
+        waitForIdle()
+        back.backCompleted()
+        waitForIdle()
+        assertEquals("Balcony", port.nicknames["AA"])
         assertEquals(listOf("AA"), run.opened)
     }
 
@@ -300,7 +336,7 @@ class SetupScreenTest {
         val source = LocationSource(LocationConfig(cell = "", resolution = 8, country = "GH"))
         val run = show(port, source)
         val c = run.controller!!
-        pair(port)
+        begin(port)
         assertEquals(true, run.config!!.state.value.location.supported)
         assertEquals(false, c.state.value.step?.satisfied)
         assertFalse(c.state.value.canAdvance, "a fixed Thing needs its cell")
@@ -317,7 +353,7 @@ class SetupScreenTest {
         val source = LocationSource(LocationConfig(cell = "", resolution = 8, country = ""), mobility = "fixed")
         val run = show(port, source)
         val c = run.controller!!
-        pair(port)
+        begin(port)
         assertFalse(c.state.value.canAdvance)
         source.mobility = "moving"
         run.config!!.refresh()
@@ -334,7 +370,7 @@ class SetupScreenTest {
         val source = LocationSource(LocationConfig(cell = Plans.CELL, resolution = 8, country = ""), mobility = "fixed", asks = true)
         val run = show(port, source, manifest = manifest)
         val c = run.controller!!
-        pair(port)
+        begin(port)
         assertEquals(SetupPage.Step(StepId.LOCATION), c.state.value.page)
         onNode(hasText("Next") and hasClickAction()).performClick()
         waitForIdle()
@@ -364,7 +400,7 @@ class SetupScreenTest {
         val source = LocationSource(LocationConfig(cell = Plans.CELL, resolution = 8, country = ""), mobility = "fixed", asks = true)
         val run = show(port, source, manifest = manifest)
         val c = run.controller!!
-        pair(port)
+        begin(port)
         assertEquals(SetupPage.Step(StepId.LOCATION), c.state.value.page)
         source.written = Plans.page(cell = Plans.CELL, setupV = version, ack = 0b11)
         source.slow = true
@@ -377,12 +413,7 @@ class SetupScreenTest {
 
     @Test
     fun theSensorNameKeepsTheDigitsItWasTypedWith() = runComposeUiTest {
-        val port = FakePort()
-        val source = LocationSource(LocationConfig(cell = Plans.CELL, resolution = 8, country = ""), mobility = "fixed", asks = true)
-        val run = show(port, source, manifest = Plans.manifest(Plans.step("name")))
-        val c = run.controller!!
-        pair(port)
-        assertEquals(SetupPage.Step(StepId.NAME), c.state.value.page)
+        val c = toTheEnd(FakePort()).controller!!
         onNode(hasSetTextAction()).performTextInput("غرفة ٢ ۳")
         waitForIdle()
         assertEquals("غرفة ٢ ۳", c.state.value.nickname)

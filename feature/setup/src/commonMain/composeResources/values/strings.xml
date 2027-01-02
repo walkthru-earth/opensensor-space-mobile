@@ -1,20 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="setup_title">Add sensor</string>
-    <string name="setup_close">Close</string>
     <string name="setup_back">Back</string>
     <string name="setup_next">Next</string>
     <string name="setup_skip">Skip</string>
     <string name="setup_pin_ready">Have the 6 digit PIN ready. If the phone asks for it, there are 30 seconds to type it.</string>
-    <string name="setup_pairing">Pairing</string>
     <string name="setup_fail_update">Update firmware to add this sensor.</string>
     <string name="setup_fail_pairing">Pairing did not finish. Try again.</string>
     <string name="setup_fail_unreachable">Could not reach the sensor. Move closer.</string>
     <string name="setup_fail_bluetooth">Bluetooth is needed to find sensors.</string>
+    <string name="setup_name_label">Name on this phone</string>
     <string name="setup_location_needed">Save a location to continue</string>
     <string name="setup_wifi_title">Wi-Fi</string>
     <string name="setup_without_wifi">Go on without Wi-Fi</string>
     <string name="setup_waiting">Connecting to the sensor</string>
+    <string name="setup_now_title">What it measures now</string>
+    <string name="setup_left_place_wifi">Two things are left, the place and Wi-Fi. Then it also saves what it measures.</string>
+    <string name="setup_left_place">One thing is left, the place. Then it also saves what it measures.</string>
+    <string name="setup_left_wifi">One thing is left, the Wi-Fi.</string>
+    <string name="setup_left_more">A few steps are left. Then it also saves what it measures.</string>
+    <string name="setup_later">Do it later</string>
+    <string name="setup_location_why">Your sensor saves nothing until it knows its area. Save one to go on.</string>
+    <string name="setup_done_body">Your sensor saves what it measures from now on.</string>
     <string name="setup_done_title">All set</string>
     <string name="setup_done_open">Open sensor</string>
     <string name="setup_leave_title">Leave setup?</string>
@@ -23,8 +30,6 @@
     <string name="setup_leave_body_settings">The sensor stays added. The other steps are in Sensor settings.</string>
     <string name="setup_leave">Leave</string>
     <string name="setup_stay">Stay</string>
-    <string name="setup_site_title">Site</string>
-    <string name="setup_bonds_title">Paired phones</string>
     <string name="setup_unsupported">Update the app to finish setting up this sensor.</string>
     <string name="setup_ack_failed">The sensor did not confirm this step. Keep it close and try again.</string>
 </resources>

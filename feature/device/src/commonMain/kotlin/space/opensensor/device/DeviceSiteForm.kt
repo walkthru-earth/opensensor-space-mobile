@@ -42,20 +42,17 @@ import space.opensensor.model.SiteProblem
 import space.opensensor.strings.resources.action_try_again
 import space.opensensor.strings.resources.Res as SharedRes
 
-/** Whether the site form may send now. The wizard and the settings card both gate Save on this. */
+/** Whether the site form may send now. */
 val DeviceConfigUiState.canSaveSite: Boolean get() = canEdit && !snapshot.syncRunning && site.canSave
 
 /**
- * The owner site fields (firmware #148), shared by the Device settings card and the setup wizard.
+ * The owner site fields (firmware #148), a part of the location card of Device settings.
  * Typing only drafts. Nothing reaches the sensor until Save, and Save sends the changed keys in
  * their own `SET_CONFIG`. A value the board would refuse shows its reason under the field and keeps
  * Save off. The form is shown only when the sensor answered page 5.
- *
- * [showSave] puts the Save button in the form. The wizard leaves it out and saves from its own
- * primary button.
  */
 @Composable
-fun DeviceSiteForm(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -> Unit, showSave: Boolean) {
+fun DeviceSiteForm(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -> Unit) {
     val site = state.site
     val problems = site.problems
     val enabled = state.canEdit && site.supported == true && !site.working
@@ -65,9 +62,7 @@ fun DeviceSiteForm(state: DeviceConfigUiState, onAction: (DeviceConfigAction) ->
             val pointed = enabled && state.pointer == DeviceConfigPointer.Site(field, reached = true)
             SiteTextField(field, site.draft[field].orEmpty(), problems[field], enabled, pointed, onAction)
         }
-        if (showSave) {
-            PillButton(stringResource(Res.string.site_save), onClick = { onAction(DeviceConfigAction.SaveSite) }, enabled = state.canSaveSite)
-        }
+        PillButton(stringResource(Res.string.site_save), onClick = { onAction(DeviceConfigAction.SaveSite) }, enabled = state.canSaveSite)
         when (val result = site.result) {
             null -> Unit
             DeviceSiteResult.READ_FAILED -> SiteReadFailed(state, onAction)
@@ -87,7 +82,7 @@ fun DeviceSiteForm(state: DeviceConfigUiState, onAction: (DeviceConfigAction) ->
 
 /**
  * Pages 5 and 6 could not be read. Says so and offers a new read of those two pages only, which
- * sends nothing to the board. The wizard and the settings card show the same.
+ * sends nothing to the board.
  */
 @Composable
 internal fun SiteReadFailed(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -> Unit) {

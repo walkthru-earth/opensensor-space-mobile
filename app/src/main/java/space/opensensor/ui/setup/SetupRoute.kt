@@ -15,6 +15,7 @@ import space.opensensor.device.onAction
 import space.opensensor.setup.SetupScreen
 import space.opensensor.setup.SetupUiState
 import space.opensensor.ui.device.DeviceViewModel
+import space.opensensor.ui.device.SensorNow
 import space.opensensor.ui.permissions.AccessDialogs
 import space.opensensor.ui.permissions.rememberBluetoothAccess
 import java.util.UUID
@@ -48,7 +49,7 @@ internal fun rememberSetupRun(asked: SetupStart, process: String = ThisProcess):
     return remember {
         SetupRun(if (savedBy == process) asked else asked.restored(paired, walking)) { s ->
             if (s.paired) s.selected?.let { paired = it.id }
-            // The wizard keeps a plan only once it shows a step of it.
+            // The wizard keeps a plan only once it shows a page of it.
             if (s.plan != null) walking = true
         }
     }
@@ -111,5 +112,6 @@ private fun SetupRoute(
         },
         onClose = onClose,
         onOpenSensor = onOpenSensor,
+        now = { SensorNow(it) },
     )
 }

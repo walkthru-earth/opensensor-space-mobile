@@ -553,10 +553,10 @@ class DeviceConfigController(
     }
 
     /**
-     * [saveSite] for the setup wizard's Next, which moves on only when this save ends [DeviceSiteResult.SAVED].
+     * [saveSite] that waits for its end.
      * Null when nothing was sent, because the link, a sync or the draft does not allow a save now.
      */
-    suspend fun saveSiteAndWait(): DeviceSiteResult? = startSiteSave()?.await()
+    internal suspend fun saveSiteAndWait(): DeviceSiteResult? = startSiteSave()?.await()
 
     private fun startSiteSave(only: SiteField? = null): Deferred<DeviceSiteResult>? {
         val current = site.value

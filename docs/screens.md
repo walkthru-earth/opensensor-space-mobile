@@ -67,11 +67,15 @@ after an earlier tap on Scan. The web app opens on Discover, or on the page its 
   still pairs, as the tapped sensor can be the wrong one. The wizard never searches
   and never opens by itself. A device screen that loses its session returns to My devices too. Settings is reached only from the bottom bar.
   After pairing the wizard waits for page 1. A sensor that says there that it is set up, with another phone or an
-  older app for example, shows no step, its Station page takes the place of the wizard. Any other walks its `SetupPlan`
-  ([sync-engine.md](sync-engine.md#thing-setup)), one page per step in the board template's order.
-  Name, Location or Mobility, Site, Wi-Fi, Pairing and Paired phones are the Device settings cards.
-  Pairing and Paired phones show from Detailed, and LAN never has a page. A board step is a
-  `GenericFieldsForm` of its declared keys titled with its template `label` in the app language, or
+  older app for example, shows none of it, its Station page takes the place of the wizard. Any other first shows what it measures,
+  the hero card of its Station page (`NowCard`), and says what is left before it also saves that. *Go on* walks its `SetupPlan`
+  ([sync-engine.md](sync-engine.md#thing-setup)), and *Do it later* opens the Station page, which says *Not saving yet* with a
+  button *Finish setup* that goes on at the first step not done.
+  Only the place, Wi-Fi and what the board requires have a page (`SetupController.shows`), each with its place in the row, as in *1 of 2*.
+  The name has its field on the last page, which saves it on the phone with *Open sensor*, the arrow or system back. Site, Pairing,
+  Paired phones and an optional step of the board, such as the altitude, are cards of Sensor settings only, and the board is told that
+  they are done. `DeviceSection.of` gives each step a card there also when the template names it in `firmware.setup` alone.
+  A required board step is a `GenericFieldsForm` of its declared keys titled with its template `label` in the app language, or
   "Sensor settings" without one, and its action keys always confirm first. A required step
   this app cannot draw says to update the app and offers Leave. Location has no Skip on a fixed
   Thing. Mobility has no page of its own when Location is planned, the Location page shows the
@@ -84,7 +88,7 @@ after an earlier tap on Scan. The web app opens on Discover, or on the page its 
   Next and Retry before they send, and `mayMoveOn` asks it again once their bit is kept, without the
   form's own sending flag. It holds the page that draws the area map by its id, so a plan that drops
   the Location step while it shows does not open the way. Next, Retry and Skip stay off while a form
-  sends. Next on Site or a board step saves the changed values and moves on once the sensor confirms
+  sends. Next on a board step saves the changed values and moves on once the sensor confirms
   them. Next and Skip then set the step's bit in `thing.setup_ack` and move on only once the sensor
   reads it back. The Wi-Fi page looks for networks by itself, Next waits there until the sensor is on a network, and Skip
   reads *Go on without Wi-Fi* until then (`waitsForWifi`). When the sensor does not read a bit back, the page says the sensor did not confirm the
@@ -517,8 +521,9 @@ At every level while the link is ready, a line under the connection banner shows
 bit of highest priority (`StatusNotices.top`, bit 5, 0, 1, 3, 2, 4, 6), the same one the board screen
 shows. Faults are a warning strip. `flash_fallback` and `upload_stopped` are a quiet note, since rows are
 still saved, and `upload_stopped` has a **Cloud upload** button that opens the page this upload belongs to, *Share with
-everybody* or the own storage (`DeviceKey.atUpload`, `OpenAtUpload`), unless the person scrolls first. Firmware without `nt`
-shows none.
+everybody* or the own storage (`DeviceKey.atUpload`, `OpenAtUpload`), unless the person scrolls first. `setup_needed` reads
+*Not saving yet* and has a **Finish setup** button that opens the wizard over the page (`TabNavigator.finishSetup`).
+Firmware without `nt` shows none.
 
 **GPS line**
 
@@ -737,7 +742,7 @@ shows only after a change, and an empty field brings back the name of the sensor
 - **Sync by itself** (Auto-sync in code and in the other docs) is a switch per sensor. On Android it also has the line about waking when nearby at every level,
   with *Set up wake when nearby* (one system dialog, a Bluetooth session is dropped for it and restored) and
   *Turn off*. The Bluetooth line is from Detailed and the Wi-Fi token line at Developer.
-- **Location and site** has Fixed or Moving where the firmware reports it, at Simple only on a board that has a receiver or is set to Moving, the area, and the country, filled
+- **Location and site** has Fixed or Moving where the firmware reports it, at Simple only on a board that has a receiver or is set to Moving and else the line *I carry this sensor with me*, the area, and the country, filled
   offline when empty and editable from Detailed. On firmware with site keys it adds the owner name,
   organisation, link, description and deployment ID with **Save site**. Without them it is **Location**
   ([device-location.md](device-location.md)).

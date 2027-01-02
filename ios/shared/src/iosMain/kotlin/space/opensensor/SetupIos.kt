@@ -84,7 +84,7 @@ private class SetupConfigHolder(address: String, devices: DevicesBridge, links: 
 }
 
 /**
- * The Add sensor wizard on iOS. Bluetooth is asked for only from Try again. Setup never asks for
+ * The Add sensor wizard on iOS. [now] draws what the sensor measures. Bluetooth is asked for only from Try again. Setup never asks for
  * local network.
  */
 @Composable
@@ -98,6 +98,7 @@ internal fun SetupEntry(
     disconnectSensor: (String) -> Unit,
     onClose: () -> Unit,
     onOpenSensor: (String) -> Unit,
+    now: @Composable (String) -> Unit,
 ) {
     val controller = viewModel(key = "setup-$resume-${pick?.id}") { SetupHolder(devices, openSensor, disconnectSensor, resume, pick) }.controller
     val bluetooth = rememberIosBluetoothAccess(devices.state, requestBluetooth)
@@ -117,5 +118,6 @@ internal fun SetupEntry(
         },
         onClose = onClose,
         onOpenSensor = onOpenSensor,
+        now = now,
     )
 }

@@ -181,11 +181,11 @@ class AreaMapTest {
     }
 
     @Test
-    fun setupHasAWayOnForASensorThatIsCarried() {
+    fun aSensorThatIsCarriedHasALineOfItsOwn() {
         val sent = mutableListOf<DeviceConfigAction>()
-        fun lines(mobility: ThingMobility?, level: DetailLevel = DetailLevel.SIMPLE, inSetup: Boolean = true, tap: Boolean = false) = page({
+        fun lines(mobility: ThingMobility?, level: DetailLevel = DetailLevel.SIMPLE, tap: Boolean = false) = page({
             val at = state(stored = "", drafted = "").copy(level = level)
-            DeviceLocationForm(at.copy(location = at.location.copy(mobility = mobility, gnssReceiver = false)), { if (it !is DeviceConfigAction.GpsShown) sent += it }, inSetup = inSetup)
+            DeviceLocationForm(at.copy(location = at.location.copy(mobility = mobility, gnssReceiver = false)), { if (it !is DeviceConfigAction.GpsShown) sent += it })
         }) { nodes ->
             val line = nodes.filter { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "I carry this sensor with me" } }
             if (tap) nodes.single { it.config.contains(SemanticsActions.OnClick) && it in line }.config[SemanticsActions.OnClick].action?.invoke()
@@ -196,7 +196,6 @@ class AreaMapTest {
         assertFalse(lines(ThingMobility.MOVING), "the choice itself shows then")
         assertFalse(lines(ThingMobility.FIXED, level = DetailLevel.DETAILED))
         assertFalse(lines(null))
-        assertFalse(lines(ThingMobility.FIXED, inSetup = false))
     }
 
     private fun assertSaveAndMapHaveRoom() {

@@ -55,9 +55,9 @@ data class DebugKey(val address: String) : AppKey
 data class FileMetricsKey(val thing: String, val name: String) : AppKey
 
 /**
- * The Add sensor wizard (`:feature:setup`), full screen over My devices. [resume] reopens Finish
- * setup for an added sensor at Location. [pick] is a new sensor tapped on My devices, which the
- * wizard pairs at once, then opens Name.
+ * The Add sensor wizard (`:feature:setup`), full screen over My devices or the page of a sensor. [resume] is the
+ * added sensor of Finish setup, which goes on at its first step not done. [pick] is a new sensor tapped on My devices,
+ * which the wizard pairs at once, then shows what it measures.
  *
  * [opening] differs each time the wizard opens. Navigation 3 keeps what belongs to a key until its page has
  * faded out, so the same key opened again right after Back would bring back the wizard that was just closed.

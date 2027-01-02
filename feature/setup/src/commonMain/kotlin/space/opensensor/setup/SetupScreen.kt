@@ -67,47 +67,46 @@ import space.opensensor.designsystem.PillButton
 import space.opensensor.designsystem.WarningNote
 import space.opensensor.designsystem.pageSides
 import space.opensensor.designsystem.preferredLanguage
-import space.opensensor.device.BondsCard
 import space.opensensor.device.DeviceConfigAction
 import space.opensensor.device.DeviceConfigController
 import space.opensensor.device.DeviceConfigEffects
 import space.opensensor.device.DeviceConfigUiState
 import space.opensensor.device.DeviceLocationForm
 import space.opensensor.device.DeviceLocationResult
-import space.opensensor.device.DeviceSiteForm
-import space.opensensor.device.DeviceSiteResult
 import space.opensensor.device.FirmwareGuideLink
 import space.opensensor.device.FollowWifi
 import space.opensensor.device.GenericFieldsForm
-import space.opensensor.device.PairingCard
 import space.opensensor.device.ReconnectOverBluetooth
 import space.opensensor.device.WifiCard
 import space.opensensor.device.canEditBoard
-import space.opensensor.device.canSaveSite
 import space.opensensor.model.StepId
 import space.opensensor.permissions.RuntimeAccess
-import space.opensensor.settings.DetailLevel
 import space.opensensor.setup.resources.Res
 import space.opensensor.setup.resources.setup_ack_failed
 import space.opensensor.setup.resources.setup_back
-import space.opensensor.setup.resources.setup_bonds_title
-import space.opensensor.setup.resources.setup_close
+import space.opensensor.setup.resources.setup_done_body
 import space.opensensor.setup.resources.setup_done_open
 import space.opensensor.setup.resources.setup_done_title
 import space.opensensor.setup.resources.setup_fail_bluetooth
 import space.opensensor.setup.resources.setup_fail_pairing
 import space.opensensor.setup.resources.setup_fail_unreachable
 import space.opensensor.setup.resources.setup_fail_update
+import space.opensensor.setup.resources.setup_later
 import space.opensensor.setup.resources.setup_leave
 import space.opensensor.setup.resources.setup_leave_body
 import space.opensensor.setup.resources.setup_leave_body_again
 import space.opensensor.setup.resources.setup_leave_body_settings
 import space.opensensor.setup.resources.setup_leave_title
+import space.opensensor.setup.resources.setup_left_more
+import space.opensensor.setup.resources.setup_left_place
+import space.opensensor.setup.resources.setup_left_place_wifi
+import space.opensensor.setup.resources.setup_left_wifi
 import space.opensensor.setup.resources.setup_location_needed
+import space.opensensor.setup.resources.setup_location_why
+import space.opensensor.setup.resources.setup_name_label
 import space.opensensor.setup.resources.setup_next
-import space.opensensor.setup.resources.setup_pairing
+import space.opensensor.setup.resources.setup_now_title
 import space.opensensor.setup.resources.setup_pin_ready
-import space.opensensor.setup.resources.setup_site_title
 import space.opensensor.setup.resources.setup_skip
 import space.opensensor.setup.resources.setup_stay
 import space.opensensor.setup.resources.setup_title
@@ -115,8 +114,10 @@ import space.opensensor.setup.resources.setup_unsupported
 import space.opensensor.setup.resources.setup_waiting
 import space.opensensor.setup.resources.setup_wifi_title
 import space.opensensor.setup.resources.setup_without_wifi
+import space.opensensor.strings.resources.action_go_on
 import space.opensensor.strings.resources.action_try_again
 import space.opensensor.strings.resources.device_screen_title
+import space.opensensor.strings.resources.history_of
 import space.opensensor.strings.resources.msg_pairing_timed_out
 import space.opensensor.strings.resources.sensor_name_note
 import space.opensensor.strings.resources.sensor_name_title
@@ -128,7 +129,8 @@ import space.opensensor.strings.resources.Res as SharedRes
 /**
  * The setup wizard, full screen with no bottom bar. It walks the sensor's [SetupPlan], read from its
  * board template and its page 1 setup record by [config], the Device settings controller of the
- * picked sensor, so every page sends exactly what the settings cards send. [bluetooth] is asked for
+ * picked sensor, so every page sends exactly what the settings cards send. [now] draws what the sensor at an address
+ * measures, the card of its Station page, on the page before the first step. [bluetooth] is asked for
  * only from Try again. [onConfigAction] runs a card action the way the platform's Device settings
  * does. Setup never asks for local network. Next and Skip set the step's bit in the device's setup
  * record through [DeviceConfigController.ackSetup], and the page moves on only once the board kept it.
@@ -143,17 +145,27 @@ fun SetupScreen(
     onOpenSensor: (String) -> Unit,
     modifier: Modifier = Modifier,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
+    now: @Composable (String) -> Unit = {},
 ) {
     val s by controller.state.collectAsState()
     val latestOnClose by rememberUpdatedState(onClose)
     val latestOnOpenSensor by rememberUpdatedState(onOpenSensor)
-    LaunchedEffect(s.closed) { if (s.closed) latestOnClose() }
+    LaunchedEffect(s.closed) {
+        if (!s.closed) return@LaunchedEffect
+        s.selected?.takeIf { s.toSensor }?.let { latestOnOpenSensor(it.id) } ?: latestOnClose()
+    }
+    val ack: suspend (Collection<StepId>) -> Boolean = { ids ->
+        // The Wi-Fi page looks for networks and reads the state of a join by itself, so a tap can meet a short command.
+        withTimeoutOrNull(FREE_MS) { config?.state?.first { !it.ready || !it.snapshot.busy } }
+        config?.ackSetup(ids) ?: false
+    }
+    val leave = { controller.leave(ack) { SetupForms.of(config?.state?.value) } }
     // System back, the Android gesture or the iOS edge swipe, does what the toolbar arrow does. After
     // pairing it asks before leaving. It wins over the shell's NavDisplay, the newest handler runs first.
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
         isBackEnabled = !s.closed,
-        onBackCompleted = controller::requestClose,
+        onBackCompleted = leave,
     )
     // The snackbar's Bluetooth reconnect goes through the platform route too, which asks for Bluetooth.
     if (config != null) DeviceConfigEffects(config, snackbar) { onConfigAction(DeviceConfigAction.ReconnectOverBluetooth) }
@@ -162,20 +174,13 @@ fun SetupScreen(
     // The plan follows the board's confirmed page 1 and its template, never an unsaved draft. Page 1
     // can be read before pairing ends, so pairing hands the plan over again.
     val plan = configState?.setupPlan
-    val level = configState?.level ?: DetailLevel.SIMPLE
-    LaunchedEffect(plan, level, s.paired) { controller.onPlan(plan, level) }
-    // A sensor that is set up already opens like one tapped on My devices, without a page of the wizard.
-    LaunchedEffect(s.alreadySetUp) {
-        if (!s.alreadySetUp || s.closed) return@LaunchedEffect
-        controller.finish()
-        s.selected?.let { latestOnOpenSensor(it.id) }
-    }
+    LaunchedEffect(plan, s.paired) { controller.onPlan(plan) }
     if (s.askClose) {
         AlertDialog(
             onDismissRequest = controller::dismissClose,
             title = { Text(stringResource(Res.string.setup_leave_title)) },
             text = { BodyText(stringResource(leaveText(s.plan))) },
-            confirmButton = { TextButton(onClick = controller::finish) { Text(stringResource(Res.string.setup_leave)) } },
+            confirmButton = { TextButton(onClick = { controller.finish() }) { Text(stringResource(Res.string.setup_leave)) } },
             dismissButton = { TextButton(onClick = controller::dismissClose) { Text(stringResource(Res.string.setup_stay)) } },
         )
     }
@@ -187,7 +192,7 @@ fun SetupScreen(
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 navigationIcon = {
-                    IconButton(onClick = controller::requestClose) {
+                    IconButton(onClick = leave) {
                         Icon(AppIcons.ArrowBack, contentDescription = stringResource(Res.string.setup_back))
                     }
                 },
@@ -196,7 +201,7 @@ fun SetupScreen(
                 },
             )
         },
-        bottomBar = { SetupNav(s, configState, controller, config) },
+        bottomBar = { SetupNav(s, configState, controller, config, ack) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         LazyColumn(
@@ -208,12 +213,22 @@ fun SetupScreen(
             when (val page = s.page) {
                 SetupPage.Connect -> item(key = "connect") { ConnectCard(s, controller, bluetooth) }
                 SetupPage.Loading -> item(key = "loading") { LoadingCard(configState, onConfigAction) }
-                is SetupPage.Step -> stepItems(page.id, s, controller, configState, onConfigAction)
-                SetupPage.Done -> item(key = "done") {
-                    DoneCard(s) { id ->
-                        controller.finish()
-                        onOpenSensor(id)
+                SetupPage.Air -> {
+                    item(key = "now") { s.selected?.let { now(it.id) } }
+                    item(key = "left") { BodyText(stringResource(leftText(s.left))) }
+                }
+                is SetupPage.Step -> {
+                    s.place?.takeIf { it.second > 1 }?.let { (at, all) ->
+                        item(key = "place") {
+                            Text(stringResource(SharedRes.string.history_of, at, all), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
+                    stepItems(page.id, s, configState, onConfigAction)
+                }
+                SetupPage.Done -> {
+                    // Without its template a board gets no setup record, and then it goes on saving nothing.
+                    if (s.plan?.boardSetUp == true) item(key = "done") { BodyText(stringResource(Res.string.setup_done_body)) }
+                    item(key = "name") { NameCard(s, controller) }
                 }
             }
         }
@@ -226,17 +241,14 @@ private fun pageTitle(s: SetupUiState): String = s.title(preferredLanguage()) ?:
 
 private fun pageTitleRes(s: SetupUiState): StringResource = when (val page = s.page) {
     SetupPage.Connect, SetupPage.Loading -> Res.string.setup_title
+    SetupPage.Air -> Res.string.setup_now_title
     SetupPage.Done -> Res.string.setup_done_title
     is SetupPage.Step -> when {
         s.step?.kind == PlanStepKind.UNSUPPORTED -> Res.string.setup_title
         s.step?.kind == PlanStepKind.GENERIC -> SharedRes.string.device_screen_title
         else -> when (page.id) {
-            StepId.NAME -> SharedRes.string.sensor_name_title
             StepId.LOCATION, StepId.MOBILITY -> SharedRes.string.word_location
-            StepId.SITE -> Res.string.setup_site_title
             StepId.WIFI -> Res.string.setup_wifi_title
-            StepId.PAIRING -> Res.string.setup_pairing
-            StepId.BONDS -> Res.string.setup_bonds_title
             else -> Res.string.setup_title
         }
     }
@@ -246,7 +258,6 @@ private fun pageTitleRes(s: SetupUiState): StringResource = when (val page = s.p
 private fun LazyListScope.stepItems(
     id: StepId,
     s: SetupUiState,
-    controller: SetupController,
     config: DeviceConfigUiState?,
     onConfigAction: (DeviceConfigAction) -> Unit,
 ) {
@@ -254,18 +265,13 @@ private fun LazyListScope.stepItems(
     when {
         step?.kind == PlanStepKind.UNSUPPORTED -> item(key = "unsupported") { WarningNote(stringResource(Res.string.setup_unsupported)) }
         step?.kind == PlanStepKind.GENERIC -> configItem(config) { state -> GenericFieldsForm(state, step.fields, onConfigAction) }
-        id == StepId.NAME -> item(key = "name") { NameCard(s, controller) }
         s.drawsAreaMap -> {
-            configItem(config) { state -> DeviceLocationForm(state, onConfigAction, inSetup = true) }
+            configItem(config) { state -> DeviceLocationForm(state, onConfigAction) }
             val unsaved = config?.location?.unsaved == true
-            if (unsaved || (step?.required == true && !step.satisfied)) item(key = "location-needed") { InfoNote(stringResource(Res.string.setup_location_needed)) }
+            val missing = step?.required == true && !step.satisfied
+            if (unsaved || missing) item(key = "location-needed") { InfoNote(stringResource(if (missing) Res.string.setup_location_why else Res.string.setup_location_needed)) }
         }
-        id == StepId.SITE -> configItem(config) { state -> DeviceSiteForm(state, onConfigAction, showSave = false) }
         id == StepId.WIFI -> readyItem(config) { state -> WifiForm(state, onConfigAction) }
-        id == StepId.PAIRING -> readyItem(config) { state ->
-            PairingCard(state, onSave = { onConfigAction(DeviceConfigAction.SavePairing(it)) }, onReboot = { onConfigAction(DeviceConfigAction.RequestReboot) })
-        }
-        id == StepId.BONDS -> readyItem(config) { state -> BondsCard(state, onForgetAll = { onConfigAction(DeviceConfigAction.RequestForgetBonds) }) }
         // A catalog step this screen draws nothing for. Next still sets its bit.
         else -> Unit
     }
@@ -316,6 +322,14 @@ private fun ConnectCard(s: SetupUiState, controller: SetupController, bluetooth:
     }
 }
 
+/** Why the sensor saves nothing yet. It names the two steps of most boards, and no step that is not [left]. */
+internal fun leftText(left: List<StepId>): StringResource = when (left.toSet()) {
+    setOf(StepId.LOCATION, StepId.WIFI) -> Res.string.setup_left_place_wifi
+    setOf(StepId.LOCATION) -> Res.string.setup_left_place
+    setOf(StepId.WIFI) -> Res.string.setup_left_wifi
+    else -> Res.string.setup_left_more
+}
+
 /**
  * What is left after Leave. A board that has what it needs asks for no setup, so a tap on it opens its page
  * and the steps left are in Device settings. Before its page 1 is read nothing is known to be left.
@@ -334,6 +348,7 @@ private fun failureText(failure: SetupFailure): StringResource = when (failure) 
     SetupFailure.BLUETOOTH -> Res.string.setup_fail_bluetooth
 }
 
+/** The one field of the last page. The name stays on the phone. */
 @Composable
 private fun NameCard(s: SetupUiState, controller: SetupController) {
     val title = stringResource(SharedRes.string.sensor_name_title)
@@ -342,7 +357,7 @@ private fun NameCard(s: SetupUiState, controller: SetupController) {
         OutlinedTextField(
             value = s.nickname,
             onValueChange = controller::setNickname,
-            label = { Text(title) },
+            label = { Text(stringResource(Res.string.setup_name_label)) },
             placeholder = s.sensorName?.let { name -> { Text(name) } },
             singleLine = true,
             isError = !s.nicknameValid,
@@ -392,20 +407,12 @@ private fun WifiForm(state: DeviceConfigUiState, onAction: (DeviceConfigAction) 
     }
 }
 
-@Composable
-private fun DoneCard(s: SetupUiState, onOpenSensor: (String) -> Unit) {
-    BrandCard {
-        FitText(s.displayName.orEmpty(), style = MaterialTheme.typography.headlineSmall)
-        s.selected?.let { sensor -> PillButton(stringResource(Res.string.setup_done_open), onClick = { onOpenSensor(sensor.id) }) }
-    }
-}
-
 /** How long Next and Skip wait for a command that runs, longer than a search for networks. */
 private const val FREE_MS = 10_000L
 
 /**
- * Back, Skip and Next. Next on a page with unsaved values is the explicit save. Site sends its keys
- * in their own `SET_CONFIG` and a board step its declared keys, and the page moves on once the board
+ * Back, Skip and Next. Later and Go on before the first step, and Open sensor on the last page. Next on a page with
+ * unsaved values is the explicit save. A board step sends its declared keys, and the page moves on once the board
  * confirms them and keeps the step's bit. The location page is the exception. Only the area map's
  * Save sends an area, so the page holds while the drafted area or country is unsaved. Skip sends only
  * the bit, and is off while a save runs. A bit the sensor did not confirm says so above the buttons,
@@ -415,16 +422,15 @@ private const val FREE_MS = 10_000L
  * app is updated.
  */
 @Composable
-private fun SetupNav(s: SetupUiState, config: DeviceConfigUiState?, controller: SetupController, device: DeviceConfigController?) {
+private fun SetupNav(
+    s: SetupUiState,
+    config: DeviceConfigUiState?,
+    controller: SetupController,
+    device: DeviceConfigController?,
+    ack: suspend (Collection<StepId>) -> Boolean,
+) {
     if (s.page == SetupPage.Connect) return
-    val ack: suspend (Collection<StepId>) -> Boolean = { ids ->
-        // The Wi-Fi page looks for networks and reads the state of a join by itself, so a tap can meet a short command.
-        withTimeoutOrNull(FREE_MS) { device?.state?.first { !it.ready || !it.snapshot.busy } }
-        device?.ackSetup(ids) ?: false
-    }
     val step = s.step
-    val site = config?.site
-    val savesSite = step?.id == StepId.SITE && site?.dirty == true
     val boardFields = step?.takeIf { it.kind == PlanStepKind.GENERIC }?.fields.orEmpty()
     val savesBoard = config != null && config.board.changes(boardFields).isNotEmpty()
     val forms = SetupForms.of(config)
@@ -454,31 +460,31 @@ private fun SetupNav(s: SetupUiState, config: DeviceConfigUiState?, controller: 
                 TextButton(onClick = controller::back, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.setup_back)) }
             }
             Spacer(Modifier.weight(1f))
+            if (s.page == SetupPage.Air) {
+                TextButton(onClick = controller::later, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.setup_later)) }
+                PillButton(stringResource(SharedRes.string.action_go_on), onClick = controller::goOn)
+                return@buttons
+            }
             if (step?.skippable == true) {
                 TextButton(onClick = { controller.skip(ack, liveForms) }, enabled = s.canSkip && !forms.working, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(if (needsWifi) Res.string.setup_without_wifi else Res.string.setup_skip))
                 }
             }
             if (step?.kind == PlanStepKind.UNSUPPORTED) {
-                PillButton(stringResource(Res.string.setup_leave), onClick = controller::finish)
+                PillButton(stringResource(Res.string.setup_leave), onClick = { controller.finish() })
                 return@buttons
             }
-            val canSave = when {
-                savesSite -> config?.canSaveSite == true
-                savesBoard -> config?.canEditBoard == true
-                else -> true
-            }
             PillButton(
-                stringResource(if (s.page == SetupPage.Done) Res.string.setup_close else Res.string.setup_next),
+                stringResource(if (s.page == SetupPage.Done) Res.string.setup_done_open else Res.string.setup_next),
                 onClick = {
-                    when {
-                        savesSite -> controller.next(save = { device?.saveSiteAndWait() == DeviceSiteResult.SAVED }, ack = ack, forms = liveForms)
-                        savesBoard -> controller.next(save = { device?.saveBoardAndWait(boardFields) == true }, ack = ack, forms = liveForms)
-                        else -> controller.next(ack = ack, forms = liveForms)
+                    if (savesBoard) {
+                        controller.next(save = { device?.saveBoardAndWait(boardFields) == true }, ack = ack, forms = liveForms)
+                    } else {
+                        controller.next(ack = ack, forms = liveForms)
                     }
                 },
                 // Next also sends, so it waits for the link and for a form it saves to be savable.
-                enabled = mayLeave && !needsWifi && config?.snapshot?.busy != true && canSave,
+                enabled = mayLeave && !needsWifi && config?.snapshot?.busy != true && (!savesBoard || config?.canEditBoard == true),
             )
         }
         // "Go on without Wi-Fi" leaves no room for Next on a small phone, so Next takes the next line there. The other pages

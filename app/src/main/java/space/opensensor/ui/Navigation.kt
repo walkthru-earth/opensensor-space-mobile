@@ -75,6 +75,7 @@ private fun EntryProviderScope<NavKey>.androidEntries(nav: TabNavigator, develop
             onOpenUpload = { nav.open(key, DeviceKey(key.address, atUpload = true)) },
             // The shell checks the stored level itself, and the Debug screen pops when the level drops.
             onOpenDebug = { nav.openDebug(key, key.address, developer = developer()) },
+            onFinishSetup = { nav.finishSetup(key) },
             onDisconnected = { nav.closeSensor(key) },
         )
     }

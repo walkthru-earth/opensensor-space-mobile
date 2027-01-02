@@ -20,11 +20,14 @@ import space.opensensor.model.LocalizedText
 import space.opensensor.model.ManifestStep
 import space.opensensor.model.SetupManifest
 import space.opensensor.model.StepId
-import space.opensensor.settings.DetailLevel
 import space.opensensor.setup.resources.Res
 import space.opensensor.setup.resources.setup_leave_body
 import space.opensensor.setup.resources.setup_leave_body_again
 import space.opensensor.setup.resources.setup_leave_body_settings
+import space.opensensor.setup.resources.setup_left_more
+import space.opensensor.setup.resources.setup_left_place
+import space.opensensor.setup.resources.setup_left_place_wifi
+import space.opensensor.setup.resources.setup_left_wifi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -81,7 +84,6 @@ internal object Plans {
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SetupControllerTest {
-    private val name = StepId.NAME
     private val location = StepId.LOCATION
 
     private val aa = SetupCandidate("AA", "OS-1")
@@ -97,9 +99,15 @@ class SetupControllerTest {
         return c
     }
 
-    /** Paired and walking [plan] at [level], on a board that asked for setup when the wizard read it first. */
-    private fun TestScope.walking(port: FakePort, plan: SetupPlan = Plans.plan(), level: DetailLevel = DetailLevel.SIMPLE): SetupController =
-        paired(port).also { it.onPlan(plan.copy(boardSetUp = false), level) }
+    /** Paired and walking [plan] after Go on, on a board that asked for setup when the wizard read it first. */
+    private fun TestScope.walking(port: FakePort, plan: SetupPlan = Plans.plan()): SetupController =
+        paired(port).also {
+            it.onPlan(plan.copy(boardSetUp = false))
+            it.goOn()
+        }
+
+    /** A board that holds its area and asks for setup, so every page lets Next go. */
+    private val located = Plans.plan(page = Plans.page(cell = Plans.CELL))
 
     private val SetupController.at: SetupPage get() = state.value.page
 
@@ -110,23 +118,63 @@ class SetupControllerTest {
     }
 
     @Test
-    fun pairingWaitsForThePlanThenOpensTheFirstStepNotDone() = runTest(UnconfinedTestDispatcher()) {
-        val port = FakePort()
-        val c = paired(port)
+    fun aNewSensorShowsWhatItMeasuresBeforeAnyStep() = runTest(UnconfinedTestDispatcher()) {
+        val c = paired(FakePort())
         assertEquals(SetupPage.Loading, c.at)
         assertTrue(c.state.value.paired)
         assertFalse(c.state.value.canAdvance)
-        c.onPlan(null, DetailLevel.SIMPLE)
+        c.onPlan(null)
         assertEquals(SetupPage.Loading, c.at, "no plan before page 1 is read")
-        // Name is acked on the device, so the walk opens at Location.
-        c.onPlan(Plans.plan(page = Plans.page(setupV = Plans.BOARD_V, ack = 0b1)), DetailLevel.SIMPLE)
+        c.onPlan(Plans.plan())
+        assertEquals(SetupPage.Air, c.at)
+        assertEquals(listOf(location, StepId.WIFI), c.state.value.left)
+        assertEquals(Res.string.setup_left_place_wifi, leftText(c.state.value.left))
+        c.onPlan(Plans.plan())
+        assertEquals(SetupPage.Air, c.at, "a second read moves nobody on")
+        c.goOn()
         assertEquals(SetupPage.Step(location), c.at)
+        assertEquals(1 to 2, c.state.value.place)
+        c.goOn()
+        assertEquals(SetupPage.Step(location), c.at, "a second tap passes no step")
+        c.back()
+        assertEquals(SetupPage.Air, c.at)
+        c.back()
+        assertTrue(c.state.value.askClose)
+    }
+
+    @Test
+    fun laterOpensTheSensorAndSendsNothing() = runTest(UnconfinedTestDispatcher()) {
+        val port = FakePort()
+        val c = paired(port)
+        c.onPlan(Plans.plan())
+        c.later()
+        assertTrue(c.state.value.closed && c.state.value.toSensor)
+        assertEquals(listOf("connect AA"), port.calls)
+        val walking = walking(FakePort())
+        walking.later()
+        assertFalse(walking.state.value.closed, "a late tap does not end a setup that goes on")
+    }
+
+    @Test
+    fun goOnPassesAStepThatIsDone() = runTest(UnconfinedTestDispatcher()) {
+        val c = walking(FakePort(), Plans.plan(page = Plans.page(cell = Plans.CELL, setupV = Plans.BOARD_V, ack = 0b10)))
+        assertEquals(SetupPage.Step(StepId.WIFI), c.at)
+        assertEquals(2 to 2, c.state.value.place)
+        c.back()
+        assertEquals(SetupPage.Step(location), c.at)
+    }
+
+    @Test
+    fun theLineAboutWhatIsLeftNamesOnlyWhatIs() {
+        assertEquals(Res.string.setup_left_place, leftText(listOf(location)))
+        assertEquals(Res.string.setup_left_wifi, leftText(listOf(StepId.WIFI)))
+        assertEquals(Res.string.setup_left_more, leftText(listOf(location, StepId("calibrate"), StepId.WIFI)))
     }
 
     @Test
     fun aPlanWithEveryStepDoneOpensTheFirstStepToEditAgain() = runTest(UnconfinedTestDispatcher()) {
         val c = walking(FakePort(), Plans.plan(page = Plans.page(cell = Plans.CELL, setupV = Plans.BOARD_V, ack = 0b1111111)))
-        assertEquals(SetupPage.Step(name), c.at)
+        assertEquals(SetupPage.Step(location), c.at)
     }
 
     @Test
@@ -135,47 +183,44 @@ class SetupControllerTest {
         val page = Plans.plan(page = Plans.page(cell = Plans.CELL))
         val c = paired(FakePort())
         assertFalse(c.state.value.alreadySetUp, "nothing is known before page 1 is read")
-        c.onPlan(page, DetailLevel.SIMPLE)
+        c.onPlan(page)
         assertTrue(c.state.value.alreadySetUp)
         assertEquals(SetupPage.Loading, c.at)
-        c.onPlan(page, DetailLevel.DETAILED)
-        assertEquals(SetupPage.Loading, c.at, "a second read opens no step while the page leaves")
-        c.finish()
-        assertTrue(c.state.value.closed, "it leaves without a question")
+        c.onPlan(page)
+        assertEquals(SetupPage.Loading, c.at, "a second read opens no page while this one leaves")
+        assertTrue(c.state.value.closed && c.state.value.toSensor, "its page opens without a question")
 
         // Finish setup on a sensor that another phone finished meanwhile.
         val resumed = controller(FakePort(), resume = "AA")
-        resumed.onPlan(Plans.plan(page = Plans.page(mobility = "moving")), DetailLevel.SIMPLE)
+        resumed.onPlan(Plans.plan(page = Plans.page(mobility = "moving")))
         assertTrue(resumed.state.value.alreadySetUp)
     }
 
     @Test
     fun aSetupThatBeganGoesOnAfterTheBoardHasWhatItNeeds() = runTest(UnconfinedTestDispatcher()) {
         val c = paired(FakePort())
-        c.onPlan(Plans.plan(), DetailLevel.SIMPLE)
-        c.onPlan(Plans.plan(page = Plans.page(cell = Plans.CELL)), DetailLevel.SIMPLE)
+        c.onPlan(Plans.plan())
+        c.onPlan(Plans.plan(page = Plans.page(cell = Plans.CELL)))
         assertFalse(c.state.value.alreadySetUp)
-        assertEquals(SetupPage.Step(name), c.at)
+        assertEquals(SetupPage.Air, c.at)
     }
 
     @Test
     fun aSetupTheSystemEndedGoesOnAtTheStepsLeft() = runTest(UnconfinedTestDispatcher()) {
-        // Name and Location are done, so the board says it is set up while Site and Wi-Fi are left.
-        val atSite = Plans.plan(page = Plans.page(cell = Plans.CELL, setupV = Plans.BOARD_V, ack = 0b0011))
-        assertTrue(atSite.boardSetUp)
+        // Location is done, so the board says it is set up while Wi-Fi is left.
+        val atWifi = Plans.plan(page = Plans.page(cell = Plans.CELL, setupV = Plans.BOARD_V, ack = 0b0111))
+        assertTrue(atWifi.boardSetUp)
         fun after(plan: SetupPlan, goesOn: Boolean) =
-            SetupController(backgroundScope, FakePort(), resumeId = "AA", goesOn = goesOn).also { it.onPlan(plan, DetailLevel.SIMPLE) }
+            SetupController(backgroundScope, FakePort(), resumeId = "AA", goesOn = goesOn).also { it.onPlan(plan) }
 
-        val site = after(atSite, goesOn = true)
-        assertEquals(SetupPage.Step(StepId.SITE), site.at)
-        assertFalse(site.state.value.alreadySetUp)
-        val wifi = after(Plans.plan(page = Plans.page(cell = Plans.CELL, setupV = Plans.BOARD_V, ack = 0b0111)), goesOn = true)
+        val wifi = after(atWifi, goesOn = true)
         assertEquals(SetupPage.Step(StepId.WIFI), wifi.at)
-        val done = after(Plans.plan(page = Plans.page(cell = Plans.CELL, setupV = Plans.BOARD_V, ack = 0b1111)), goesOn = true)
+        assertFalse(wifi.state.value.alreadySetUp)
+        val done = after(Plans.plan(page = Plans.page(cell = Plans.CELL, setupV = Plans.BOARD_V, ack = 0b1111111)), goesOn = true)
         assertEquals(SetupPage.Done, done.at, "it ended on the last page")
 
-        // Finish setup, or a run that had shown no step yet, still gives way to the page of the sensor.
-        assertTrue(after(atSite, goesOn = false).state.value.alreadySetUp)
+        // Finish setup, or a run that had shown no page yet, still gives way to the page of the sensor.
+        assertTrue(after(atWifi, goesOn = false).state.value.alreadySetUp)
     }
 
     @Test
@@ -186,13 +231,21 @@ class SetupControllerTest {
     }
 
     @Test
-    fun theStepsFollowTheTemplateOrderAndLevel() = runTest(UnconfinedTestDispatcher()) {
-        val simple = walking(FakePort())
-        assertEquals(listOf("name", "location", "site", "wifi"), simple.state.value.order.map { it.id })
-        val detailed = walking(FakePort(), level = DetailLevel.DETAILED)
-        assertEquals(listOf("name", "location", "site", "wifi", "pairing", "bonds"), detailed.state.value.order.map { it.id })
-        val developer = walking(FakePort(), level = DetailLevel.DEVELOPER)
-        assertFalse(StepId.LAN in developer.state.value.order, "Wi-Fi sync is never a wizard page")
+    fun onlyThePlaceWifiAndWhatTheBoardRequiresHaveAPage() = runTest(UnconfinedTestDispatcher()) {
+        assertEquals(listOf(location, StepId.WIFI), walking(FakePort()).state.value.order)
+        // The board of the altitude, and one that requires a step of its own.
+        val own = Plans.manifest(
+            Plans.step("name"),
+            Plans.step("mobility"),
+            Plans.step("location", req = true),
+            Plans.step("site"),
+            Plans.step("sen6x", false, "panel.theme"),
+            Plans.step("calibrate", true, "panel.theme"),
+            Plans.step("wifi"),
+        )
+        val c = walking(FakePort(), Plans.plan(own))
+        assertEquals(listOf("location", "calibrate", "wifi"), c.state.value.order.map { it.id })
+        assertEquals(listOf("name", "mobility", "site", "sen6x"), c.state.value.hidden.map { it.id })
     }
 
     @Test
@@ -209,71 +262,78 @@ class SetupControllerTest {
         val port = FakePort()
         val c = walking(port)
         val acks = Acks()
-        c.next(ack = acks.ack) { SetupForms() }
         assertEquals(SetupPage.Step(location), c.at)
         assertFalse(c.state.value.canAdvance)
         assertFalse(c.state.value.canSkip)
         c.skip(acks.ack) { SetupForms() }
         c.next(ack = acks.ack) { SetupForms() }
         assertEquals(SetupPage.Step(location), c.at)
-        assertEquals(1, acks.sent.size, "only Name was acked")
-        c.onPlan(Plans.plan(page = Plans.page(cell = Plans.CELL)), DetailLevel.SIMPLE)
+        assertTrue(acks.sent.isEmpty())
+        c.onPlan(Plans.plan(page = Plans.page(cell = Plans.CELL)))
         assertTrue(c.state.value.canAdvance)
         c.next(ack = acks.ack) { SetupForms() }
-        assertEquals(SetupPage.Step(StepId.SITE), c.at)
+        assertEquals(SetupPage.Step(StepId.WIFI), c.at)
     }
 
     @Test
     fun nextAcksTheStepWithTheHiddenStepsAndMovesOn() = runTest(UnconfinedTestDispatcher()) {
-        val c = walking(FakePort())
+        val c = walking(FakePort(), located)
         val acks = Acks()
         c.next(ack = acks.ack) { SetupForms() }
-        assertEquals(listOf(listOf(name, StepId.PAIRING, StepId.LAN, StepId.BONDS)), acks.sent)
-        assertEquals(SetupPage.Step(location), c.at)
+        assertEquals(listOf(listOf(location, StepId.NAME, StepId.SITE, StepId.PAIRING, StepId.LAN, StepId.BONDS)), acks.sent)
+        assertEquals(SetupPage.Step(StepId.WIFI), c.at)
+    }
+
+    @Test
+    fun theBoardIsToldThatTheStepsInTheSettingsAreDone() = runTest(UnconfinedTestDispatcher()) {
+        // What the board keeps after the first page is all it needs to never ask for one of them again.
+        val c = walking(FakePort(), located)
+        var kept: Int? = null
+        c.next(ack = { ids -> located.ackWith(ids).also { kept = it } != null }) { SetupForms() }
+        val after = Plans.plan(page = Plans.page(cell = Plans.CELL, setupV = Plans.BOARD_V, ack = kept))
+        assertEquals(listOf(StepId.WIFI), after.steps.filterNot { it.done }.map { it.id })
+        assertTrue(after.boardSetUp)
     }
 
     @Test
     fun skipAcksAnOptionalStepAndMovesOn() = runTest(UnconfinedTestDispatcher()) {
-        val c = walking(FakePort(), Plans.plan(page = Plans.page(cell = Plans.CELL)))
+        val c = walking(FakePort(), located)
         c.next { SetupForms() }
-        c.next { SetupForms() }
-        assertEquals(SetupPage.Step(StepId.SITE), c.at)
+        assertEquals(SetupPage.Step(StepId.WIFI), c.at)
         assertTrue(c.state.value.canSkip)
         val acks = Acks()
         c.skip(acks.ack) { SetupForms() }
-        assertEquals(StepId.SITE, acks.sent.single().first())
-        assertEquals(SetupPage.Step(StepId.WIFI), c.at)
+        assertEquals(StepId.WIFI, acks.sent.single().first())
+        assertEquals(SetupPage.Done, c.at)
     }
 
     @Test
     fun aFailedSaveOrAckStaysOnThePage() = runTest(UnconfinedTestDispatcher()) {
-        val c = walking(FakePort(), Plans.plan(page = Plans.page(cell = Plans.CELL)))
+        val c = walking(FakePort(), located)
         c.next { SetupForms() }
-        c.next { SetupForms() }
-        assertEquals(SetupPage.Step(StepId.SITE), c.at)
+        assertEquals(SetupPage.Step(StepId.WIFI), c.at)
         val acks = Acks()
         c.next(save = { false }, ack = acks.ack) { SetupForms() }
-        assertEquals(SetupPage.Step(StepId.SITE), c.at, "a refused or unconfirmed save stays")
+        assertEquals(SetupPage.Step(StepId.WIFI), c.at, "a refused or unconfirmed save stays")
         assertTrue(acks.sent.isEmpty(), "nothing is acked before the save is confirmed")
         acks.answer = false
         c.next(save = { true }, ack = acks.ack) { SetupForms() }
-        assertEquals(SetupPage.Step(StepId.SITE), c.at, "an ack the device did not confirm stays")
+        assertEquals(SetupPage.Step(StepId.WIFI), c.at, "an ack the device did not confirm stays")
         c.skip(acks.ack) { SetupForms() }
-        assertEquals(SetupPage.Step(StepId.SITE), c.at)
+        assertEquals(SetupPage.Step(StepId.WIFI), c.at)
         acks.answer = true
         c.next(save = { true }, ack = acks.ack) { SetupForms() }
-        assertEquals(SetupPage.Step(StepId.WIFI), c.at)
+        assertEquals(SetupPage.Done, c.at)
     }
 
     @Test
     fun anUnconfirmedAckSaysWhyAndRetrySendsOnlyTheAck() = runTest(UnconfinedTestDispatcher()) {
-        val c = walking(FakePort(), Plans.plan(page = Plans.page(cell = Plans.CELL)))
-        c.next { SetupForms() }
+        val c = walking(FakePort(), located)
         c.next { SetupForms() }
         val acks = Acks(answer = false)
         var saves = 0
         c.next(save = { saves++; true }, ack = acks.ack) { SetupForms() }
-        assertEquals(SetupPage.Step(StepId.SITE), c.at)
+        assertEquals(SetupPage.Step(StepId.WIFI), c.at)
         assertTrue(c.state.value.ackFailed, "the page says the sensor did not confirm")
         c.retryAck(acks.ack) { SetupForms() }
         assertTrue(c.state.value.ackFailed, "a second miss still says why")
@@ -281,7 +341,7 @@ class SetupControllerTest {
         c.retryAck(acks.ack) { SetupForms() }
         assertEquals(1, saves, "Retry sends only the ack, the values are already on the sensor")
         assertEquals(3, acks.sent.size)
-        assertEquals(SetupPage.Step(StepId.WIFI), c.at)
+        assertEquals(SetupPage.Done, c.at)
         assertFalse(c.state.value.ackFailed)
     }
 
@@ -311,7 +371,7 @@ class SetupControllerTest {
         val manifest = Plans.manifest(Plans.step("wifi"))
         val c = walking(FakePort(), Plans.plan(manifest))
         assertEquals(SetupPage.Step(location), c.at)
-        c.onPlan(Plans.plan(manifest, Plans.page(mobility = "unknown")), DetailLevel.SIMPLE)
+        c.onPlan(Plans.plan(manifest, Plans.page(mobility = "unknown")))
         assertNull(c.state.value.step)
         val acks = Acks()
         c.next(ack = acks.ack) { SetupForms(locationUnsaved = true) }
@@ -387,8 +447,7 @@ class SetupControllerTest {
 
     @Test
     fun aRefusedSaveIsNoAckFailureAndBackClearsOne() = runTest(UnconfinedTestDispatcher()) {
-        val c = walking(FakePort(), Plans.plan(page = Plans.page(cell = Plans.CELL)))
-        c.next { SetupForms() }
+        val c = walking(FakePort(), located)
         c.next { SetupForms() }
         val acks = Acks(answer = false)
         c.next(save = { false }, ack = acks.ack) { SetupForms() }
@@ -403,15 +462,14 @@ class SetupControllerTest {
 
     @Test
     fun skipWaitsForASaveAndASaveEndingAfterBackNeverMoves() = runTest(UnconfinedTestDispatcher()) {
-        val c = walking(FakePort(), Plans.plan(page = Plans.page(cell = Plans.CELL)))
-        c.next { SetupForms() }
+        val c = walking(FakePort(), located)
         c.next { SetupForms() }
         val result = CompletableDeferred<Boolean>()
         c.next(save = { result.await() }) { SetupForms() }
         assertTrue(c.state.value.saving)
         assertFalse(c.state.value.canSkip)
         c.skip { SetupForms() }
-        assertEquals(SetupPage.Step(StepId.SITE), c.at, "Skip cannot race the save")
+        assertEquals(SetupPage.Step(StepId.WIFI), c.at, "Skip cannot race the save")
         c.back()
         assertEquals(SetupPage.Step(location), c.at)
         result.complete(true)
@@ -422,32 +480,36 @@ class SetupControllerTest {
     @Test
     fun doneWaitsForEveryRequiredStep() = runTest(UnconfinedTestDispatcher()) {
         val c = walking(FakePort(), Plans.plan(page = Plans.page(cell = Plans.CELL)))
-        repeat(3) { c.next { SetupForms() } }
-        assertEquals(SetupPage.Step(StepId.WIFI), c.at)
-        // The board's cell went away after Location, so Wi-Fi Next must not reach Done.
-        c.onPlan(Plans.plan(), DetailLevel.SIMPLE)
         c.next { SetupForms() }
         assertEquals(SetupPage.Step(StepId.WIFI), c.at)
-        c.onPlan(Plans.plan(page = Plans.page(cell = Plans.CELL)), DetailLevel.SIMPLE)
+        // The board's cell went away after Location, so Wi-Fi Next must not reach Done.
+        c.onPlan(Plans.plan())
+        c.next { SetupForms() }
+        assertEquals(SetupPage.Step(StepId.WIFI), c.at)
+        c.onPlan(Plans.plan(page = Plans.page(cell = Plans.CELL)))
         c.skip { SetupForms() }
         assertEquals(SetupPage.Done, c.at)
     }
 
     @Test
-    fun closeOnDoneAcksTheHiddenStepsNotDoneThenLeaves() = runTest(UnconfinedTestDispatcher()) {
-        // Every page is acked, the hidden ones are not, so setup would stay pending.
-        val c = walking(FakePort(), Plans.plan(page = Plans.page(cell = Plans.CELL, setupV = Plans.BOARD_V, ack = 0b1111)))
-        repeat(4) { c.next { SetupForms() } }
+    fun theLastPageAcksTheHiddenStepsNotDoneThenOpensTheSensor() = runTest(UnconfinedTestDispatcher()) {
+        // Both pages are acked, the hidden steps are not, so they would stay pending.
+        val port = FakePort()
+        val c = walking(port, Plans.plan(page = Plans.page(cell = Plans.CELL, setupV = Plans.BOARD_V, ack = 0b1010)))
+        repeat(2) { c.next { SetupForms() } }
         assertEquals(SetupPage.Done, c.at)
+        c.setNickname("Balcony")
         val acks = Acks(answer = false)
         c.next(ack = acks.ack) { SetupForms() }
-        assertEquals(listOf(listOf(StepId.PAIRING, StepId.LAN, StepId.BONDS)), acks.sent)
+        assertEquals(listOf(listOf(StepId.NAME, StepId.SITE, StepId.PAIRING, StepId.LAN, StepId.BONDS)), acks.sent)
         assertFalse(c.state.value.closed, "an unconfirmed ack stays on Done")
         assertTrue(c.state.value.ackFailed)
+        c.setNickname("Kitchen")
         acks.answer = true
         c.retryAck(acks.ack) { SetupForms() }
         assertEquals(2, acks.sent.size)
-        assertTrue(c.state.value.closed)
+        assertTrue(c.state.value.closed && c.state.value.toSensor)
+        assertEquals("Kitchen", port.nicknames["AA"], "the name as it is now")
     }
 
     @Test
@@ -463,7 +525,7 @@ class SetupControllerTest {
     @Test
     fun aBoardStepTitleIsItsTemplateLabelInTheAppLanguage() = runTest(UnconfinedTestDispatcher()) {
         val label = LocalizedText(mapOf(LocalizedText.UNTAGGED to "Display", "ar" to "الشاشة"))
-        val manifest = Plans.manifest(ManifestStep(StepId("panel"), keys = listOf("panel.theme"), label = label), Plans.step("tune", false, "panel.theme"))
+        val manifest = Plans.manifest(ManifestStep(StepId("panel"), required = true, keys = listOf("panel.theme"), label = label), Plans.step("tune", true, "panel.theme"))
         val c = walking(FakePort(), Plans.plan(manifest, Plans.page(mobility = "moving")))
         assertEquals("Display", c.state.value.title("en"))
         assertEquals("الشاشة", c.state.value.title("ar"))
@@ -474,7 +536,7 @@ class SetupControllerTest {
 
     @Test
     fun aBoardStepShowsItsFieldsAndSavesBeforeItsAck() = runTest(UnconfinedTestDispatcher()) {
-        val manifest = Plans.manifest(Plans.step("panel", false, "panel.theme"))
+        val manifest = Plans.manifest(Plans.step("panel", true, "panel.theme"))
         val c = walking(FakePort(), Plans.plan(manifest, Plans.page(mobility = "moving")))
         assertEquals(PlanStepKind.GENERIC, c.state.value.step?.kind)
         assertEquals(listOf("panel.theme"), c.state.value.step?.fields?.map { it.field.key })
@@ -493,10 +555,9 @@ class SetupControllerTest {
             Plans.step("wifi", req = false),
         )
         val c = walking(FakePort(), Plans.plan(manifest, Plans.page(cell = Plans.CELL)))
-        assertEquals(listOf(StepId.NAME, StepId.LOCATION, StepId.WIFI), c.state.value.order)
+        assertEquals(listOf(StepId.LOCATION, StepId.WIFI), c.state.value.order)
         assertTrue(StepId.MOBILITY in c.state.value.hidden)
         val acks = Acks()
-        c.next(ack = acks.ack) { SetupForms() } // Name
         assertEquals(SetupPage.Step(StepId.LOCATION), c.at)
         c.next(ack = acks.ack) { SetupForms() } // Location (also acks hidden Mobility)
         assertTrue(StepId.MOBILITY in acks.sent.last())
@@ -510,7 +571,7 @@ class SetupControllerTest {
         assertEquals(SetupPage.Step(StepId.LOCATION), c.at)
         assertTrue(StepId.MOBILITY in c.state.value.hidden)
         // Switching to moving drops the synthetic Location step while the Location page is still open.
-        c.onPlan(Plans.plan(manifest, Plans.page(mobility = "moving")), DetailLevel.SIMPLE)
+        c.onPlan(Plans.plan(manifest, Plans.page(mobility = "moving")))
         assertTrue(StepId.MOBILITY in c.state.value.hidden)
         val acks = Acks()
         c.next(ack = acks.ack) { SetupForms() }
@@ -525,7 +586,7 @@ class SetupControllerTest {
         val c = walking(FakePort(), Plans.plan(manifest))
         assertEquals(SetupPage.Step(location), c.at)
         assertFalse(c.state.value.canAdvance)
-        c.onPlan(Plans.plan(manifest, Plans.page(mobility = "moving")), DetailLevel.SIMPLE)
+        c.onPlan(Plans.plan(manifest, Plans.page(mobility = "moving")))
         assertEquals(SetupPage.Step(location), c.at, "the page stays while the owner reads it")
         assertTrue(c.state.value.canAdvance)
         c.next { SetupForms() }
@@ -535,20 +596,24 @@ class SetupControllerTest {
     }
 
     @Test
-    fun backStopsAtTheFirstStepAfterPairingAndCloseAsks() = runTest(UnconfinedTestDispatcher()) {
-        val c = walking(FakePort())
+    fun backStopsAtTheFirstPageAfterPairingAndCloseAsks() = runTest(UnconfinedTestDispatcher()) {
+        val c = walking(FakePort(), located)
         c.next { SetupForms() }
+        assertEquals(SetupPage.Step(StepId.WIFI), c.at)
+        c.back()
         assertEquals(SetupPage.Step(location), c.at)
+        assertTrue(c.state.value.canGoBack)
         c.back()
-        assertEquals(SetupPage.Step(name), c.at)
+        assertEquals(SetupPage.Air, c.at)
         c.back()
-        assertEquals(SetupPage.Step(name), c.at)
+        assertEquals(SetupPage.Air, c.at)
         assertTrue(c.state.value.askClose)
         c.dismissClose()
-        c.requestClose()
-        assertTrue(c.state.value.askClose)
+        c.leave { SetupForms() }
+        assertTrue(c.state.value.askClose, "the arrow of the bar asks too")
         c.finish()
         assertTrue(c.state.value.closed)
+        assertFalse(c.state.value.toSensor)
     }
 
     @Test
@@ -654,11 +719,10 @@ class SetupControllerTest {
         assertTrue("connect AA" in port.calls)
         port.links.getValue("AA").value = SetupLink.Unreachable
         assertNull(c.state.value.failure)
-        c.onPlan(Plans.plan(page = Plans.page(setupV = Plans.BOARD_V, ack = 0b1)), DetailLevel.SIMPLE)
-        assertEquals(SetupPage.Step(location), c.at)
+        c.onPlan(Plans.plan(page = Plans.page(setupV = Plans.BOARD_V, ack = 0b1)))
+        assertEquals(SetupPage.Step(location), c.at, "Finish setup goes straight to what is left")
         assertFalse(c.state.value.canAdvance)
-        c.back()
-        assertEquals(SetupPage.Step(name), c.at)
+        assertFalse(c.state.value.canGoBack)
         c.back()
         assertTrue(c.state.value.askClose)
     }
@@ -668,12 +732,10 @@ class SetupControllerTest {
         val port = FakePort()
         port.savedNames.value = mapOf("AA" to "Kitchen")
         val c = controller(port, resume = "AA")
-        assertEquals("Kitchen", c.state.value.displayName)
+        assertEquals("Kitchen", c.state.value.sensorName)
         // A scan heard the new name while the wizard shows.
         port.savedNames.value = mapOf("AA" to "Office")
-        assertEquals("Office", c.state.value.displayName)
-        c.setNickname("Balcony")
-        assertEquals("Balcony", c.state.value.displayName, "the owner's own name comes first")
+        assertEquals("Office", c.state.value.sensorName)
     }
 
     @Test
@@ -681,7 +743,7 @@ class SetupControllerTest {
         val resumed = FakePort()
         resumed.savedNames.value = mapOf("AA" to "Kitchen")
         val c = controller(resumed, resume = "AA")
-        assertEquals("Kitchen", c.state.value.displayName)
+        assertEquals("Kitchen", c.state.value.sensorName)
         assertEquals(listOf<Pair<String, String?>>("AA" to null), resumed.offeredNames, "a cached name could replace one a scan just saved")
 
         val tapped = FakePort()
@@ -694,72 +756,95 @@ class SetupControllerTest {
     fun aTappedSensorFollowsItsSavedNameOnly() = runTest(UnconfinedTestDispatcher()) {
         val port = FakePort()
         val c = paired(port)
-        assertEquals("OS-1", c.state.value.displayName, "the tapped row names it until the phone saved one")
+        assertEquals("OS-1", c.state.value.sensorName, "the tapped row names it until the phone saved one")
         port.savedNames.value = mapOf("BB" to "Garage")
-        assertEquals("OS-1", c.state.value.displayName)
+        assertEquals("OS-1", c.state.value.sensorName)
         port.savedNames.value = mapOf("AA" to "Office")
-        assertEquals("Office", c.state.value.displayName)
+        assertEquals("Office", c.state.value.sensorName)
     }
 
     @Test
     fun aNameThePhoneCannotSaveStaysOnThePageAndSaysSo() = runTest(UnconfinedTestDispatcher()) {
         val port = FakePort()
-        val c = walking(port)
-        val acks = Acks()
+        val c = atTheEnd(port)
         c.setNickname("Balcony")
         port.full = true
-        c.next(ack = acks.ack) { SetupForms() }
-        assertEquals(SetupPage.Step(name), c.at)
+        c.next { SetupForms() }
+        assertEquals(SetupPage.Done, c.at)
         assertTrue(c.state.value.notSaved)
-        assertFalse(c.state.value.saving)
+        assertFalse(c.state.value.saving || c.state.value.closed)
         port.full = false
-        c.next(ack = acks.ack) { SetupForms() }
-        assertFalse(c.state.value.notSaved)
+        c.next { SetupForms() }
         assertEquals("Balcony", port.nicknames["AA"])
+        assertTrue(c.state.value.toSensor)
+    }
+
+    /** On the last page, with every bit on the board. */
+    private fun TestScope.atTheEnd(port: FakePort): SetupController {
+        val c = walking(port, Plans.plan(page = Plans.page(cell = Plans.CELL, setupV = Plans.BOARD_V, ack = 0b1111111)))
+        repeat(2) { c.next { SetupForms() } }
+        assertEquals(SetupPage.Done, c.at)
+        return c
     }
 
     @Test
-    fun aNameSaveThatFailsAfterBackSaysNothingOnThePageBefore() = runTest(UnconfinedTestDispatcher()) {
+    fun theArrowOnTheLastPageKeepsTheTypedName() = runTest(UnconfinedTestDispatcher()) {
         val port = FakePort()
-        val c = walking(port, Plans.plan(Plans.manifest(Plans.step("location", req = true), Plans.step("name")), Plans.page(cell = Plans.CELL)))
-        if (c.at != SetupPage.Step(name)) c.next { SetupForms() }
-        assertEquals(SetupPage.Step(name), c.at)
-        port.saving = CompletableDeferred()
-        port.full = true
+        val c = atTheEnd(port)
+        c.setNickname("Balcony")
+        c.leave { SetupForms() }
+        assertEquals("Balcony", port.nicknames["AA"])
+        assertTrue(c.state.value.closed && c.state.value.toSensor)
+
+        // A phone that cannot save it says so once, and the next tap leaves.
+        val full = FakePort().apply { this.full = true }
+        val stuck = atTheEnd(full)
+        stuck.setNickname("Balcony")
+        stuck.leave { SetupForms() }
+        assertTrue(stuck.state.value.notSaved)
+        stuck.leave { SetupForms() }
+        assertTrue(stuck.state.value.closed)
+    }
+
+    @Test
+    fun theLastPageLeavesASavedNameAlone() = runTest(UnconfinedTestDispatcher()) {
+        val port = FakePort()
+        port.nicknames["AA"] = "Kitchen"
+        port.naming = CompletableDeferred()
+        val c = controller(port, resume = "AA")
+        c.onPlan(Plans.plan(Plans.manifest(Plans.step("wifi")), Plans.page(cell = Plans.CELL)).copy(boardSetUp = false))
         c.next { SetupForms() }
-        c.back()
-        assertEquals(SetupPage.Step(location), c.at)
-        port.saving!!.complete(Unit)
-        assertEquals(SetupPage.Step(location), c.at)
-        assertFalse(c.state.value.notSaved)
+        assertEquals(SetupPage.Done, c.at)
+        assertEquals("", c.state.value.nickname, "the phone has not read it yet")
+        c.next { SetupForms() }
+        assertEquals("Kitchen", port.nicknames["AA"])
+        assertTrue(c.state.value.toSensor)
     }
 
     @Test
     fun nicknameIsAtMost32CharactersAndOnlyReachesTheStore() = runTest(UnconfinedTestDispatcher()) {
         val port = FakePort()
-        val c = walking(port)
+        val c = atTheEnd(port)
         c.setNickname("x".repeat(40))
         assertFalse(c.state.value.nicknameValid)
         assertFalse(c.state.value.canAdvance)
         c.next { SetupForms() }
-        assertEquals(SetupPage.Step(name), c.at)
+        assertFalse(c.state.value.closed)
         c.setNickname("  Balcony  ")
         c.next { SetupForms() }
-        assertEquals(SetupPage.Step(location), c.at)
         assertEquals("Balcony", port.nicknames["AA"])
-        assertEquals("Balcony", c.state.value.displayName)
         assertEquals(listOf("saveNickname AA"), port.calls.filter { it.contains("AA") && !it.startsWith("connect") })
         assertTrue(port.calls.none { it.contains("Balcony") })
     }
 
     @Test
-    fun aBlankNicknameShowsTheAdvertisedName() = runTest(UnconfinedTestDispatcher()) {
+    fun anEmptyNameTakesTheSavedOneAway() = runTest(UnconfinedTestDispatcher()) {
         val port = FakePort()
         port.nicknames["AA"] = "Old"
-        val c = walking(port)
+        val c = atTheEnd(port)
+        assertEquals("Old", c.state.value.nickname)
         c.setNickname(" ")
         c.next { SetupForms() }
         assertNull(port.nicknames["AA"])
-        assertEquals("OS-1", c.state.value.displayName)
     }
 }

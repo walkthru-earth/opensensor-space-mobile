@@ -84,6 +84,9 @@ sealed interface TodayAction {
     data object OpenUpload : TodayAction
     data object OpenDebug : TodayAction
 
+    /** The sensor saves nothing until its setup is done. The wizard goes on with the steps left. */
+    data object FinishSetup : TodayAction
+
     /** The back arrow. It leaves the Station page for My devices and keeps the link. */
     data object OpenDevices : TodayAction
 
@@ -148,6 +151,13 @@ fun TodayScreen(
             onDismiss = controller::dismiss,
         )
     }
+}
+
+/** What the sensor of [controller] measures now, the first card of its Station page, for a page that shows nothing else of it. */
+@Composable
+fun NowCard(controller: TodayController, units: UnitFormatter, modifier: Modifier = Modifier) {
+    val state by controller.state.collectAsState()
+    CompositionLocalProvider(LocalTodayUnits provides units) { state.presenter.Hero(state, modifier) }
 }
 
 /**
@@ -307,7 +317,7 @@ fun TodayContent(
                 // The sensor's own notice (STATUS `nt`), the one its screen shows, at every level.
                 state.notice?.let { notice ->
                     Box(Modifier.pageSides().padding(vertical = 4.dp)) {
-                        NoticeBanner(notice, onOpenUpload = { onAction(TodayAction.OpenUpload) })
+                        NoticeBanner(notice, onOpenUpload = { onAction(TodayAction.OpenUpload) }, onFinishSetup = { onAction(TodayAction.FinishSetup) })
                     }
                 }
                 // A fixed sensor stands at the area its owner chose, so only a moving one is told what to do.
