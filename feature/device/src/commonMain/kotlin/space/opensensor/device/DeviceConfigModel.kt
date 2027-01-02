@@ -133,6 +133,8 @@ data class DeviceConfigUiState(
     val gps: GpsSight? = null,
     /** The way to a hosted place with nothing typed. Its step is null while the app offers none. */
     val place: HostedPlaceState = HostedPlaceState(),
+    /** The way to public trips. Its step is null while the app offers none. */
+    val trips: TripsState = TripsState(),
     /** What the phone knows of the two stores of Walkthru.Earth for this sensor. */
     val stores: StoreChoice = StoreChoice(),
 ) {
@@ -143,7 +145,7 @@ data class DeviceConfigUiState(
      * Only once the phone knows that no file went to one of them, so after it read the target and page 11 of the board
      * and its own notes. Not while a key may be on its way.
      */
-    val canChooseStore: Boolean get() = stores.loaded && stores.used == null && upload.stored != null && upload.status != null && !upload.stale && place.step?.holdsStore != true && !upload.working
+    val canChooseStore: Boolean get() = stores.loaded && stores.used == null && upload.stored != null && upload.status != null && !upload.stale && place.step?.holdsStore != true && trips.step?.holdsStore != true && !upload.working
 
     /** The store the board is set up for and has sent nothing to, while the form is for the other one. */
     val leavesStore: HostedPlace? get() = HostedPlace.of(upload.stored?.takeIf { it.hasTarget })?.takeIf { it != store && stores.used == null }
@@ -154,8 +156,11 @@ data class DeviceConfigUiState(
     /** The store the board is set up for, when this sensor does not belong there. Another phone can have set it up. The app starts nothing there. */
     val storedAtOtherStore: HostedPlace? get() = HostedPlace.of(upload.stored?.takeIf { it.hasTarget })?.takeIf { at -> stores.used.let { it != null && it != at } }
 
-    /** The store refused more files than the person confirmed. Firmware v0.1.0 does not count them. */
-    val warnsOfRefused: Boolean get() = (upload.status?.refused ?: 0) > (refusedConfirmed ?: 0)
+    /**
+     * The store refused more files than the person confirmed. Firmware v0.1.0 does not count them. With a yes for trips that is no
+     * fault, as files made while Moving before its time are among them.
+     */
+    val warnsOfRefused: Boolean get() = !trips.agreed && (upload.status?.refused ?: 0) > (refusedConfirmed ?: 0)
 
     /** The setup steps of this Thing, from [manifest] and the last page 1 read. Null before page 1 is read. */
     val setupPlan: SetupPlan? get() = location.page?.let { SetupPlan.of(manifest, it) }
@@ -168,7 +173,7 @@ data class DeviceConfigUiState(
     val sections: List<DeviceSection> get() {
         val declared = DeviceSection.of(manifest, level, pairingNeedsAttention, capabilities.sensorIdentity)
         val owner = DeviceSection.Location.takeIf { upload.shown && upload.stored?.hasTarget == true && site.supported != false && it !in declared }
-        return declared + listOfNotNull(owner, DeviceSection.Upload.takeIf { upload.shown || place.step != null })
+        return declared + listOfNotNull(owner, DeviceSection.Upload.takeIf { upload.shown || place.step != null || trips.step != null })
     }
 
     /** A moving sensor that uploads, or may be uploading ([DeviceUploadState.mayBeOn]), so its card says what the files show. */
@@ -307,6 +312,9 @@ interface DeviceConfigSource {
      * command or a sync that starts meanwhile fail, show the platform as busy or tell the owner anything.
      */
     suspend fun peekUploadStatus(): UploadStatus? = null
+
+    /** `SET_TIME` with the clock of this phone, under the platform command guard. False when the board names another time. */
+    suspend fun setClock(): Boolean = false
 
     /** `gen` of page 8 alone, the count of target commits, under the same rules as [peekUploadStatus]. */
     suspend fun peekUploadGen(): Long? = null

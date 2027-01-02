@@ -25,6 +25,8 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowChoreographer
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.TransportKind
+import space.opensensor.data.history.Metrics
+import space.opensensor.data.protocol.UploadState
 import space.opensensor.data.protocol.UploadStatus
 import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.designsystem.OpenSensorTheme
@@ -40,6 +42,10 @@ import kotlin.test.assertTrue
 @Config(sdk = [36])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PlaceBlockTest {
+    init {
+        Metrics.install(emptyList())
+    }
+
     private val actions = mutableListOf<DeviceConfigAction>()
 
     private fun state(step: PlaceStep?, upload: DeviceUploadState = DeviceUploadState(supported = true, stored = UploadTarget(on = false, complete = false, gen = 0, publicEndpoint = ""), status = UploadStatus()), transport: TransportKind = TransportKind.BLE) =
@@ -74,9 +80,16 @@ class PlaceBlockTest {
         return answer
     }
 
+    private fun trips(step: PlaceStep?, from: Long? = System.currentTimeMillis() / 1000, stays: Boolean = false) = state(null).copy(snapshot = UploadSource().snapshot.value, trips = TripsState(step, "0c13", stays, from))
+
     private fun everyStepHasWords(language: String) {
+        everyStepHasWords(PlaceStep.entries.filter { !it.tripsAlone }, language) { state(it) }
+        everyStepHasWords(PlaceStep.entries - setOf(PlaceStep.ON, PlaceStep.TESTS_CLOSED), "$language-trips") { trips(it) }
+    }
+
+    private fun everyStepHasWords(steps: List<PlaceStep>, language: String, state: (PlaceStep) -> DeviceConfigUiState) {
         val plain = drawn(state(null)) { it.words() }
-        val said = PlaceStep.entries.associateWith { step ->
+        val said = steps.associateWith { step ->
             drawn(state(step), "$language-$step") { nodes ->
                 val words = nodes.words() - plain.toSet()
                 assertTrue(words.size >= 2, "$step says $words")
@@ -100,8 +113,10 @@ class PlaceBlockTest {
     /** A step with no button ends by itself, or nobody here can change it. */
     @Test
     fun whatAPersonCanChangeHasAButton() {
-        val none = PlaceStep.entries.filter { placeWords(it).taps.isEmpty() }.toSet()
+        val none = PlaceStep.entries.filter { !it.tripsAlone && placeWords(it).taps.isEmpty() }.toSet()
         assertEquals(setOf(PlaceStep.FULL, PlaceStep.TESTS_CLOSED, PlaceStep.ASKING, PlaceStep.SLOW, PlaceStep.FAULT, PlaceStep.SENDING, PlaceStep.NOT_FOR_THIS, PlaceStep.PAGE_CLOSED, PlaceStep.ENDED, PlaceStep.NEEDS_NEW_KEY, PlaceStep.ON), none)
+        val trips = PlaceStep.entries.filter { it.tripsAlone && tripsWords(it).taps.isEmpty() }.toSet()
+        assertEquals(setOf(PlaceStep.NEEDS_UPDATE, PlaceStep.OTHER_PHONE, PlaceStep.TRIPS_SETTING, PlaceStep.TRIPS_ON, PlaceStep.TRIPS_HELD), trips)
     }
 
     private fun tap(nodes: List<SemanticsNode>, words: String) {
@@ -137,6 +152,77 @@ class PlaceBlockTest {
         assertTrue(words(nowS - 7_200, often = true).any { PLACE_EMAIL in it })
     }
 
+    /** The same for trips, where *Not now* leads back to the other way as long as there was no yes. */
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h1400dp-xhdpi")
+    fun afterAnHourTheCardForTripsSaysItToo() {
+        val nowS = System.currentTimeMillis() / 1000
+        fun words(visitAt: Long, often: Boolean = false, leaves: Boolean = false) =
+            drawn(trips(PlaceStep.PAGE, from = null).let { it.copy(trips = it.trips.copy(visitAt = visitAt, often = often, leaves = leaves)) }) { it.words() }
+        assertTrue("Open the page again" in words(nowS))
+        val later = words(nowS - 7_200)
+        assertFalse("Open the page again" in later || "Not now" in later, "$later")
+        val at = formatEpoch(nowS + 79_200, kotlinx.datetime.TimeZone.currentSystemDefault(), "EEE d MMM HH:mm")
+        assertTrue(later.any { at in it }, "$later")
+        assertFalse(later.any { PLACE_EMAIL in it })
+        assertTrue(words(nowS - 7_200, often = true).any { PLACE_EMAIL in it })
+        assertTrue("Not now" in words(nowS - 7_200, leaves = true))
+    }
+
+    /** Files made while Moving before the time of a yes are refused, and that is no fault of the sensor. */
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h1400dp-xhdpi")
+    fun refusedFilesAreNoFaultWithAYesForTrips() {
+        fun with(from: Long?): DeviceConfigUiState = trips(if (from == null) null else PlaceStep.TRIPS_ON, from).let {
+            it.copy(refusedConfirmed = 0, upload = it.upload.copy(status = UploadStatus(state = UploadState.IDLE, refused = 37)))
+        }
+        val plain = with(System.currentTimeMillis() / 1000)
+        assertFalse(plain.warnsOfRefused)
+        drawn(plain) { nodes ->
+            val words = nodes.words()
+            assertTrue(words.any { it.startsWith("Some files did not go up.") }, "$words")
+            assertFalse(words.any { "37" in it } || "Got it" in words, "$words")
+        }
+        assertTrue(with(null).warnsOfRefused)
+        drawn(with(null)) { nodes -> assertTrue(nodes.words().any { it.startsWith("The storage did not accept 37 files") } && "Got it" in nodes.words()) }
+    }
+
+    /** A yes that ended is said as that and not as something that does not work. */
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h1400dp-xhdpi")
+    fun aYesThatEndedIsSaidWithTheTimeOfTheNextPage() {
+        val nowS = System.currentTimeMillis() / 1000
+        val words = drawn(trips(PlaceStep.LATER, from = null).let { it.copy(trips = it.trips.copy(visitAt = nowS - 7_200, asks = true, over = true)) }) { it.words() }
+        val at = formatEpoch(nowS + 79_200, kotlinx.datetime.TimeZone.currentSystemDefault(), "EEE d MMM HH:mm")
+        assertTrue(words.any { it.startsWith("There is no yes for trips any more") && at in it }, "$words")
+        assertFalse(words.any { "do not work" in it })
+    }
+
+    /** Only somebody who opened the page can have a yes there, so nobody else gets the button. */
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h1400dp-xhdpi")
+    fun aFullOrClosedDeskStillTakesAYesThatWasSaid() {
+        for (step in listOf(PlaceStep.FULL, PlaceStep.PAGE_CLOSED)) {
+            fun with(asks: Boolean) = trips(step, from = null).let { it.copy(trips = it.trips.copy(asks = asks, leaves = asks)) }
+            drawn(with(false)) { assertFalse("I said yes, go on" in it.words() || "Not now" in it.words(), "$step") }
+            actions.clear()
+            drawn(with(true)) {
+                assertTrue("Not now" in it.words())
+                tap(it, "I said yes, go on")
+            }
+            assertEquals(listOf<DeviceConfigAction>(DeviceConfigAction.TripsGoOn), actions)
+        }
+    }
+
+    /** With a time there nobody needs the page, so no answer has no button for it. */
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h1400dp-xhdpi")
+    fun noAnswerWithATimeOpensNoPage() {
+        val page = "Open the page again"
+        assertFalse(drawn(trips(PlaceStep.NO_ANSWER)) { page in it.words() })
+        assertTrue(drawn(trips(PlaceStep.NO_ANSWER, from = null).let { it.copy(trips = it.trips.copy(visitAt = System.currentTimeMillis() / 1000)) }) { page in it.words() })
+    }
+
     /** With no answer the card names the time of the next page only while that is ahead. */
     @Test
     @Config(qualifiers = "en-rUS-w411dp-h1400dp-xhdpi")
@@ -148,6 +234,9 @@ class PlaceBlockTest {
         val over = words(nowS - 90_000)
         assertFalse(over.any { "Please try again from" in it } || "Open the page again" in over, "$over")
         assertTrue("Try again" in over)
+        val trips = drawn(trips(PlaceStep.NO_ANSWER, from = null).let { it.copy(trips = it.trips.copy(visitAt = nowS - 90_000, asks = true, leaves = true)) }) { it.words() }
+        assertFalse(trips.any { "Please try again from" in it } || "Open the page again" in trips, "$trips")
+        assertTrue("Try again" in trips && "Not now" in trips)
     }
 
     @Test
@@ -167,5 +256,56 @@ class PlaceBlockTest {
         drawn(state(PlaceStep.NEEDS_BLUETOOTH, upload = DeviceUploadState())) { assertTrue(title in it.words()) }
         assertTrue(DeviceSection.Upload in state(PlaceStep.NEEDS_BLUETOOTH, upload = DeviceUploadState()).sections)
         assertFalse(DeviceSection.Upload in state(null, upload = DeviceUploadState()).sections)
+    }
+
+    private fun canTap(nodes: List<SemanticsNode>, words: String) =
+        nodes.single { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == words } && SemanticsActions.OnClick in node.config }.config.getOrNull(SemanticsProperties.Disabled) == null
+
+    /** The words follow the switch and the time, so none says that files go up while upload is off. */
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h1400dp-xhdpi")
+    fun theWordsFollowTheUploadAndTheTime() {
+        val now = System.currentTimeMillis() / 1000
+        fun says(state: DeviceConfigUiState, words: String) = drawn(state) { nodes -> nodes.words().any { words in it } }
+        fun with(step: PlaceStep, from: Long, on: Boolean) = trips(step, from).let { it.copy(trips = it.trips.copy(on = on)) }
+        assertTrue(says(with(PlaceStep.TRIPS_FIXED, now - 9_000, on = false), "upload is off, so no trip goes up"))
+        assertTrue(says(with(PlaceStep.TRIPS_FIXED, now - 9_000, on = true), "still go up"))
+        for (step in listOf(PlaceStep.TRIPS_ON, PlaceStep.TRIPS_FIXED)) {
+            assertTrue(says(with(step, now + 600, on = true), "Trips count from"), "$step")
+            assertFalse(says(with(step, now - 9_000, on = true), "Trips count from"), "$step")
+        }
+        assertTrue(says(with(PlaceStep.TRIPS_OFF, now + 600, on = false), "Trips count from"))
+        drawn(with(PlaceStep.TRIPS_OFF, now - 9_000, on = false)) { tap(it, "Turn upload on") }
+        assertEquals(listOf<DeviceConfigAction>(DeviceConfigAction.TripsMove), actions)
+    }
+
+    /** A Fixed sensor writes where it stood into its file of 15 minutes, so nobody can set it to Moving before that. */
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h1400dp-xhdpi")
+    fun theButtonForMovingWaitsForItsTime() {
+        val now = System.currentTimeMillis() / 1000
+        drawn(trips(PlaceStep.TRIPS_AGREED, now - 600)) { assertFalse(canTap(it, "Set to Moving now")) }
+        drawn(trips(PlaceStep.TRIPS_AGREED, now - 901)) {
+            assertTrue(canTap(it, "Set to Moving now"))
+            tap(it, "Set to Moving now")
+        }
+        assertEquals(listOf<DeviceConfigAction>(DeviceConfigAction.TripsMove), actions)
+        actions.clear()
+        drawn(trips(PlaceStep.OFFER)) { tap(it, "Open the page") }
+        assertIs<DeviceConfigAction.TripsOpenPage>(actions.single())
+        actions.clear()
+        drawn(trips(PlaceStep.PAGE)) { tap(it, "Not now") }
+        assertEquals(listOf<DeviceConfigAction>(DeviceConfigAction.TripsLeave), actions)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h1400dp-xhdpi")
+    fun aSensorWithAPublicPlaceIsToldThatItStays() {
+        val stays = "This sensor has a public place already"
+        drawn(trips(PlaceStep.OFFER, stays = true)) { nodes -> assertTrue(nodes.words().any { it.startsWith(stays) }) }
+        drawn(trips(PlaceStep.OFFER)) { nodes -> assertFalse(nodes.words().any { it.startsWith(stays) }) }
+        // A way under way to a place for a fixed sensor is the only one on the card.
+        drawn(trips(PlaceStep.OFFER).copy(place = HostedPlaceState(PlaceStep.PAGE, "0c13"))) { assertFalse("Public trips" in it.words()) }
+        assertTrue(DeviceSection.Upload in trips(PlaceStep.NEEDS_BLUETOOTH).copy(upload = DeviceUploadState()).sections)
     }
 }

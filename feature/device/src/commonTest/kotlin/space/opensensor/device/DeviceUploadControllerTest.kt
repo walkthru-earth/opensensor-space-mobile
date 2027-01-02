@@ -255,6 +255,15 @@ internal class UploadSource(transport: TransportKind = TransportKind.BLE, pair: 
         return answer.copy().takeUnless { peekRefused }
     }
 
+    /** How often the phone set the clock of the board, and whether the board takes that. */
+    var clockSets = 0
+    var takesClock = true
+
+    override suspend fun setClock(): Boolean {
+        if (takesClock) clockSets++
+        return takesClock
+    }
+
     /** Page 8 is read for its `gen` alone, and finds the link in use while [genPeeksRefused]. */
     var genPeeks = 0
     var genPeeksRefused = false

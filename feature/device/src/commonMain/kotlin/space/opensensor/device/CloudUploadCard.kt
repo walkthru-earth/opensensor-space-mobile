@@ -81,6 +81,7 @@ import space.opensensor.designsystem.rememberNowMillis
 import space.opensensor.device.resources.Res
 import space.opensensor.device.resources.lan_reconnect_ble
 import space.opensensor.device.resources.rotate_button
+import space.opensensor.device.resources.trips_not_taken
 import space.opensensor.device.resources.upload_ca_remove
 import space.opensensor.device.resources.upload_ca_removed
 import space.opensensor.device.resources.upload_ca_stored
@@ -261,7 +262,8 @@ private fun MovingNote(state: DeviceConfigUiState) {
     when {
         // The open form gives this reason itself.
         state.unplacedAtGateway -> if (state.upload.form == null) WarningNote(stringResource(refusalText(HostedRefusal.NO_RECEIVER)))
-        state.movingAtGateway -> WarningNote(stringResource(Res.string.upload_moving_hosted_note))
+        // With a yes to public trips the card says below what it means, and nobody has to ask first.
+        state.movingAtGateway && !state.trips.agreed -> WarningNote(stringResource(Res.string.upload_moving_hosted_note))
         state.mayUploadATrack -> WarningNote(stringResource(Res.string.upload_moving_note))
     }
 }
@@ -287,9 +289,10 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             title,
             info = InfoContent(title, stringResource(Res.string.upload_explain), stringResource(Res.string.upload_gap_effect), stringResource(Res.string.upload_key_advice), stringResource(Res.string.upload_keys_on_ble)),
         )
-        if (!upload.shown && state.place.step != null) {
+        if (!upload.shown && (state.place.step != null || state.trips.step != null)) {
             // The link is gone in the middle of the way to a place, which goes on with the next one.
             PlaceBlock(state, onAction)
+            TripsBlock(state, onAction)
             return@BrandCard
         }
         if (upload.supported != true) {
@@ -366,7 +369,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             }
             st.refused?.takeIf { it > 0 }?.let { refused ->
                 val count = refused.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                val words = pluralStringResource(Res.plurals.upload_refused, count, count)
+                val words = if (state.trips.agreed) stringResource(Res.string.trips_not_taken) else pluralStringResource(Res.plurals.upload_refused, count, count)
                 if (state.warnsOfRefused) WarningNote(words) else InfoNote(words)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (state.warnsOfRefused && state.refusedConfirmed != null) {
@@ -393,6 +396,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
         UploadResultLine(upload)
 
         PlaceBlock(state, onAction)
+        TripsBlock(state, onAction)
         val form = upload.form
         if (form == null) {
             Spacer(Modifier.height(12.dp))

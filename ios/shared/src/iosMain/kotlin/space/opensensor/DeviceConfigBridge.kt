@@ -285,6 +285,15 @@ internal class IosDeviceConfigSource(
         } finally { working.value = false }
     }
 
+    /** `SET_TIME` with the clock of this phone, also when the board has one. */
+    override suspend fun setClock(): Boolean {
+        if (state.syncBusy || working.value) throw IllegalStateException("link busy")
+        working.value = true
+        try {
+            return borrow { it.synchronizeClock() != null } ?: throw IllegalStateException("link busy")
+        } finally { working.value = false }
+    }
+
     override suspend fun readSite(): space.opensensor.model.ThingSite? {
         if (state.syncBusy) throw IllegalStateException("a sync holds the link")
         val result = borrow { it.getSite() ?: SITE_UNSUPPORTED } ?: throw IllegalStateException("link busy")

@@ -426,6 +426,7 @@ Other checks owed, with no open issue of their own.
      yes and come back. The app goes on with no tap and says that upload is on. A file arrives in the store for tests.
   8. **After the first file.** Open the card again. It shows the place and goes on with no old try. Then
      remove the sensor from the app and add it again. Turning upload off and on still works, as the sensor keeps its key.
+     The phone deletes its receipt with the sensor. So on one board do this step after the list for public trips below, which needs that receipt.
   9. **The app is deleted.** This deletes all readings on the phone, so do it only on a phone where that is fine, and always after
      the others, as the new install has no old receipt. Forget storage, open the page, delete the app and install it again. Set the level to
      Developer, choose the store for tests and open the card. It offers the place as for a new sensor and does not ask whether the person said yes.
@@ -433,6 +434,21 @@ Other checks owed, with no open issue of their own.
      reader checks the Arabic (`place_offer_title` to `place_on`) and the two parts about the service in
      [privacy-policy-ar.md](privacy-policy-ar.md), which are machine drafted.
   Record the date, commit, phone, board and firmware commit, and the result of each step. Turn upload off at the end.
+- **Before the button for public trips goes out.** Not run on any phone. Tests on a computer against a stand in for the desk only (`TripsControllerTest`, `PlaceBlockTest`).
+  Build with `OFFERS_TRIPS` on, by this line in a checkout of its own that nobody commits.
+  `sed -i 's/OFFERS_TRIPS: Boolean = false/OFFERS_TRIPS: Boolean = true/' feature/device/src/commonMain/kotlin/space/opensensor/device/HostedPlaces.kt`
+  The public network has no trips also then. Use a board with a GNSS receiver and firmware v0.3.0 or later, whose trips may all be public, choose the store for tests and pair over Bluetooth.
+  The app offers the same page for one hour and then again a day after it was opened first. So a new try on the same board with a page needs that hour or the next day.
+  1. **A board with no storage.** Open the page, say yes and come back. The card shows two times, upload is off and the sensor is still on Fixed.
+  2. **Too early.** *Set to Moving now* is off until the second time. Close the app and open it after that. It works, and upload turns on with it.
+  3. **The wait.** The card says until when the files wait, as no fault. A file of the trip arrives in the store on the day after the next one.
+  4. **A board with its place from this phone.** Turn upload off first. The card says that the old place stays public. The card then says that upload is off, and *Turn upload on* turns it on.
+  5. **Another phone.** It says that it did not set the sensor up and opens no page.
+  6. **The clock.** Set the time of the phone wrong by five minutes. The card says so and the sensor does not change.
+  7. **Back to Fixed.** The card says that trips on the card still go up.
+  8. **A lost link.** Carry the phone out of Bluetooth range right after the tap on *Set to Moving now*. Come back. The card says what the sensor does, and the next tap does the rest.
+  9. **A sensor that is on Moving already**, with no storage. After the yes the card says that upload is off. It turns on by a tap after the second time.
+  10. **The words** in English and Arabic at the largest text size. A native reader checks the Arabic (`trips_block_title` to `trips_held`).
 - Reconnect over Bluetooth on the Wi-Fi of the sensor, not run on any phone since the fix of 2027-01-01. One Android
   phone and one iPhone, each in the same Wi-Fi as the board and paired with it, Device settings open and the link shown
   as Wi-Fi.

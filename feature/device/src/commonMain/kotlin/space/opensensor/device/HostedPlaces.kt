@@ -17,6 +17,13 @@ import kotlin.io.encoding.Base64
  */
 const val OFFERS_HOSTED_PLACE: Boolean = true
 
+/**
+ * Whether the app offers public trips of a moving sensor, at the store for tests alone ([TripsController]). With false it
+ * asks the desk nothing about trips and shows nothing of it. The privacy policy does not name that request yet, so
+ * the owner decides this one too, with its sentences.
+ */
+const val OFFERS_TRIPS: Boolean = false
+
 private const val REGISTRY_DOCS = "https://github.com/walkthru-earth/opensensor-registry/blob/main/docs"
 
 /**
@@ -58,6 +65,9 @@ enum class HostedPlace(
     /** Where a person says yes and where the key comes from. */
     val desk: String = "https://$deskHost"
 
+    /** Only this desk has a page for trips. Nobody can open one for the public network yet. */
+    val takesTrips: Boolean get() = this == DEVELOPMENT
+
     /** The page of the store. */
     val storeUrl: String get() = "https://source.coop/$ACCOUNT/$product"
 
@@ -79,11 +89,11 @@ enum class HostedPlace(
     /**
      * The page where a person says yes, for the browser of the phone and never for a web view. It names neither the
      * sensor nor the receipt, only a SHA-256 over both and the [endOf] characters the app shows too. It still
-     * goes into no log and no message.
+     * goes into no log and no message. With [trips] it is the page with the notice for a sensor that moves.
      */
-    fun page(thing: String, receipt: PlaceReceipt, language: PlaceLanguage): String {
+    fun page(thing: String, receipt: PlaceReceipt, language: PlaceLanguage, trips: Boolean = false): String {
         val proof = ParquetVerify.sha256Hex("$thing.${receipt.text}".encodeToByteArray())
-        return "$desk${language.path}#proof=$proof&end=${endOf(thing)}&lang=${language.tag}"
+        return "$desk${language.path}${if (trips) "moving/" else ""}#proof=$proof&end=${endOf(thing)}&lang=${language.tag}"
     }
 
     companion object {

@@ -673,7 +673,7 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
 
 ### Cloud upload card
 
-- **Status.** Page 11 in words, with the state, until when files wait for a day that the store named (`wait_until`, in place of *Up to date* and never a warning), files waiting, last upload, last problem, next try, a neutral note when the store already has files with these names, which may be the same files, and a warning with the number of files the store does not accept (page 11 `refused`, absent on firmware v0.1.0), which *Got it* turns into a note until the number grows, with *Offer them once more*. While the card is on the screen it
+- **Status.** Page 11 in words, with the state, until when files wait for a day that the store named (`wait_until`, in place of *Up to date* and never a warning), files waiting, last upload, last problem, next try, a neutral note when the store already has files with these names, which may be the same files, and a warning with the number of files the store does not accept (page 11 `refused`, absent on firmware v0.1.0), which *Got it* turns into a note until the number grows, with *Offer them once more*. For a sensor with a yes for [public trips](devices-and-discovery.md#public-trips-with-nothing-typed) that is a note with no number from the start. While the card is on the screen it
   follows page 11 until the uploader rests ([devices-and-discovery.md](devices-and-discovery.md)). A SAS warns 14 days before its end. The count of
   uploaded files is from Detailed, and the error code and HTTP status at Developer.
 - **Upload files.** Turning it on reads the target and page 11 again. A target it cannot read turns nothing on. When `collection` is not `ok` it asks **Upload without a
@@ -708,6 +708,9 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
   while the storage form is open and stays when the link is lost. Coming back to the app goes on by itself. At the end it
   says that upload is on, that files already on the sensor go up too, and that the switch turns it off. [The steps and the
   rules](devices-and-discovery.md#a-place-with-nothing-typed).
+- **Public trips with nothing typed** (`TripsBlock`, off in the code). For a sensor with a GNSS receiver, at the store for tests. It works as the block above, with
+  words of its own. It shows from when on trips count and when the sensor may be carried, and *Set to Moving now* waits for that time. *Not now* leaves it.
+  After that it says whether upload is on, with *Turn upload on* when it is not, and how to stop. [The steps and the rules](devices-and-discovery.md#public-trips-with-nothing-typed).
 - **Public address** (`up.public_endpoint`) is where people read the files when that is not the endpoint. The form shows
   it only when page 9 has it, for other S3 at every level, for the other S3 presets from Detailed or once it is set. The
   card shows a stored one.

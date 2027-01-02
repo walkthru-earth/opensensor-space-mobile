@@ -32,7 +32,7 @@ class OkHttpJsonEngine internal constructor(private val client: OkHttpClient) : 
                             response.use {
                                 val source = it.body.source()
                                 if (source.request(HttpJsonEngine.MAX_BODY + 1)) throw bodyTooLarge(it.code, url, HttpJsonEngine.MAX_BODY)
-                                HttpJsonAnswer(it.code, source.buffer.readUtf8())
+                                HttpJsonAnswer(it.code, source.buffer.readUtf8(), it.header("Date"))
                             }
                         }
                         answer.fold({ continuation.resume(it) }, { continuation.resumeWithException(it) })

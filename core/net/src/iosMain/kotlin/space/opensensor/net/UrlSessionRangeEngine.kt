@@ -173,6 +173,7 @@ internal class BodyCollector(
                         contentRange = http.valueForHTTPHeaderField("Content-Range"),
                         cacheControl = http.valueForHTTPHeaderField("Cache-Control"),
                         body = if (count == body.size) body else body.copyOf(count),
+                        date = http.valueForHTTPHeaderField("Date"),
                     ),
                 )
             }

@@ -62,6 +62,20 @@ data class PlaceTry(val receipt: PlaceReceipt, val sent: Sent? = null, val done:
 data class PlaceMark(val place: HostedPlace, val gen: Long, val seen: PlaceTry.Sent)
 
 /**
+ * What this phone keeps of a yes to public trips. Trips count [from] then on, in Unix seconds, null while nobody heard it yet and after the
+ * yes ended. The answer of the desk always counts more.
+ */
+data class TripsNote(
+    val from: Long? = null,
+    /** The page is open and nobody heard yet what the person said there. */
+    val page: Boolean = false,
+    /** The sensor was on Moving with a yes. */
+    val moved: Boolean = false,
+    /** The key came by this yes and upload was not on since. So the tap that sets the sensor to Moving turns it on. */
+    val turnsOn: Boolean = false,
+)
+
+/**
  * What this phone keeps of a sensor and the two stores, over the [vault]. One try for each store, and the store that took
  * a file ([used]), which stays when the try is done. Until there is one, the times of the last file and test from
  * before the sensor was set up for a store ([marked]) are in its place.
@@ -105,6 +119,9 @@ class PlaceReceipts(private val vault: PlaceVault, private val random: () -> Byt
     /** Takes back the visit that [kept] had not yet, as nobody saw its page. */
     suspend fun noVisit(thing: String, place: HostedPlace, kept: PlaceTry) = change(thing, place) { it.copy(visits = if (it.done == kept.done) kept.visits else kept.visits.copy(count = 0)) }
 
+    /** The board has the key of the last visit ([PlaceVisits.got]). */
+    suspend fun arrived(thing: String, place: HostedPlace) = change(thing, place) { it.copy(visits = it.visits.copy(got = true)) }
+
     /** The one store where a try of [thing] is not done yet. Null for none, for both and when the store fails. */
     suspend fun tried(thing: String): HostedPlace? = HostedPlace.entries.filter { find(thing, it)?.kept?.done == false }.singleOrNull()
 
@@ -134,12 +151,38 @@ class PlaceReceipts(private val vault: PlaceVault, private val random: () -> Byt
         if (marked(thing) != null) quietly { vault.remove(usedName(thing)) }
     }
 
+    /**
+     * What the vault said. [note] is null for a sensor whose page for trips was never opened here. With [left] the person opened it and wants
+     * no trips, so the receipt there is no try to get a place either.
+     */
+    class Trips(val note: TripsNote?, val left: Boolean)
+
+    /** Null when the vault cannot be read. */
+    suspend fun trips(thing: String): Trips? = quietly {
+        val parts = vault.read(tripsName(thing)).orEmpty().split(' ')
+        val known = parts.size == 3 && parts[0] == FORM
+        val left = known && parts[2] == LEFT
+        Trips(if (known && !left) TripsNote(parts[1].toLongOrNull(), PAGE in parts[2], MOVED in parts[2], TURNS_ON in parts[2]) else null, left)
+    }
+
+    /** False when the vault did not take it. */
+    suspend fun keepTrips(thing: String, note: TripsNote): Boolean = quietly {
+        val marks = listOfNotNull(PAGE.takeIf { note.page }, MOVED.takeIf { note.moved }, TURNS_ON.takeIf { note.turnsOn }).joinToString("").ifEmpty { NONE }
+        vault.write(tripsName(thing), "$FORM ${note.from ?: NONE} $marks")
+    } != null
+
+    suspend fun leaveTrips(thing: String): Boolean = quietly { vault.write(tripsName(thing), "$FORM $NONE $LEFT") } != null
+
+    suspend fun dropTrips(thing: String): Boolean = quietly { vault.remove(tripsName(thing)) } != null
+
     /** The person removed the sensor from the app, or the board has a new ID, so nothing of it stays. False when something may be left. */
-    suspend fun forget(thing: String): Boolean = changes.withLock { (HostedPlace.entries.map { nameOf(thing, it) } + usedName(thing)).map { quietly { vault.remove(it) } != null }.all { it } }
+    suspend fun forget(thing: String): Boolean = changes.withLock { (HostedPlace.entries.map { nameOf(thing, it) } + usedName(thing) + tripsName(thing)).map { quietly { vault.remove(it) } != null }.all { it } }
 
     private fun nameOf(thing: String, place: HostedPlace) = if (place == HostedPlace.PRODUCTION) thing else "$thing ${place.product}"
 
     private fun usedName(thing: String) = "$thing store"
+
+    private fun tripsName(thing: String) = "$thing trips"
 
     /** An error of a store can hold what it was given, so none goes on. */
     private suspend fun <T : Any> quietly(block: suspend () -> T): T? = try {
@@ -152,9 +195,9 @@ class PlaceReceipts(private val vault: PlaceVault, private val random: () -> Byt
 
     private fun write(kept: PlaceTry): String = listOfNotNull(FORM, kept.receipt.text, kept.visits.takeIf { it != PlaceVisits() }?.let(::textOf), kept.sent?.let(::textOf), DONE.takeIf { kept.done }).joinToString(" ")
 
-    private fun textOf(visits: PlaceVisits): String = "$VISITS${visits.count},${if (visits.got) 1 else 0},${visits.at ?: NONE}"
+    private fun textOf(visits: PlaceVisits): String = "$VISITS${visits.count},${if (visits.got) 1 else 0},${visits.at ?: NONE},${visits.tripsAt ?: NONE}"
 
-    private fun visitsOf(text: String): PlaceVisits = text.removePrefix(VISITS).split(',').let { PlaceVisits(it.getOrNull(2)?.toLongOrNull(), it[0].toIntOrNull() ?: 0, it.getOrNull(1) == "1") }
+    private fun visitsOf(text: String): PlaceVisits = text.removePrefix(VISITS).split(',').let { PlaceVisits(it.getOrNull(2)?.toLongOrNull(), it[0].toIntOrNull() ?: 0, it.getOrNull(1) == "1", it.getOrNull(3)?.toLongOrNull()) }
 
     private fun textOf(sent: PlaceTry.Sent): String = "${sent.lastOk ?: NONE} ${sent.testAt ?: NONE}"
 
@@ -172,6 +215,12 @@ class PlaceReceipts(private val vault: PlaceVault, private val random: () -> Byt
         const val FORM = "1"
         const val NONE = "-"
         const val DONE = "done"
+
+        /** The marks of a [TripsNote], written one after the other. None of them is in [LEFT]. */
+        const val PAGE = "p"
+        const val MOVED = "m"
+        const val TURNS_ON = "u"
+        const val LEFT = "left"
 
         /** The start of the part with the visits. No receipt has this character. */
         const val VISITS = "~"

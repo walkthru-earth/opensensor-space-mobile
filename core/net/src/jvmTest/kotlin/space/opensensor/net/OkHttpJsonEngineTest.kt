@@ -43,8 +43,10 @@ class OkHttpJsonEngineTest {
 
     @Test
     fun withoutJsonItIsAPlainGet() = runBlocking<Unit> {
-        server.enqueue(MockResponse.Builder().body("{}").build())
-        assertEquals(200, engine.send(url("/v1/state"), null).status)
+        server.enqueue(MockResponse.Builder().addHeader("Date", "Sat, 02 Jan 2027 10:05:31 GMT").body("{}").build())
+        val answer = engine.send(url("/v1/state"), null)
+        assertEquals(200, answer.status)
+        assertEquals("Sat, 02 Jan 2027 10:05:31 GMT", answer.date)
         val request = server.takeRequest()
         assertEquals("GET", request.method)
         assertNull(request.headers["Content-Type"])

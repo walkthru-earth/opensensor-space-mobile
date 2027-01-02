@@ -847,7 +847,7 @@ The server side is the desk of walkthru-earth/opensensor-registry, and the part 
   Bluetooth, and waits up to 10 seconds for a link that comes back after the browser.
 - **A key for one sensor only.** The app looks at the Thing UUID of the link again right before each request that sets the place, and stops when
   it is another one. A new UUID on a link that stays ready also counts as a new sensor, so everything is read again.
-- **The receipt stays.** Only it shows later that this phone got the place, which a fixed sensor that starts to move will need. That page is not built yet.
+- **The receipt stays.** Only it shows later that this phone got the place, which a fixed sensor that [starts to move](#public-trips-with-nothing-typed) needs.
 - **The same receipt for each new try.** The app can be killed at any moment. With another receipt the desk gives no key
   for a day, so a store that cannot be read makes no new one.
 - **What is where.** The key is in memory from the answer until the board has it. The receipt is in the encrypted store and in
@@ -876,6 +876,49 @@ The server side is the desk of walkthru-earth/opensensor-registry, and the part 
 | The storage was forgotten after the first file | The receipt says that a file was sent, also after a restart of the board, when page 11 does not say it any more. The desk has no second key then, so the card shows no button and names hi@walkthru.earth |
 | The sensor has a place or is public already | The desk says `refused` and never why, so the sentence covers this too, for both stores |
 | The app was killed | The next time the card opens it goes on with the same receipt |
+
+#### Public trips with nothing typed
+
+Off in the code (`OFFERS_TRIPS`). Then the app asks nothing about trips and shows nothing of it. The privacy policy does not name the request
+`POST /v1/moving` yet, so the owner turns the constant on with its sentences. It is for the store for tests alone, as only that desk has a
+page for trips (`HostedPlace.takesTrips`), and that store can be chosen only at the Developer level.
+
+The contract is "A sensor that moves" in [`docs/desk.md`](https://github.com/walkthru-earth/opensensor-registry/blob/main/docs/desk.md)
+of walkthru-earth/opensensor-registry. `TripsController` follows it, and `TripsBlock` has the words. One way runs at a time, this one or the one for a fixed sensor.
+
+| | A sensor with no place | A sensor with its place from this phone |
+| --- | --- | --- |
+| Receipt | A new one, or the one that is there | The one that is there. Without it the card says that another phone did it |
+| Key | By the same yes. Upload stays off | None. The board keeps its key |
+| Turn upload on | With the tap that sets the sensor to Moving. When it did not come on, or was on and off again since, by a tap of its own | Only by a tap that says so. Else upload stays as the person left it |
+
+- **When it shows.** The desk says `open` for `moving`, page 1 has a GNSS receiver, page 9 has `public_endpoint`, and the board has no
+  target or the one of this store. The firmware has to wait for the day that the store names, which INFO tells by the image of the board
+  (`TripsFirmware`). For an older one the card asks for an update first.
+- **The yes.** The page has a notice of its own. The app writes no second one and opens no second question, as that yes is for exactly the
+  target that the board holds. The app reads it again right before it sets Moving.
+- **The time.** `POST /v1/moving` says from when on trips count, and the same again each time. The app keeps it with the receipt to show it.
+  Each tap on *Set to Moving now* asks again, as the answer of the desk counts more.
+- **The clock.** The phone has to be within 2 minutes of the header `date` of that answer, and then it sets the clock of the board. A file has the time
+  of the board in its name.
+- **The note of the phone** (`TripsNote`) has the time, whether the page is open, whether the sensor was on Moving with a yes, and whether the key came by this
+  way with its upload still to be turned on. It is written before each of these steps goes on, so the app can end at any moment. What the board says counts more.
+- **The words follow the switch.** Moving with upload off says that no trip goes up and has *Turn upload on*. That is also what a sensor shows that was on
+  Moving before the yes. When the link ends with that tap nobody knows whether the board took it, so the card names the link alone until the board is read again. When the time is still ahead, as after a second yes, the card says from when on trips count.
+- **Never by itself.** The button waits until 15 minutes after that time, as a Fixed sensor writes the place where it stood into its file of 15 minutes. Only a tap sets the sensor to Moving.
+- **The desk says no**, to the key or to the time. It never says why, so the card does what [the page for a fixed place](#a-place-with-nothing-typed) does (`PlaceVisits`).
+  The same page opens again for an hour, and the next visit comes a day after the last one began. The page for trips has a day of its own, and both pages
+  have one count for the sentence with hi@walkthru.earth. While a time is known and the board has its key there is no page.
+  When the desk is full or closed on that day, a person who opened the page before still gets *I said yes, go on*, as the desk can have a time that the phone never kept.
+- **Not now** ends it quietly. Nothing of trips shows after the hour until the next visit is due. One whose yes ended hears that alone, with the time of the next page.
+- **An error of the gateway** (`server` on page 11) means that the key is still good and a maintainer may hold the sensor, so the card says that it waits, and no page shows.
+- **A key that has ended** shows as that and not as a yes. Before the first file the page for trips brings the next one, by the same rule. Upload is then off again
+  until the tap. After a file no page comes back and the card names hi@walkthru.earth. A phone with no receipt says that another one set the sensor up.
+- **Files that the store refused.** With a yes the card says so as a plain note with no number and no warning, as files made while Moving before its time are among them. When their number on page 11 goes up the app asks the desk once, on Moving and on Fixed, and a no means that the yes has ended. An error of the gateway makes one such question too, as a hold refuses no file.
+- **To stop.** The card says that turning upload off stops it, and that Fixed alone does not, as trips on the card still go up. The app cannot end a yes.
+- **Nothing in a log** says that a sensor moves or from when on.
+
+A person who opened the page for a fixed place and did not go on keeps seeing that way, as the same receipt serves both. The one for trips shows once that place is set up, or while the sensor is on Moving.
 
 ### Reading the feed on the phone
 

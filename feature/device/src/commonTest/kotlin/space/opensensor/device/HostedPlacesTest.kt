@@ -59,6 +59,11 @@ class HostedPlacesTest {
         val english = HostedPlace.DEVELOPMENT.page(THING, receipt, PlaceLanguage.ENGLISH)
         assertTrue(english.startsWith("https://place-dev.opensensor.space/#proof=") && english.endsWith("&end=4000&lang=en"))
         assertFalse(THING in english || RECEIPT in english)
+        assertEquals(
+            "https://place-dev.opensensor.space/ar-EG/moving/#proof=bb8df6b0d537e83c96c590e49413eb1399215ddb9cf6f2ac17e43e4bf9217ab3&end=4000&lang=ar-EG",
+            HostedPlace.DEVELOPMENT.page(THING, receipt, PlaceLanguage.ARABIC, trips = true),
+        )
+        assertEquals(listOf(HostedPlace.DEVELOPMENT), HostedPlace.entries.filter { it.takesTrips })
         assertFailsWith<IllegalArgumentException> { PlaceReceipt.of(ByteArray(31)) }
         assertNull(PlaceReceipt.parse("$RECEIPT="))
     }
@@ -67,7 +72,7 @@ class HostedPlacesTest {
     fun nothingPrintsAReceiptOrAKey() {
         val key = PlaceKey(SECRET)
         val draft = HostedPlace.PRODUCTION.draft(THING).copy(secret = SECRET)
-        for (text in listOf("$receipt", "${PlaceTry(receipt)}", "$key", "${KeyAnswer.Given(key)}", "$draft", "${HostedPlaceState(PlaceStep.PAGE, "4000")}")) {
+        for (text in listOf("$receipt", "${PlaceTry(receipt)}", "$key", "${DeskAnswer.Given(key)}", "$draft", "${HostedPlaceState(PlaceStep.PAGE, "4000")}")) {
             assertFalse(RECEIPT in text || SECRET in text || THING in text, text)
         }
     }
@@ -85,7 +90,7 @@ class HostedPlacesTest {
     fun theDeskIsAskedForItsStateWithNothingInTheRequest() = runTest {
         val engine = Engine { HttpJsonAnswer(200, """{"state":"open"}""") }
         val desk = PlaceDesk(HostedPlace.PRODUCTION, engine)
-        assertEquals(DeskState.OPEN, desk.state())
+        assertEquals(DeskState.OPEN, desk.says().state)
         assertEquals(listOf<Pair<String, String?>>("https://place.opensensor.space/v1/state" to null), engine.sent)
         for ((status, body, state) in listOf(
             Triple(200, """{"state":"full"}""", DeskState.FULL),
@@ -98,31 +103,55 @@ class HostedPlacesTest {
             Triple(503, """{"error":"again"}""", DeskState.UNKNOWN),
         )) {
             engine.answer = { HttpJsonAnswer(status, body) }
-            assertEquals(state, desk.state(), body)
+            assertEquals(state, desk.says().state, body)
         }
         engine.answer = { throw HttpTransportException("down") }
-        assertEquals(DeskState.UNKNOWN, desk.state())
+        assertEquals(DeskState.UNKNOWN, desk.says().state)
     }
 
     @Test
     fun eachAnswerMeansWhatTheContractSays() = runTest {
         val engine = Engine { HttpJsonAnswer(200, """{"secret":"$SECRET"}""") }
         val desk = PlaceDesk(HostedPlace.DEVELOPMENT, engine)
-        assertEquals(SECRET, assertIs<KeyAnswer.Given>(desk.key(THING, receipt)).key.text)
+        assertEquals(SECRET, assertIs<DeskAnswer.Given<PlaceKey>>(desk.key(THING, receipt)).value.text)
         assertEquals(listOf<Pair<String, String?>>("https://place-dev.opensensor.space/v1/key" to """{"thing":"$THING","receipt":"$RECEIPT"}"""), engine.sent)
         for ((status, body, answer) in listOf(
-            Triple(403, """{"error":"refused"}""", KeyAnswer.Refused), Triple(400, """{"error":"input"}""", KeyAnswer.Wrong),
-            Triple(429, """{"error":"slow"}""", KeyAnswer.Slow), Triple(503, """{"error":"again"}""", KeyAnswer.Nothing),
+            Triple(403, """{"error":"refused"}""", DeskAnswer.Refused), Triple(400, """{"error":"input"}""", DeskAnswer.Wrong),
+            Triple(429, """{"error":"slow"}""", DeskAnswer.Slow), Triple(503, """{"error":"again"}""", DeskAnswer.None),
             // A page of Cloudflare or of a hotel, and answers that no version of the contract has.
-            Triple(403, "<html>", KeyAnswer.Nothing), Triple(403, """{"error":"origin"}""", KeyAnswer.Nothing), Triple(429, "error code: 1015", KeyAnswer.Nothing),
-            Triple(200, "{}", KeyAnswer.Nothing), Triple(200, """{"secret":""}""", KeyAnswer.Nothing), Triple(200, """{"secret":12345678}""", KeyAnswer.Nothing),
-            Triple(200, """{"secret":"with a\nline"}""", KeyAnswer.Nothing), Triple(302, "{}", KeyAnswer.Nothing),
+            Triple(403, "<html>", DeskAnswer.None), Triple(403, """{"error":"origin"}""", DeskAnswer.None), Triple(429, "error code: 1015", DeskAnswer.None),
+            Triple(200, "{}", DeskAnswer.None), Triple(200, """{"secret":""}""", DeskAnswer.None), Triple(200, """{"secret":12345678}""", DeskAnswer.None),
+            Triple(200, """{"secret":"with a\nline"}""", DeskAnswer.None), Triple(302, "{}", DeskAnswer.None),
         )) {
             engine.answer = { HttpJsonAnswer(status, body) }
             assertEquals(answer, desk.key(THING, receipt), "$status $body")
         }
         engine.answer = { throw IllegalStateException(RECEIPT) }
-        assertEquals(KeyAnswer.Nothing, desk.key(THING, receipt))
+        assertEquals(DeskAnswer.None, desk.key(THING, receipt))
+    }
+
+    @Test
+    fun theDeskSaysFromWhenOnTripsCount() = runTest {
+        val date = "Sat, 02 Jan 2027 10:05:31 GMT"
+        val engine = Engine { HttpJsonAnswer(200, """{"from":"2027-01-02T10:15:00Z"}""", date) }
+        val desk = PlaceDesk(HostedPlace.DEVELOPMENT, engine)
+        val yes = assertIs<DeskAnswer.Given<TripsYes>>(desk.moving(THING, receipt)).value
+        assertEquals(1_798_884_900L to 1_798_884_331L, yes.from to yes.at)
+        assertEquals(listOf<Pair<String, String?>>("https://place-dev.opensensor.space/v1/moving" to """{"thing":"$THING","receipt":"$RECEIPT"}"""), engine.sent)
+        for (from in listOf("2027-01-02T10:15:00.000Z", "2027-01-02T10:15:00+00:00", "2027-01-02", "2027-13-02T10:15:00Z", "")) {
+            engine.answer = { HttpJsonAnswer(200, """{"from":"$from"}""", date) }
+            assertEquals(DeskAnswer.None, desk.moving(THING, receipt), from)
+        }
+        for (clock in listOf(null, "", "2027-01-02T10:05:31Z")) {
+            engine.answer = { HttpJsonAnswer(200, """{"from":"2027-01-02T10:15:00Z"}""", clock) }
+            assertEquals(DeskAnswer.None, desk.moving(THING, receipt), "$clock")
+        }
+        engine.answer = { HttpJsonAnswer(403, """{"error":"refused"}""") }
+        assertEquals(DeskAnswer.Refused, desk.moving(THING, receipt))
+        engine.answer = { HttpJsonAnswer(200, """{"state":"closed","moving":"open"}""") }
+        assertEquals(DeskSays(DeskState.CLOSED, DeskState.OPEN), desk.says())
+        engine.answer = { HttpJsonAnswer(200, """{"state":"open"}""") }
+        assertEquals(DeskSays(DeskState.OPEN, DeskState.UNKNOWN), desk.says())
     }
 
     @Test
@@ -157,7 +186,7 @@ class HostedPlacesTest {
             assertTrue(receipts.keep(THING, HostedPlace.PRODUCTION, kept))
             assertEquals(kept, receipts.find(THING, HostedPlace.PRODUCTION)?.kept)
         }
-        for (visits in listOf(PlaceVisits(7), PlaceVisits(7, 3, got = true), PlaceVisits(null, 1))) {
+        for (visits in listOf(PlaceVisits(7), PlaceVisits(7, 3, got = true), PlaceVisits(7, 2, tripsAt = 9), PlaceVisits(null, 1, got = true, tripsAt = 9), PlaceVisits(null, 1))) {
             for (kept in listOf(checkNotNull(first).copy(visits = visits), first.copy(sent = PlaceTry.Sent(5, null), visits = visits), first.copy(sent = PlaceTry.Sent(5, 6), done = true, visits = visits))) {
                 assertTrue(receipts.keep(THING, HostedPlace.PRODUCTION, kept))
                 assertEquals(kept, receipts.find(THING, HostedPlace.PRODUCTION)?.kept)

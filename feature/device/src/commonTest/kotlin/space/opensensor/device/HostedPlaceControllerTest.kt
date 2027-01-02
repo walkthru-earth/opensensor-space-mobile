@@ -772,12 +772,6 @@ class HostedPlaceControllerTest {
         }
     }
 
-    /** The key of the board has ended. The board forgets that with the next commit. */
-    private fun UploadSource.keyEnds() {
-        status = status.copy(state = UploadState.STOPPED, err = UploadError.AUTH, code = "InvalidAccessKeyId")
-        afterWrite = { if (ConfigFields.UP_COMMIT in it) status = status.copy(state = UploadState.OFF, err = null, code = null) }
-    }
-
     /** Opens the page at [now], comes back and ends with the key on the board. */
     private fun TestScope.gets(c: DeviceConfigController) {
         c.page()
@@ -1259,4 +1253,10 @@ class HostedPlaceControllerTest {
         assertEquals(stored, source.target)
         assertEquals(emptyList(), source.sent)
     }
+}
+
+/** The key of the board has ended. The board forgets that with the next commit. */
+internal fun UploadSource.keyEnds() {
+    status = status.copy(state = UploadState.STOPPED, err = UploadError.AUTH, code = "InvalidAccessKeyId")
+    afterWrite = { if (ConfigFields.UP_COMMIT in it) status = status.copy(state = UploadState.OFF, err = null, code = null) }
 }

@@ -35,7 +35,7 @@ class UrlSessionJsonEngine internal constructor(private val session: NSURLSessio
             continuation.invokeOnCancellation { task.cancel() }
             task.resume()
         }
-        return HttpJsonAnswer(answer.status, answer.body.decodeToString())
+        return HttpJsonAnswer(answer.status, answer.body.decodeToString(), answer.date)
     }
 
     companion object {

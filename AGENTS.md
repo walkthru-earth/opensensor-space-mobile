@@ -49,7 +49,8 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
   turns all of them off (`docs/devices-and-discovery.md`). No analytics or accounts.
   The same switch turns off the two requests to the desk of Walkthru.Earth, which gives a Fixed sensor its place. The first asks
   only whether it is open. The second goes when the person comes back from its page, also without a yes, and holds the Thing UUID and the receipt. `OFFERS_HOSTED_PLACE` takes both
-  out of the app, and `PolicyHostsTest` ties it to the privacy policy.
+  out of the app, and `PolicyHostsTest` ties it to the privacy policy. `OFFERS_TRIPS` is off and keeps a third one out, which asks the desk for tests
+  from when on trips of a moving sensor count. The policy does not name it yet, so the owner turns it on with its sentences.
 - The phone uploads nothing itself. The board uploads (firmware pages 8 to 12), to the owner's own object
   storage or to a place that Walkthru.Earth runs at source.coop, which hosts the files, for an owner who has none. What is there is
   public under CC BY 4.0. The target is set and changed only from the Cloud upload card of that device's
@@ -61,7 +62,7 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
   request, and the board cannot refuse it (`docs/devices-and-discovery.md`). A hosted place is for sensors whose page 9 has `public_endpoint`, set to
   Fixed, or to Moving with a GNSS receiver. A moving sensor there needs one more yes, to the notice about its trips with its tick
   (`DeviceConfigDialog.PublishTrips`), on the tap on Moving and on every turn on and retry. One rule holds for both (`TripRule`). The target
-  is read at that tap and again after the yes, and a target that cannot be read sends nothing. The notice promises no hiding of a home area. `:core:thing` keeps
+  is read at that tap and again after the yes, and a target that cannot be read sends nothing. A yes on the page of the desk for trips counts as that one too, for exactly its target (`TripsController`). The notice promises no hiding of a home area. `:core:thing` keeps
   the gate for any publishing by the phone (`PublishGate`, `UploadConsent`), which clears nothing without the
   owner's consent for that Thing.
 - Write keys (`up.s3.key_id`, `up.s3.secret`, `up.sc.key`, `up.az.sas`) pass through the phone only on
