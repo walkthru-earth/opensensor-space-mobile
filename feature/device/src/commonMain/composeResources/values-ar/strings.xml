@@ -96,6 +96,8 @@
     <string name="wifi_ip">عنوان IP</string>
     <string name="wifi_join">الانضمام إلى %1$s</string>
     <string name="wifi_mac">MAC</string>
+    <string name="wifi_name_label">اسم الشبكة</string>
+    <string name="wifi_name_long">الاسم ده أطول من اسم أي شبكة</string>
     <string name="wifi_network">الشبكة</string>
     <plurals name="wifi_networks_found">
         <item quantity="zero">%1$d شبكة، الأقوى أولًا</item>
@@ -111,9 +113,11 @@
     <string name="wifi_on_idle">Wi-Fi مفعّل، غير متصل</string>
     <string name="wifi_open">مفتوحة</string>
     <string name="wifi_open_network">شبكة مفتوحة، بلا كلمة مرور.</string>
+    <string name="wifi_other_network">شبكة تانية</string>
     <string name="wifi_over_lan">قد يؤدي تغيير Wi-Fi إلى قطع اتصال Wi-Fi هذا.</string>
     <string name="wifi_passphrase">كلمة المرور</string>
     <string name="wifi_passphrase_label">كلمة المرور (حتى 63 حرفًا)</string>
+    <string name="wifi_psk_if_any">سيبها فاضية لو الشبكة مفتوحة</string>
     <string name="wifi_psk_open">لا يوجد، شبكة مفتوحة</string>
     <string name="wifi_psk_storage">تنتقل كلمة المرور عبر اتصال Bluetooth المشفّر. يحفظها المستشعر دون تشفير ولا يعرضها مرة أخرى أبدًا. الشبكات المخفية لا تظهر في القائمة.</string>
     <string name="wifi_psk_stored">محفوظة على الجهاز، ولا تُعرض أبدًا</string>
@@ -198,6 +202,7 @@
     <string name="location_mobility_title">التنقل</string>
     <string name="location_mobility_fixed">ثابت</string>
     <string name="location_mobility_moving">متنقل</string>
+    <string name="location_carried">الحساس ده بيتنقل معايا</string>
     <string name="location_mobility_info">الثابت يبقى في المنطقة التي تختارها. المتنقل يأخذ منطقته من GPS الخاص به في كل قراءة. لا يضيف الهاتف أي موقع أبدًا. أي تغيير يبدأ ملفًا جديدًا.</string>
     <string name="location_moving_upload_title">التغيير إلى متنقل؟</string>
     <string name="location_moving_upload_confirm">أثناء تشغيل الرفع السحابي، يرفع المستشعر المنطقة من GPS الخاص به لكل قراءة مع وقتها. يمكن أن يُظهر ذلك أين كان شخص ما ومتى، ولا يمكن استرجاع الملفات من حاوية عامة.</string>
@@ -222,7 +227,7 @@
     <string name="location_moving_no_gnss">لا يحتوي هذا المستشعر على GPS، لذلك لا تحمل قراءاته أي موقع</string>
     <string name="location_use_gnss">استخدام GPS المستشعر</string>
     <string name="location_cell_change">القراءات الجديدة تستخدم المنطقة الجديدة. الملفات السابقة تحتفظ بالقديمة، ويبدأ ملف جديد.</string>
-    <string name="board_settings_title">إعدادات المستشعر</string>
+    <string name="board_settings_title">إعدادات تانية</string>
     <string name="board_save">الحفظ على الجهاز</string>
     <string name="board_saved">حُفظ على الجهاز</string>
     <string name="board_not_confirmed">لم يؤكد الجهاز كل القيم</string>
@@ -471,6 +476,9 @@
     <string name="publish_copy">نسخ ملف الملخص</string>
     <string name="publish_copied">اتنسخ</string>
     <string name="publish_partial">الحساس بيضيف التواريخ والمنطقة والأعمدة.</string>
+    <string name="registry_hint">عشان الحساس يتضاف للقايمة العامة بتاعة الشبكة، ابعته للسجل. فيه حد بيراجع كل حساس قبل ما يتضاف. الاستمارة بتفتح في المتصفح وبتطلب العنوان ده. لازم أي حد يقدر يفتح العنوان، فالأحسن تجربه في المتصفح الأول.</string>
+    <string name="registry_copy">نسخ العنوان</string>
+    <string name="registry_open">فتح الاستمارة</string>
     <string name="publish_no_provider">الحساس مش هينشر ملخص دلوقتي. ناقص الجهة في كارت بيانات الموقع.</string>
     <string name="publish_no_host_url">الحساس مش هينشر ملخص دلوقتي. ناقص رابط الموقع أو الصفحة على الإنترنت في كارت بيانات الموقع، أو رابط مستضيف البيانات في إعدادات التخزين.</string>
     <string name="publish_no_source_url">الحساس مش هينشر ملخص دلوقتي. التخزين ده نسخة من مصدر تاني. ناقص رابط البيانات الأصلية في إعدادات التخزين.</string>

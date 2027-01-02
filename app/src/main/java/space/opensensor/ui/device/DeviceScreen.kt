@@ -140,17 +140,20 @@ fun DeviceScreen(
                 item(key = "name") {
                     SensorNameCard(extras.naming, state.name, onEdit = { onAction(DeviceAction.EditName(it)) }, onSave = { onAction(DeviceAction.SaveName) })
                 }
-                item(key = "info") {
-                    DeviceInfoCard(
-                        name = state.name,
-                        info = state.info,
-                        connection = state.connection,
-                        transport = state.transport,
-                        endpoint = state.endpoint,
-                        configReadAtEpochMs = state.config?.atEpochMs,
-                        level = state.detailLevel,
-                        pairingRepair = BleConnectionFailure.needsPairingRepair(state.connection),
-                    )
+                // Simple has the name in the top bar and how it is connected in the banner.
+                if (state.detailLevel.detailed) {
+                    item(key = "info") {
+                        DeviceInfoCard(
+                            name = state.name,
+                            info = state.info,
+                            connection = state.connection,
+                            transport = state.transport,
+                            endpoint = state.endpoint,
+                            configReadAtEpochMs = state.config?.atEpochMs,
+                            level = state.detailLevel,
+                            pairingRepair = BleConnectionFailure.needsPairingRepair(state.connection),
+                        )
+                    }
                 }
                 item(key = "autosync") {
                     AutoSyncCard(

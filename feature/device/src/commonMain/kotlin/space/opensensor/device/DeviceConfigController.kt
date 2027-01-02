@@ -51,7 +51,6 @@ import space.opensensor.data.protocol.ThingMobility
 import space.opensensor.data.protocol.UploadDraft
 import space.opensensor.data.protocol.UploadField
 import space.opensensor.data.protocol.UploadTarget
-import space.opensensor.data.protocol.WifiState
 import space.opensensor.data.sync.GpsFollower
 import space.opensensor.data.sync.GpsSight
 import space.opensensor.data.sync.GpsSights
@@ -270,6 +269,8 @@ class DeviceConfigController(
 
     private val forms = combine(location, site, board, phoneFix, upload.state, ::Forms)
 
+    private val wifi = WifiFollower(scope, source) { _notices.tryEmit(DeviceConfigNotice.WifiStillJoining) }
+
     /** A store that cannot be read counts as nothing confirmed, so at worst the warning shows once more. */
     @OptIn(ExperimentalCoroutinesApi::class)
     private val refusedConfirmed: Flow<RefusedConfirmed?> = source.snapshot.map { it.address }.distinctUntilChanged().flatMapLatest { address ->
@@ -282,10 +283,10 @@ class DeviceConfigController(
         },
         refusedConfirmed,
         sights,
-        combine(placeState, tripsState, ::Pair),
+        combine(placeState, tripsState, wifi.joining, ::Triple),
         stores.state,
-    ) { drawn, confirmed, seen, (place, trips), _ ->
-        drawn.copy(place = place, trips = trips, stores = stores.of(drawn.snapshot.info?.thing), refusedConfirmed = confirmed?.at(drawn.upload.stored?.gen), gps = drawn.snapshot.info?.thing?.let(seen::get))
+    ) { drawn, confirmed, seen, (place, trips, joining), _ ->
+        drawn.copy(joiningWifi = joining, place = place, trips = trips, stores = stores.of(drawn.snapshot.info?.thing), refusedConfirmed = confirmed?.at(drawn.upload.stored?.gen), gps = drawn.snapshot.info?.thing?.let(seen::get))
     }.stateIn(scope, SharingStarted.Eagerly, DeviceConfigUiState(source.snapshot.value))
 
     /** Keeps the GPS line up to date, and the cell the area map offers from the same read. */
@@ -325,6 +326,7 @@ class DeviceConfigController(
                 .distinctUntilChanged().collectLatest { thing ->
                     val ready = thing != null
                     linkEpoch++
+                    wifi.drop()
                     countryJob?.cancel()
                     countryJob = null
                     location.value = DeviceLocationState()
@@ -362,25 +364,6 @@ class DeviceConfigController(
                     .distinctUntilChanged()
                     .collect { unread -> if (unread) source.refreshConfig() }
             }
-        }
-        // While the sensor reports Wi-Fi `connecting` on a ready link, read the config every 3 s for
-        // up to a minute, so the card shows the join as it happens. Stops when the screen goes. A join
-        // still running after the last read says so once, the card keeps the last state.
-        scope.launch {
-            source.snapshot.map { it.config?.config?.wifi?.wifiState == WifiState.CONNECTING && it.connection.isReady }
-                .distinctUntilChanged()
-                .collectLatest { polling ->
-                    if (polling) {
-                        repeat(WIFI_POLL_ATTEMPTS) {
-                            delay(WIFI_POLL_MS)
-                            source.refreshConfig()
-                        }
-                        delay(WIFI_POLL_MS)
-                        if (source.snapshot.value.config?.config?.wifi?.wifiState == WifiState.CONNECTING) {
-                            _notices.tryEmit(DeviceConfigNotice.WifiStillJoining)
-                        }
-                    }
-                }
         }
     }
 
@@ -1049,8 +1032,9 @@ class DeviceConfigController(
     }
 
     fun setWifiOn(on: Boolean) {
-        if (now.canEdit && now.snapshot.config?.config?.wifi != null) {
-            apply(if (on) ConfigChange.WIFI_ON else ConfigChange.WIFI_OFF) { wifiOn(on) }
+        val stored = now.snapshot.config?.config?.wifi
+        if (now.canEdit && stored != null) {
+            apply(if (on) ConfigChange.WIFI_ON else ConfigChange.WIFI_OFF, before = { wifi.saving(join = on && !stored.ssid.isNullOrEmpty()) }) { wifiOn(on) }
         }
     }
 
@@ -1063,12 +1047,15 @@ class DeviceConfigController(
     /** SSID and passphrase in one `SET_CONFIG`, Wi-Fi on. An open network sends an empty passphrase. */
     fun joinWifi(join: WifiJoin) {
         if (!now.canEdit) return
-        apply(ConfigChange.WIFI_SENT) {
+        apply(ConfigChange.WIFI_SENT, before = { wifi.saving(join = true) }) {
             wifiSsid(join.ssid)
             wifiPsk(if (join.open) "" else join.psk)
             wifiOn(true)
         }
     }
+
+    /** The Wi-Fi page of setup is on the screen, see [WifiFollower]. */
+    internal fun watchWifi(on: Boolean) = wifi.watch(on)
 
     fun setLanOn(on: Boolean) {
         if (now.canEdit && now.snapshot.config?.config?.lan != null) {
@@ -1244,13 +1231,15 @@ class DeviceConfigController(
 
     fun turnOffUploadCreateOnly() = upload.turnOffCreateOnly()
 
-    private fun apply(change: ConfigChange, block: ConfigPatch.Builder.() -> Unit) {
+    /** [before] runs once [block] made a patch that may go out. */
+    private fun apply(change: ConfigChange, before: () -> Unit = {}, block: ConfigPatch.Builder.() -> Unit) {
         val patch = try {
             ConfigPatch.build(block)
         } catch (e: ConfigValidationException) {
             _notices.tryEmit(DeviceConfigNotice.Problem(e.problem))
             return
         }
+        before()
         source.applyConfig(patch, change)
     }
 
@@ -1263,9 +1252,6 @@ class DeviceConfigController(
 
         /** The longest phone fix the picker waits for before it says the fix failed. */
         const val FIX_TIMEOUT_MS = 25_000L
-
-        const val WIFI_POLL_MS = 3_000L
-        const val WIFI_POLL_ATTEMPTS = 20
 
         /** The only module the sticker card saves today. The others are listed but not supported. */
         const val SUPPORTED_MODEL = "PMS5003T"

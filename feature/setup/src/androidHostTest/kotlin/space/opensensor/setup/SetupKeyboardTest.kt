@@ -130,15 +130,18 @@ class SetupKeyboardTest {
     @Test
     fun theName() = step(StepId.NAME) { keyboard -> type(0, keyboard) }
 
+    /**
+     * The password stands in a sheet of its own, which `WifiJoinSheetTest` of the Wi-Fi card holds above the keyboard. Here
+     * "Go on without Wi-Fi" is the longest word of the bar, and Next keeps its own beside it or below it.
+     */
     @Test
-    fun theWifiPassword() = step(StepId("wifi")) { keyboard ->
-        fun network() = nodes(merged = true).firstOrNull { node ->
-            node.config.contains(SemanticsActions.OnClick) && node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == NETWORK }
+    fun theBarOfTheWifiPageShowsEachWordWhole() = step(StepId("wifi")) {
+        for (words in listOf(setOf("Back", "رجوع"), setOf("Go on without Wi-Fi", "كمّل من غير Wi-Fi"), setOf("Next", "التالي"))) {
+            val text = nodes().single { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text in words } }
+            assertSeen(text)
+            assertEquals(emptyList(), cutTexts().filter { cut -> words.any { "'$it'" in cut } })
         }
-        while (network() == null) assertTrue(scroll(40f), "the network is not on the page")
-        network()?.config?.get(SemanticsActions.OnClick)?.action?.invoke()
-        settle()
-        type(0, keyboard)
+        assertSeen(next())
     }
 
     @Test

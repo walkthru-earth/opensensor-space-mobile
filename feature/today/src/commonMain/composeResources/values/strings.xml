@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="today_thing_short">ID %1$s…</string>
-    <string name="nav_device_settings">Device settings</string>
-    <string name="station_more">More</string>
-    <string name="station_more_info">History and Files read what this phone keeps, so they open without the sensor nearby. The gear at the top opens Device settings.</string>
+    <string name="station_away_note">History and Files also open without the sensor nearby.</string>
     <string name="station_history">History</string>
     <string name="station_files">Files</string>
     <string name="flush">Finalize buffered rows</string>
@@ -23,6 +21,10 @@
     <string name="now_nowcast_note">The US EPA NowCast of the last 12 hourly means, weighted towards the latest hours.</string>
     <string name="now_nowcast_note_simple">A mean of the last 12 hours that leans on the latest ones.</string>
     <string name="now_live_value">Live %1$s</string>
+    <string name="kept_not_connected">Not connected. Go near the sensor and tap Reconnect.</string>
+    <string name="kept_time_unknown">Age not known</string>
+    <string name="kept_none">No readings on this phone yet.</string>
+    <string name="kept_quarter">Average of 15 minutes</string>
     <string name="now_unrated_simple">This reading looks off, so it is not rated.</string>
     <string name="now_sensor_name">Sensor %1$s</string>
     <string name="now_sample_number">sample %1$d</string>
@@ -129,7 +131,7 @@
     <string name="storage_failed">Storage stopped writing after an error. New rows are not being saved.</string>
     <string name="storage_degraded">The card is degraded. Replace it soon.</string>
     <string name="storage_full">The card is full. New rows are not being saved.</string>
-    <string name="device_title">Device</string>
+    <string name="device_title">About this sensor</string>
     <string name="device_connected_over">Connected over %1$s</string>
     <string name="device_firmware">firmware</string>
     <string name="device_protocol">protocol</string>
@@ -163,6 +165,7 @@
     <string name="today_forget">Forget sensor</string>
     <string name="today_forget_title">Forget %1$s?</string>
     <string name="today_forget_body">Removes it from this app. Collected files stay. To unpair it fully, also forget it in Bluetooth settings on your phone.</string>
+    <string name="today_forget_goes_on">Only this phone forgets it. The sensor keeps its place, its Wi-Fi and its other settings. If its upload is on, it goes on uploading.</string>
     <string name="today_forget_bond_ios">iOS keeps the Bluetooth pairing. Remove it in Settings, Bluetooth.</string>
     <string name="today_forget_button">Forget sensor</string>
     <string name="today_forget_unnamed">this sensor</string>

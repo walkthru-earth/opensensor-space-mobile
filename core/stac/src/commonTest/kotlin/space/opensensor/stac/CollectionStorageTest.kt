@@ -15,6 +15,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * One upload target of each kind and what the board's Collection says for it. [glob] is the start of
@@ -106,6 +107,53 @@ class CollectionStorageTest {
         assertEquals("http://192.168.1.20:9000", platform("http://192.168.1.20:9000", S3Style.PATH))
         assertEquals("http://192.168.1.20:443", platform("http://192.168.1.20:443", S3Style.PATH))
         assertEquals("https://minio.example.org:80", platform("https://minio.example.org:80", S3Style.PATH))
+    }
+
+    /** What the registry takes in `collection` (`schema/entry.schema.json` of walkthru-earth/opensensor-registry). */
+    private val entry = Regex("""^https://[A-Za-z0-9.-]+(:[0-9]+)?/([^\s?#@\\<>"]+/)?collection\.json$""")
+
+    @Test
+    fun eachTargetPeopleCanReadHasTheAddressTheRegistryTakes() {
+        val thing = "3f2b9c1e-6a7d-4e58-9b1c-2d4f6a8e0c13"
+        val address = FirmwareStorageCases.cases.associate { it.name to CollectionStorage.address(it.target, thing) }
+        val file = "thing=$thing/collection.json"
+        assertEquals(
+            mapOf(
+                "s3 aws" to "https://osu-air.s3.af-south-1.amazonaws.com/$file",
+                "waveshare" to "https://cairo-bike-sensor.s3.eu-central-1.amazonaws.com/opensensor/$file",
+                "s3 generic with region" to "https://minio.example.org:9000/cairo-bike/opensensor/things/$file",
+                // No TLS.
+                "s3 generic bucket host" to null,
+                "s3 gcs" to "https://storage.googleapis.com/ridge-air/air/$file",
+                "cores3" to "https://data.source.coop/walkthru-earth/opensensor-space/$file",
+                "sourcecoop with prefix" to "https://data.source.coop/walkthru-earth/opensensor-space/ghana/2026/$file",
+                "crowpanel" to "https://ridgeairdata.blob.core.windows.net/opensensor/$file",
+                "azure with prefix" to "https://ridgeairdata.blob.core.windows.net/opensensor/v1/air/$file",
+            ),
+            address,
+        )
+        address.values.filterNotNull().forEach { assertTrue(entry.matches(it), it) }
+    }
+
+    @Test
+    fun theAddressIsTheOnePeopleReadAt() {
+        fun address(endpoint: String, public: String, bucket: String = "my-org", style: S3Style = S3Style.PATH) = CollectionStorage.address(
+            UploadTarget(
+                kind = UploadKind.S3,
+                s3 = S3Target(flavor = S3Flavor.GENERIC, region = "", bucket = bucket, style = style),
+                endpoint = endpoint,
+                publicEndpoint = public,
+                prefix = "air",
+            ),
+            "t",
+        )
+        assertEquals("https://read.example.org/my-org/air/thing=t/collection.json", address("https://upload.example.org", "https://read.example.org", style = S3Style.VIRTUAL))
+        assertEquals("https://my-org.objects.example.org/air/thing=t/collection.json", address("https://objects.example.org", "", style = S3Style.VIRTUAL))
+        assertNull(address("https://objects.example.org", "", bucket = "my.org", style = S3Style.VIRTUAL))
+        // The upload address of R2 never answers without a key.
+        assertNull(address("https://0123.r2.cloudflarestorage.com", ""))
+        assertEquals("https://read.example.org/my-org/air/thing=t/collection.json", address("https://0123.r2.cloudflarestorage.com", "https://read.example.org"))
+        assertNull(CollectionStorage.address(UploadTarget(), "t"))
     }
 
     /** The accepted generic targets of stac-opensensor `fixtures/upload-targets.json` with a public endpoint (770f0886). */

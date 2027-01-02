@@ -387,6 +387,15 @@ internal fun FollowUpload(onAction: (DeviceConfigAction) -> Unit) {
     }
 }
 
+/** Goes on reading the Wi-Fi state while the sensor is not connected, for the page of setup where Next waits for it. */
+@Composable
+fun FollowWifi(controller: DeviceConfigController) {
+    LifecycleStartEffect(controller) {
+        controller.watchWifi(true)
+        onStopOrDispose { controller.watchWifi(false) }
+    }
+}
+
 /**
  * The controller's open confirmation and its notices, for a platform screen that draws its own list.
  * The snackbar's Bluetooth reconnect runs [reconnectOverBluetooth].

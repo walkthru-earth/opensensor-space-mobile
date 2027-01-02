@@ -422,8 +422,11 @@ internal fun MetricHeroCard(
                         BodyText(mood.comparisonText(), style = MaterialTheme.typography.bodySmall, color = quiet, modifier = Modifier.weight(1f))
                     }
                 }
-                Spacer(Modifier.height(12.dp))
-                BodyText(stringResource(heroLineRes(mood, level)), style = MaterialTheme.typography.bodyLarge)
+                // What to do is for the air now, so an old reading says none of it.
+                if (fresh) {
+                    Spacer(Modifier.height(12.dp))
+                    BodyText(stringResource(heroLineRes(mood, level)), style = MaterialTheme.typography.bodyLarge)
+                }
             } else if (reading is NowReading.Reading) {
                 // Simple leaves the step of a flagged live value out, the number still shows as measured.
                 Spacer(Modifier.height(16.dp))

@@ -17,6 +17,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import space.opensensor.data.DeviceMessage
+import space.opensensor.data.WifiScanState
 import space.opensensor.data.ble.ConfigSnapshot
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.TransportKind
@@ -38,6 +39,7 @@ import space.opensensor.data.protocol.SetupAck
 import space.opensensor.data.protocol.ThingConfig
 import space.opensensor.data.protocol.ThingMobility
 import space.opensensor.data.protocol.WifiConfig
+import space.opensensor.data.protocol.WifiState
 import space.opensensor.data.sync.GpsSights
 import space.opensensor.data.sync.GpsState
 import space.opensensor.model.ConfigApplies
@@ -200,13 +202,25 @@ private class FakeSource(
         return siteAnswer
     }
 
+    /** What a read finds, one state for each read and the last one again. Empty is a read without an answer. */
+    val wifiReads = ArrayDeque<String>()
+
+    /** The state that the board answers a save with. Null is a save that the board refuses. */
+    var wifiOnSave: String? = null
+    private var reads = 1L
+    private fun answer(wifiState: String) {
+        snapshot.value = snapshot.value.copy(config = config(wifiState).copy(atEpochMs = ++reads))
+    }
+
     override fun refreshConfig() {
         calls += "refresh"
+        if (wifiReads.isNotEmpty()) answer(if (wifiReads.size > 1) wifiReads.removeFirst() else wifiReads.first())
     }
 
     override fun applyConfig(patch: ConfigPatch, change: DeviceMessage.ConfigChange) {
         calls += "set $change ${patch.describe()}"
         wire += patch.encode()
+        wifiOnSave?.let(::answer)
     }
 
     override fun reboot() {
@@ -485,10 +499,10 @@ class DeviceConfigControllerTest {
         val source = FakeSource()
         controller(source)
         source.snapshot.value = source.snapshot.value.copy(config = config(wifiState = "connecting"))
-        advanceTimeBy(DeviceConfigController.WIFI_POLL_MS * 2 + 1)
+        advanceTimeBy(WifiFollower.QUICK_MS * 2 + 1)
         assertEquals(listOf("refresh", "refresh"), source.calls)
         source.snapshot.value = source.snapshot.value.copy(config = config(wifiState = "connected"))
-        advanceTimeBy(DeviceConfigController.WIFI_POLL_MS * 5)
+        advanceTimeBy(WifiFollower.QUICK_MS * 5)
         assertEquals(2, source.calls.size)
     }
 
@@ -497,8 +511,8 @@ class DeviceConfigControllerTest {
         val source = FakeSource()
         controller(source)
         source.snapshot.value = source.snapshot.value.copy(config = config(wifiState = "connecting"))
-        advanceTimeBy(DeviceConfigController.WIFI_POLL_MS * (DeviceConfigController.WIFI_POLL_ATTEMPTS + 5))
-        assertEquals(DeviceConfigController.WIFI_POLL_ATTEMPTS, source.calls.size)
+        advanceTimeBy(WifiFollower.QUICK_MS * (WifiFollower.QUICK_READS + 5))
+        assertEquals(WifiFollower.QUICK_READS, source.calls.size)
     }
 
     @Test
@@ -507,8 +521,121 @@ class DeviceConfigControllerTest {
         val c = controller(source)
         val notices = collectNotices(c)
         source.snapshot.value = source.snapshot.value.copy(config = config(wifiState = "connecting"))
-        advanceTimeBy(DeviceConfigController.WIFI_POLL_MS * (DeviceConfigController.WIFI_POLL_ATTEMPTS + 5))
+        advanceTimeBy(WifiFollower.QUICK_MS * (WifiFollower.QUICK_READS + 5))
         assertEquals(listOf<DeviceConfigNotice>(DeviceConfigNotice.WifiStillJoining), notices)
+    }
+
+    private fun joined(before: String, vararg reads: String) = FakeSource().apply {
+        snapshot.value = snapshot.value.copy(config = config(before))
+        wifiOnSave = before
+        wifiReads += reads
+    }
+
+    @Test
+    fun theAnswerToAJoinHoldsTheOldStateAndIsNotBelieved() = runTest {
+        for (old in listOf("off", "failed", "connected")) {
+            val source = joined(old, "connecting", "connected")
+            val c = controller(source)
+            runCurrent()
+            c.joinWifi(WifiJoin("home", SECRET_PSK, open = false))
+            runCurrent()
+            assertEquals(WifiState.CONNECTING, c.state.value.wifiState, "after $old")
+            advanceTimeBy(WifiFollower.QUICK_MS + 1)
+            assertEquals(WifiState.CONNECTING, c.state.value.wifiState, "read once after $old")
+            assertFalse(c.state.value.joiningWifi)
+            advanceTimeBy(WifiFollower.QUICK_MS + 1)
+            assertEquals(WifiState.CONNECTED, c.state.value.wifiState, "read twice after $old")
+        }
+    }
+
+    @Test
+    fun aWrongPasswordIsToldAfterAnAnswerThatSaidConnected() = runTest {
+        val source = joined("connected", "failed")
+        val c = controller(source)
+        runCurrent()
+        c.joinWifi(WifiJoin("home", SECRET_PSK, open = false))
+        advanceTimeBy(WifiFollower.QUICK_MS + 1)
+        assertEquals(WifiState.FAILED, c.state.value.wifiState)
+    }
+
+    @Test
+    fun aRefusedJoinShowsTheStateFromBefore() = runTest {
+        val source = FakeSource()
+        val c = controller(source)
+        runCurrent()
+        c.joinWifi(WifiJoin("home", SECRET_PSK, open = false))
+        runCurrent()
+        source.snapshot.value = source.snapshot.value.copy(busy = true)
+        runCurrent()
+        assertEquals(WifiState.CONNECTING, c.state.value.wifiState)
+        source.snapshot.value = source.snapshot.value.copy(busy = false)
+        runCurrent()
+        assertEquals(WifiState.OFF, c.state.value.wifiState)
+    }
+
+    @Test
+    fun aLostLinkEndsTheWaitForAJoin() = runTest {
+        val source = joined("off", "connecting")
+        val c = controller(source)
+        runCurrent()
+        c.joinWifi(WifiJoin("home", SECRET_PSK, open = false))
+        runCurrent()
+        source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Disconnected)
+        runCurrent()
+        assertFalse(c.state.value.joiningWifi)
+        advanceTimeBy(WifiFollower.SLOW_MS * 3)
+        assertEquals(0, source.calls.count { it == "refresh" })
+    }
+
+    @Test
+    fun switchingWifiOffReadsAgainToo() = runTest {
+        val source = joined("connected", "off")
+        val c = controller(source)
+        runCurrent()
+        c.setWifiOn(false)
+        runCurrent()
+        assertFalse(c.state.value.joiningWifi)
+        advanceTimeBy(WifiFollower.QUICK_MS + 1)
+        assertEquals(WifiState.OFF, c.state.value.wifiState)
+    }
+
+    @Test
+    fun theWifiPageGoesOnReadingAfterAFailureUntilTheSensorIsConnected() = runTest {
+        val source = joined("failed", "failed", "failed", "connected")
+        val c = controller(source)
+        advanceTimeBy(WifiFollower.SLOW_MS * 3)
+        assertEquals(0, source.calls.size, "nobody is on the page")
+        c.watchWifi(true)
+        advanceTimeBy(WifiFollower.SLOW_MS * 3 + 1)
+        assertEquals(WifiState.CONNECTED, c.state.value.wifiState)
+        advanceTimeBy(WifiFollower.SLOW_MS * 3)
+        assertEquals(3, source.calls.size)
+    }
+
+    @Test
+    fun theWifiPageGoesOnReadingASlowJoin() = runTest {
+        val source = joined("connecting", "connecting")
+        val c = controller(source)
+        c.watchWifi(true)
+        advanceTimeBy(WifiFollower.QUICK_MS * (WifiFollower.QUICK_READS + 1) + 1)
+        val quick = source.calls.size
+        advanceTimeBy(WifiFollower.SLOW_MS * 2)
+        assertEquals(quick + 2, source.calls.size)
+        c.watchWifi(false)
+        advanceTimeBy(WifiFollower.SLOW_MS * 2)
+        assertEquals(quick + 2, source.calls.size)
+    }
+
+    @Test
+    fun noReadMeetsACommandOrASearch() = runTest {
+        val source = joined("failed", "failed")
+        source.snapshot.value = source.snapshot.value.copy(busy = true)
+        val c = controller(source)
+        c.watchWifi(true)
+        advanceTimeBy(WifiFollower.SLOW_MS * 2)
+        source.snapshot.value = source.snapshot.value.copy(busy = false, wifiScan = WifiScanState.Scanning)
+        advanceTimeBy(WifiFollower.SLOW_MS * 2)
+        assertEquals(0, source.calls.size)
     }
 
     @Test

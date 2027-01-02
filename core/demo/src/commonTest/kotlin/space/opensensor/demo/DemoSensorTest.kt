@@ -1,6 +1,7 @@
 package space.opensensor.demo
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -72,6 +73,25 @@ class DemoSensorTest {
         assertContentEquals(wanted.bytes, bytes)
         assertEquals(opened.crc32, ParquetVerify.crc32(bytes))
         assertTrue(ParquetVerify.hasMagic(bytes))
+    }
+
+    @Test
+    fun aJoinIsAnsweredWithTheStateFromBeforeIt() = runTest {
+        val session = open(sensor(), backgroundScope)
+        val before = assertNotNull(session.getConfig().config.wifi)
+        val answer = session.setConfig(
+            ConfigPatch.build {
+                wifiSsid("nowhere")
+                wifiPsk("wrong-password")
+                wifiOn(true)
+            },
+        )
+        assertEquals("nowhere", answer.config.wifi?.ssid)
+        assertEquals(before.state, answer.config.wifi?.state)
+        delay(200)
+        assertEquals("connecting", session.getConfig().config.wifi?.state)
+        delay(3_000)
+        assertEquals("failed", session.getConfig().config.wifi?.state)
     }
 
     @Test

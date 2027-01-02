@@ -10,7 +10,7 @@
     <string name="nav_disconnect">قطع الاتصال</string>
     <string name="nav_debug">تصحيح الأخطاء</string>
     <string name="action_reconnect">إعادة الاتصال</string>
-    <string name="device_screen_title">الجهاز</string>
+    <string name="device_screen_title">إعدادات الحساس</string>
     <string name="device_refresh">تحديث الإعدادات</string>
     <string name="device_unnamed">جهاز بلا اسم</string>
     <string name="action_cancel">إلغاء</string>

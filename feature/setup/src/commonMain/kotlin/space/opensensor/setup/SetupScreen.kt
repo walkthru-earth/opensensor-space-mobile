@@ -4,8 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.sync.PlanStepKind
@@ -73,6 +77,7 @@ import space.opensensor.device.DeviceLocationResult
 import space.opensensor.device.DeviceSiteForm
 import space.opensensor.device.DeviceSiteResult
 import space.opensensor.device.FirmwareGuideLink
+import space.opensensor.device.FollowWifi
 import space.opensensor.device.GenericFieldsForm
 import space.opensensor.device.PairingCard
 import space.opensensor.device.ReconnectOverBluetooth
@@ -86,7 +91,6 @@ import space.opensensor.setup.resources.Res
 import space.opensensor.setup.resources.setup_ack_failed
 import space.opensensor.setup.resources.setup_added
 import space.opensensor.setup.resources.setup_back
-import space.opensensor.setup.resources.setup_board_title
 import space.opensensor.setup.resources.setup_bonds_title
 import space.opensensor.setup.resources.setup_close
 import space.opensensor.setup.resources.setup_done_open
@@ -106,7 +110,6 @@ import space.opensensor.setup.resources.setup_leave_body_again
 import space.opensensor.setup.resources.setup_leave_body_settings
 import space.opensensor.setup.resources.setup_leave_title
 import space.opensensor.setup.resources.setup_location_needed
-import space.opensensor.setup.resources.setup_name_label
 import space.opensensor.setup.resources.setup_next
 import space.opensensor.setup.resources.setup_pairing
 import space.opensensor.setup.resources.setup_pin_ready
@@ -117,7 +120,9 @@ import space.opensensor.setup.resources.setup_title
 import space.opensensor.setup.resources.setup_unsupported
 import space.opensensor.setup.resources.setup_waiting
 import space.opensensor.setup.resources.setup_wifi_title
+import space.opensensor.setup.resources.setup_without_wifi
 import space.opensensor.strings.resources.action_try_again
+import space.opensensor.strings.resources.device_screen_title
 import space.opensensor.strings.resources.msg_pairing_timed_out
 import space.opensensor.strings.resources.sensor_name_note
 import space.opensensor.strings.resources.sensor_name_title
@@ -158,6 +163,7 @@ fun SetupScreen(
     )
     // The snackbar's Bluetooth reconnect goes through the platform route too, which asks for Bluetooth.
     if (config != null) DeviceConfigEffects(config, snackbar) { onConfigAction(DeviceConfigAction.ReconnectOverBluetooth) }
+    if (config != null && s.step?.id == StepId.WIFI) FollowWifi(config)
     val configState = config?.state?.collectAsState()?.value
     // The plan follows the board's confirmed page 1 and its template, never an unsaved draft. Page 1
     // can be read before pairing ends, so pairing hands the plan over again.
@@ -230,7 +236,7 @@ private fun pageTitleRes(s: SetupUiState): StringResource = when (val page = s.p
     SetupPage.Done -> Res.string.setup_done_title
     is SetupPage.Step -> when {
         s.step?.kind == PlanStepKind.UNSUPPORTED -> Res.string.setup_title
-        s.step?.kind == PlanStepKind.GENERIC -> Res.string.setup_board_title
+        s.step?.kind == PlanStepKind.GENERIC -> SharedRes.string.device_screen_title
         else -> when (page.id) {
             StepId.NAME -> SharedRes.string.sensor_name_title
             StepId.LOCATION, StepId.MOBILITY -> SharedRes.string.word_location
@@ -257,12 +263,12 @@ private fun LazyListScope.stepItems(
         step?.kind == PlanStepKind.GENERIC -> configItem(config) { state -> GenericFieldsForm(state, step.fields, onConfigAction) }
         id == StepId.NAME -> item(key = "name") { NameCard(s, controller) }
         s.drawsAreaMap -> {
-            configItem(config) { state -> DeviceLocationForm(state, onConfigAction) }
+            configItem(config) { state -> DeviceLocationForm(state, onConfigAction, inSetup = true) }
             val unsaved = config?.location?.unsaved == true
             if (unsaved || (step?.required == true && !step.satisfied)) item(key = "location-needed") { InfoNote(stringResource(Res.string.setup_location_needed)) }
         }
         id == StepId.SITE -> configItem(config) { state -> DeviceSiteForm(state, onConfigAction, showSave = false) }
-        id == StepId.WIFI -> configItem(config) { state -> WifiForm(state, onConfigAction) }
+        id == StepId.WIFI -> readyItem(config) { state -> WifiForm(state, onConfigAction) }
         id == StepId.PAIRING -> readyItem(config) { state ->
             PairingCard(state, onSave = { onConfigAction(DeviceConfigAction.SavePairing(it)) }, onReboot = { onConfigAction(DeviceConfigAction.RequestReboot) })
         }
@@ -366,7 +372,7 @@ private fun NameCard(s: SetupUiState, controller: SetupController) {
         OutlinedTextField(
             value = s.nickname,
             onValueChange = controller::setNickname,
-            label = { Text(stringResource(Res.string.setup_name_label)) },
+            label = { Text(title) },
             placeholder = s.sensorName?.let { name -> { Text(name) } },
             singleLine = true,
             isError = !s.nicknameValid,
@@ -397,7 +403,7 @@ private fun LazyListScope.readyItem(state: DeviceConfigUiState?, content: @Compo
 }
 
 /**
- * Join over Bluetooth, the same card as Device settings. Wi-Fi sync stays on by itself. A setup
+ * Join over Bluetooth, the same card as Device settings, which looks for networks by itself here. Wi-Fi sync stays on by itself. A setup
  * whose link runs on Wi-Fi gets a way back to Bluetooth, since the passphrase goes over Bluetooth only.
  */
 @Composable
@@ -409,6 +415,7 @@ private fun WifiForm(state: DeviceConfigUiState, onAction: (DeviceConfigAction) 
             onScan = { onAction(DeviceConfigAction.ScanWifi) },
             onClearScan = { onAction(DeviceConfigAction.ClearWifiScan) },
             onJoin = { onAction(DeviceConfigAction.JoinWifi(it)) },
+            findsByItself = true,
         )
         ReconnectOverBluetooth(state, onReconnectBle = { onAction(DeviceConfigAction.ReconnectOverBluetooth) })
     }
@@ -422,20 +429,28 @@ private fun DoneCard(s: SetupUiState, onOpenSensor: (String) -> Unit) {
     }
 }
 
+/** How long Next and Skip wait for a command that runs, longer than a search for networks. */
+private const val FREE_MS = 10_000L
+
 /**
  * Back, Skip and Next. Next on a page with unsaved values is the explicit save. Site sends its keys
  * in their own `SET_CONFIG` and a board step its declared keys, and the page moves on once the board
  * confirms them and keeps the step's bit. The location page is the exception. Only the area map's
  * Save sends an area, so the page holds while the drafted area or country is unsaved. Skip sends only
  * the bit, and is off while a save runs. A bit the sensor did not confirm says so above the buttons,
- * and Retry sends only the bit again. Next and Retry ask [mayAdvance] before they send and [mayMoveOn]
+ * and Retry sends only the bit again. On the Wi-Fi page Next waits for the join and Skip says that it goes on
+ * without Wi-Fi ([waitsForWifi]). Next and Retry ask [mayAdvance] before they send and [mayMoveOn]
  * before the page moves on. An unsupported required step offers Leave, setup stays pending until the
  * app is updated.
  */
 @Composable
 private fun SetupNav(s: SetupUiState, config: DeviceConfigUiState?, controller: SetupController, device: DeviceConfigController?) {
     if (s.page == SetupPage.Find) return
-    val ack: suspend (Collection<StepId>) -> Boolean = { ids -> device?.ackSetup(ids) ?: false }
+    val ack: suspend (Collection<StepId>) -> Boolean = { ids ->
+        // The Wi-Fi page looks for networks and reads the state of a join by itself, so a tap can meet a short command.
+        withTimeoutOrNull(FREE_MS) { device?.state?.first { !it.ready || !it.snapshot.busy } }
+        device?.ackSetup(ids) ?: false
+    }
     val step = s.step
     val site = config?.site
     val savesSite = step?.id == StepId.SITE && site?.dirty == true
@@ -444,6 +459,7 @@ private fun SetupNav(s: SetupUiState, config: DeviceConfigUiState?, controller: 
     val forms = SetupForms.of(config)
     val liveForms = { SetupForms.of(device?.state?.value) }
     val mayLeave = mayAdvance(s, forms)
+    val needsWifi = waitsForWifi(s, forms)
     // A bar with its own ground, or the words of a long page show through Back, Skip and a Next that waits.
     Column(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).navigationBarsPadding().pageSides().padding(vertical = 8.dp),
@@ -462,19 +478,19 @@ private fun SetupNav(s: SetupUiState, config: DeviceConfigUiState?, controller: 
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val buttons: @Composable RowScope.() -> Unit = buttons@{
             if (s.canGoBack) {
                 TextButton(onClick = controller::back, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.setup_back)) }
             }
             Spacer(Modifier.weight(1f))
             if (step?.skippable == true) {
                 TextButton(onClick = { controller.skip(ack, liveForms) }, enabled = s.canSkip && !forms.working, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(Res.string.setup_skip))
+                    Text(stringResource(if (needsWifi) Res.string.setup_without_wifi else Res.string.setup_skip))
                 }
             }
             if (step?.kind == PlanStepKind.UNSUPPORTED) {
                 PillButton(stringResource(Res.string.setup_leave), onClick = controller::finish)
-                return@Row
+                return@buttons
             }
             val canSave = when {
                 savesSite -> config?.canSaveSite == true
@@ -491,8 +507,15 @@ private fun SetupNav(s: SetupUiState, config: DeviceConfigUiState?, controller: 
                     }
                 },
                 // Next also sends, so it waits for the link and for a form it saves to be savable.
-                enabled = mayLeave && config?.snapshot?.busy != true && canSave,
+                enabled = mayLeave && !needsWifi && config?.snapshot?.busy != true && canSave,
             )
+        }
+        // "Go on without Wi-Fi" leaves no room for Next on a small phone, so Next takes the next line there. The other pages
+        // keep one line, as a field above the keyboard needs the height.
+        if (needsWifi) {
+            FlowRow(Modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) { buttons() }
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), content = buttons)
         }
     }
 }

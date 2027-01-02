@@ -19,10 +19,13 @@ import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.S3Flavor
 import space.opensensor.data.protocol.S3Style
 import space.opensensor.data.protocol.S3Target
+import space.opensensor.data.protocol.SourceCoopTarget
 import space.opensensor.data.protocol.ThingMobility
 import space.opensensor.data.protocol.UploadDraft
 import space.opensensor.data.protocol.UploadField
 import space.opensensor.data.protocol.UploadKind
+import space.opensensor.data.protocol.UploadState
+import space.opensensor.data.protocol.UploadStatus
 import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.device.resources.Res
 import space.opensensor.device.resources.publish_no_host_url
@@ -97,6 +100,32 @@ class PublishPreviewTest {
         }
         val typing = base.copy(site = base.site.copy(draft = SITE.copy(title = "typed")))
         assertEquals(base.publishPreviewInputs, typing.publishPreviewInputs, "a draft must not rebuild the preview")
+    }
+
+    @Test
+    fun theRegistryHintComesAfterTheFirstUploadToAnOwnStore() {
+        val sent = UploadStatus(state = UploadState.IDLE, collection = CollectionState.OK, lastOk = 1_790_000_000)
+        val base = state().let { it.copy(upload = it.upload.copy(status = sent)) }
+        assertEquals("https://osu-air.s3.eu-central-1.amazonaws.com/dev/thing=$THING/collection.json", base.registryAddress)
+        for ((name, other) in mapOf(
+            "nothing uploaded" to base.copy(upload = base.upload.copy(status = sent.copy(lastOk = null))),
+            "no Collection" to base.copy(upload = base.upload.copy(status = sent.copy(collection = CollectionState.NO_PROVIDER))),
+            "no status" to base.copy(upload = base.upload.copy(status = null)),
+            "an old read" to base.copy(upload = base.upload.copy(stale = true)),
+            "no target" to base.copy(upload = base.upload.copy(stored = null)),
+            // A place of Walkthru.Earth has its own way to the list.
+            "a hosted place" to base.copy(
+                upload = base.upload.copy(
+                    stored = TARGET.copy(kind = UploadKind.SOURCE_COOP, kindText = "sourcecoop", s3 = null, sourceCoop = SourceCoopTarget(account = "walkthru-earth", product = "opensensor-space")),
+                ),
+            ),
+            // The app does not propose to lead everybody to the trips of a person.
+            "moving" to base.copy(location = base.location.copy(mobility = ThingMobility.MOVING)),
+            "mobility not known" to base.copy(location = base.location.copy(mobility = null)),
+            "no Thing" to base.copy(snapshot = base.snapshot.copy(info = null)),
+        )) {
+            assertNull(other.registryAddress, name)
+        }
     }
 
     @Test

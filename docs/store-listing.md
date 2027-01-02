@@ -320,7 +320,7 @@ None exists yet. Make each one in English and in Arabic, from the release that i
 | 4 | History, Week | The chart of one measurement | Yes |
 | 5 | Add sensor, Location | The area map with one area picked, in a public place | Yes |
 | 6 | Files | The list with every file synced | Yes |
-| 7 | Device settings | Auto-sync and Wi-Fi in words | Yes |
+| 7 | Sensor settings | Auto-sync and Wi-Fi in words | Yes |
 | 8 | Settings, dark theme | Detail level, units and the public sensors switch | No |
 
 | Store | Number | Size in pixels, upright | Also needed |
@@ -343,7 +343,7 @@ None exists yet. Make each one in English and in Arabic, from the release that i
 | Pairing code, setup steps, area of 0.74 km², moving sensor with GPS | [screens.md](screens.md), [device-location.md](device-location.md), `location_info`, `location_mobility_info` in `feature/device` |
 | Copy over Bluetooth or Wi-Fi, checks, no delete on the sensor | [sync-engine.md](sync-engine.md), [AGENTS.md](../AGENTS.md), Contract and archive |
 | Auto-sync off at first, in the background when the phone allows | `KnownDevice.autoSync`, [background-sync.md](background-sync.md) |
-| Live readings, History by day, week, month and year, saved readings, detail levels | [screens.md](screens.md), `station_more_info` in `feature/today` |
+| Live readings, History by day, week, month and year, saved readings, detail levels | [screens.md](screens.md), `station_away_note` in `feature/today` |
 | Zip, daily files, the question before a track is shared | [screens.md](screens.md#export) |
 | No account, no ads, no upload by the phone, location, the switch | [privacy-policy.md](privacy-policy.md) |
 | Moving to a new phone, on some phones | [privacy-policy.md](privacy-policy.md). Only the transfer between Android phones copies the files and the sensor records (`data_extraction_rules.xml`). An iPhone leaves both out of its backup (`IosFiles.kt`, `IosAppDatabase.kt`) |

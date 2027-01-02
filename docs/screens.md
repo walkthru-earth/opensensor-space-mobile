@@ -48,8 +48,8 @@ after an earlier tap on Scan. The web app opens on Discover, or on the page its 
   cell sheet returns to peek, through a `NavigationBackHandler`
   in the shared `DiscoverScreen` that wins over the shell's.
 - A sensor opens on its Station page (`TodayScreen`), the hub of that sensor. The gear in its
-  header opens Device settings, and a **More** card at the end opens History and Files at every
-  level and Debug at Developer. Each opens over the page that asks for it (`TabNavigator.open`), so Back always returns
+  header opens **Sensor settings**, which these documents call Device settings, and the rows at the end open History and Files
+  at every level and Debug at Developer. They have no heading, and while the sensor is away a line says that both open without it. Each opens over the page that asks for it (`TabNavigator.open`), so Back always returns
   to the Station page, and the back arrow of the Station page returns to My devices. The bottom
   bar stays visible with My devices selected.
 - A page opens another one only while it is itself on top. It still takes taps while the next page slides in, so
@@ -69,7 +69,7 @@ after an earlier tap on Scan. The web app opens on Discover, or on the page its 
   "Sensor settings" without one, and its action keys always confirm first. A required step
   this app cannot draw says to update the app and offers Leave. Location has no Skip on a fixed
   Thing. Mobility has no page of its own when Location is planned, the Location page shows the
-  Fixed or Moving choice. Its area is picked on the full screen area map, the same one Device
+  Fixed or Moving choice, or at Simple on a board with no receiver the line *I carry this sensor with me*. Its area is picked on the full screen area map, the same one Device
   settings opens ([device-location.md](device-location.md)), and Moving needs no cell
   ([device-location.md](device-location.md#mobility-and-gnss)). Next waits until the sensor confirms
   a saved H3 cell or Moving. Only the area map's Save sends an area, so while the drafted area or
@@ -80,7 +80,8 @@ after an earlier tap on Scan. The web app opens on Discover, or on the page its 
   the Location step while it shows does not open the way. Next, Retry and Skip stay off while a form
   sends. Next on Site or a board step saves the changed values and moves on once the sensor confirms
   them. Next and Skip then set the step's bit in `thing.setup_ack` and move on only once the sensor
-  reads it back. When it does not, the page says the sensor did not confirm the
+  reads it back. The Wi-Fi page looks for networks by itself, Next waits there until the sensor is on a network, and Skip
+  reads *Go on without Wi-Fi* until then (`waitsForWifi`). When the sensor does not read a bit back, the page says the sensor did not confirm the
   step and Retry sends only the bit again. A setup left before the sensor has what it needs resumes at the
   first step not done. What is left after that, such as Wi-Fi, is in Device settings. When Android ended the app during a setup, the wizard takes up the
   sensor it had paired (`SetupStart`). When it had shown a step, it goes on at the first one not done, also when the sensor has what it needs
@@ -375,8 +376,9 @@ The other Android hosts are `DebugScreen.kt`, `HistoryScreen.kt`, `SettingsScree
 `ScanScreen.kt`. The Android host of the shared Auto-sync card, which adds
 wake when nearby, is in `ui/device/cards/`. Previews in
 `ui/device/ScreenPreviews.kt` render light and dark at Simple and Developer from fake state.
-The Wi-Fi `connecting` poll lives in the shared `DeviceConfigController`, and the reads that follow an upload in its
-`DeviceUploadController`. Capability questions (sensor sticker,
+The board answers a join with the Wi-Fi state from before it, so `WifiFollower` of the shared `DeviceConfigController`
+always reads again after one, and goes on reading on the Wi-Fi page of setup until the sensor is connected. The reads that
+follow an upload live in its `DeviceUploadController`. Capability questions (sensor sticker,
 LIVE, configurable) come from `DeviceCapabilities.from(info)` in
 `:core:history` `commonMain`, never from schema strings in the UI. The 1 Hz clock is read only
 by leaf texts (`TickingText`, `FreshnessLabel`), and the hero uses `rememberIsFresh`, which
@@ -413,7 +415,8 @@ The Station page of one sensor, shared by both apps.
 - The particle cards also need the sample to carry the status column that gates PM2.5, or PM2.5 itself,
   even as null, on a board whose template names no status. A status that is not valid hides every PM
   value of its sensor. Without a status each value stands on its own.
-- Before INFO arrives the live card waits quietly. INFO with a dictionary that no verified template
+- A sensor that is away shows the last reading this phone has, and not a card that waits (`KeptReadingCard`). See the hero below.
+- Before INFO arrives over an open link the live card waits quietly. INFO with a dictionary that no verified template
   matches shows "This app version cannot read live values from this sensor yet". Sync still works.
 - The capabilities of the Thing pick the `FamilyPresenter`, which draws the hero and names the family's
   cards (`HeroRegistry`). The air one is for a Thing whose LIVE shows PM2.5. Any other Thing gets
@@ -437,6 +440,12 @@ The Station page of one sensor, shared by both apps.
 
 **Hero (`MetricHeroCard`, `NowReading`)**
 
+- Without a live sample the hero is the newest 15 minutes of the archive on this phone, the same reading as the own pin of
+  Discover (`LatestReadings`), with its age. It is told as the past: the peacock sleeps, and there is no advice, only the name of the
+  mood. With nothing linked or trying to link it says "Not connected" and how new readings come, in place of the banner. After a link that failed the banner gives the reason and the card adds nothing. A reading with a time more than 15 minutes ahead of the phone has no age, as a clock was wrong. A phone that has none says so. After a link
+  closed, the newer of the last live sample and the archive shows (`TodayUiState.showsKept`). Today so far reads the
+  archive of the saved Thing then too (`KeptThing`), and the board and storage cards leave until the sensor was read once.
+- Only a fresh reading has a line of advice. An old one keeps its number, its age and the name of its mood.
 - On an air board it shows the EPA NowCast of the last 12 whole UTC hours of the phone archive
   (`pm25NowCast`, corrected PM2.5 first, then raw) once two of the three latest hours are there. Until
   then it shows the live value, corrected from the live CF=1 value and RH when RH is valid, else the raw
@@ -511,7 +520,7 @@ none for 15 minutes also gets the hint about the antenna and the sky.
 **Header and link**
 
 - The back arrow returns to My devices and keeps the connection. **Disconnect** closes only this sensor.
-- **Forget** is in the header menu, needs no link and asks first. Android keeps the system bond. iOS
+- **Forget** is in the header menu, needs no link and asks first. The question says that only this phone forgets the sensor, and that an upload that is on goes on. Android keeps the system bond. iOS
   removes the app record and the Keychain Wi-Fi access and says the bond is removed in iOS Settings. Both
   keep the files on the phone.
 - iOS reads INFO, STATUS and LIVE over an authenticated LAN session when there is one, prefers it for Sync,
@@ -635,7 +644,8 @@ zip of the derived daily files. Every level has it. Exports only read the archiv
 
 ### Device settings page
 
-After the name, the Android page has a device card and the Auto-sync card, and the iOS page the Auto-sync switch
+After the name, the Android page has a device card from Detailed on, which at Simple would only repeat the top bar, and the
+Auto-sync card, and the iOS page the Auto-sync switch
 of a known sensor. Both then draw the same cards from `:feature:device`.
 
 **The name card (`SensorNameCard`)** comes first on both phones, at every level and without a link. It changes the
@@ -656,7 +666,7 @@ shows only after a change, and an empty field brings back the name of the sensor
   is Developer only.
 - `sensor` adds the sticker card from Detailed, on a board with sensor identity.
 - Any other section is a `GenericFieldsForm` of its page 7 keys with *Save on device*, titled with its
-  template `label` in the app language, or **Sensor settings**. A section with no key the app may show is
+  template `label` in the app language, or **More settings**. A section with no key the app may show is
   left out.
 - Cloud upload comes last, at every level, when the board answers page 8 or that read failed. With a stored
   target the Location and site card shows even when no template declares it, unless the firmware has no site keys.
@@ -683,12 +693,13 @@ shows only after a change, and an empty field brings back the name of the sensor
 - **Auto-sync** is a switch per sensor. On Android it also has the line about waking when nearby at every level,
   with *Set up wake when nearby* (one system dialog, a Bluetooth session is dropped for it and restored) and
   *Turn off*. The Bluetooth line is from Detailed and the Wi-Fi token line at Developer.
-- **Location and site** has Fixed or Moving where the firmware reports it, the area, and the country, filled
+- **Location and site** has Fixed or Moving where the firmware reports it, at Simple only on a board that has a receiver or is set to Moving, the area, and the country, filled
   offline when empty and editable from Detailed. On firmware with site keys it adds the owner name,
   organisation, link, description and deployment ID with **Save site**. Without them it is **Location**
   ([device-location.md](device-location.md)).
-- **Wi-Fi** has the radio switch, the state in words, *Scan networks*, the hidden passphrase and *Save and
-  connect*. Detailed adds the network name, the IP address and whether a passphrase is stored. Developer adds
+- **Wi-Fi** has the radio switch, the state in words and *Find networks*. A tap on a network opens a sheet above
+  the keyboard with the hidden passphrase and *Save and connect* (`WifiJoinSheet`). *Another network* at the end of
+  the list asks for the name too, for a network that hides its name. Detailed adds the network name, the IP address and whether a passphrase is stored. Developer adds
   RSSI, MAC, and the security and channel of each network. While the sensor joins, the page reads the state
   every 3 seconds for up to a minute, so there is no Check again button.
 - **Bluetooth pairing** has Random code, Fixed PIN and No code, with their descriptions in the info sheet. The
@@ -777,6 +788,11 @@ a board and keep its settings.
 - **What the sensor will publish** is read only and shows while the form is closed. It lists the facts of the Thing
   Collection the board will write from the saved site and target, with *Show the summary file* and *Copy the summary
   file*. When the board will refuse, it says why instead, unless the card already does.
+  After the first upload of a Fixed sensor to a storage of its owner it also says how the sensor comes on the public list of
+  the network, and that somebody checks each sensor before it is added. It promises no map, since the page of the registry is a table
+  and Discover reads OpenAQ only. *Open the form* opens the form of the registry in the browser, and it shows the address of the Collection, which
+  *Copy the address* copies (`registryAddress`, `CollectionStorage.address`). The app sends nothing for it, and it cannot tell
+  whether the address opens without a key, so the words ask the person to try it. A moving sensor does not get the proposal.
 
 ### Settings page
 

@@ -533,22 +533,24 @@ class DemoSensor(
         return null
     }
 
-    /** Off, connecting, then connected (or failed for an unknown SSID), like the firmware's 30 s retry loop but faster. */
+    /**
+     * Off, connecting, then connected (or failed for an unknown SSID), like the firmware's 30 s retry loop but faster.
+     * The board acts on a save a moment after it answered, so that answer still holds the state from before.
+     */
     private fun applyWifi() {
         wifiJob?.cancel()
-        if (!wifiOn || ssid.isEmpty()) {
-            wifiState = "off"
+        wifiJob = scope.launch {
+            delay(WIFI_TICK_MS)
             wifiIp = ""
             wifiRssi = 0
-            lanClients = 0
-            logLine("WIFI OFF")
-            return
-        }
-        wifiState = "connecting"
-        wifiIp = ""
-        wifiRssi = 0
-        logLine("WIFI CONNECT ssid=$ssid")
-        wifiJob = scope.launch {
+            if (!wifiOn || ssid.isEmpty()) {
+                wifiState = "off"
+                lanClients = 0
+                logLine("WIFI OFF")
+                return@launch
+            }
+            wifiState = "connecting"
+            logLine("WIFI CONNECT ssid=$ssid")
             delay(3_000)
             val known = ssid == "home" || ssid == "walkthru-field" || ssid == "CoffeeShop Guest"
             if (known && (pskSet || ssid == "CoffeeShop Guest")) {
@@ -578,7 +580,8 @@ class DemoSensor(
         logTotal = 0
         logLine("BOOT (demo reboot) pair=$pairMode pin_default=${if (pin == 123_456) 1 else 0}")
         wifiJob?.cancel()
-        if (wifiOn && ssid.isNotEmpty()) applyWifi() else wifiState = "off"
+        wifiState = "off"
+        if (wifiOn && ssid.isNotEmpty()) applyWifi()
         disconnect()
     }
 
@@ -652,6 +655,9 @@ class DemoSensor(
         private const val FILES_START_S = 1_789_470_000L
         private const val LOG_RING = DeviceSession.LOG_RING_BYTES
         private const val LAN_PORT = 47390
+
+        /** The Wi-Fi task of the board looks at its settings this often. */
+        private const val WIFI_TICK_MS = 100L
 
         /** The last `GET_CONFIG` page the demo answers. Firmware without the upload layer stops at 7. */
         private const val LAST_CONFIG_PAGE = 7

@@ -96,6 +96,8 @@
     <string name="wifi_ip">IP address</string>
     <string name="wifi_join">Join %1$s</string>
     <string name="wifi_mac">MAC</string>
+    <string name="wifi_name_label">Name of the network</string>
+    <string name="wifi_name_long">Too long for the name of a network</string>
     <string name="wifi_network">network</string>
     <plurals name="wifi_networks_found">
         <item quantity="one">%1$d network, strongest first</item>
@@ -107,9 +109,11 @@
     <string name="wifi_on_idle">Wi-Fi on, not connected</string>
     <string name="wifi_open">open</string>
     <string name="wifi_open_network">Open network, no passphrase.</string>
+    <string name="wifi_other_network">Another network</string>
     <string name="wifi_over_lan">Changing Wi-Fi may drop this Wi-Fi link.</string>
     <string name="wifi_passphrase">passphrase</string>
     <string name="wifi_passphrase_label">Passphrase (up to 63 characters)</string>
+    <string name="wifi_psk_if_any">Leave it empty for an open network</string>
     <string name="wifi_psk_open">none, open network</string>
     <string name="wifi_psk_storage">The passphrase travels over the encrypted Bluetooth link. The sensor stores it without encryption and never shows it again. Hidden networks are not listed.</string>
     <string name="wifi_psk_stored">stored on the device, never shown</string>
@@ -194,6 +198,7 @@
     <string name="location_mobility_title">Mobility</string>
     <string name="location_mobility_fixed">Fixed</string>
     <string name="location_mobility_moving">Moving</string>
+    <string name="location_carried">I carry this sensor with me</string>
     <string name="location_mobility_info">Fixed stays in the area you pick. Moving takes its area from its own GPS on each reading. The phone never adds a location. A change starts a new file.</string>
     <string name="location_moving_upload_title">Change to Moving?</string>
     <string name="location_moving_upload_confirm">While cloud upload is on, the sensor uploads the area from its GPS for each reading, with the time. This can show where a person was and when, and files in a public bucket cannot be taken back.</string>
@@ -218,7 +223,7 @@
     <string name="location_moving_no_gnss">This sensor has no GPS, so its readings carry no location</string>
     <string name="location_use_gnss">Use sensor GPS</string>
     <string name="location_cell_change">New readings use the new area. Earlier files keep the old one, and a new file starts.</string>
-    <string name="board_settings_title">Sensor settings</string>
+    <string name="board_settings_title">More settings</string>
     <string name="board_save">Save on device</string>
     <string name="board_saved">Saved on the device</string>
     <string name="board_not_confirmed">The device did not confirm every value</string>
@@ -452,6 +457,9 @@
     <string name="publish_copy">Copy the summary file</string>
     <string name="publish_copied">Copied</string>
     <string name="publish_partial">The sensor adds the dates, the area and the columns.</string>
+    <string name="registry_hint">To put this sensor on the public list of the network, send it to the registry. Somebody checks each sensor before it is added. The form opens in your browser and asks for this address. Everybody must be able to open the address, so try it in your browser first.</string>
+    <string name="registry_copy">Copy the address</string>
+    <string name="registry_open">Open the form</string>
     <string name="publish_no_provider">The sensor will not publish a summary yet. Add the Organisation in the Site card.</string>
     <string name="publish_no_host_url">The sensor will not publish a summary yet. Add a Link to your website or page in the Site card, or the Data host link in the storage settings.</string>
     <string name="publish_no_source_url">The sensor will not publish a summary yet. This storage copies another source. Add the Original data link in the storage settings.</string>
