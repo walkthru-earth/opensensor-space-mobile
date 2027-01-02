@@ -623,16 +623,16 @@ through `SetupAck`) and the app floors into the ordered steps both wizards walk.
   plan's `setup_v`. A `setup_v` that differs reads as nothing done. Steps past the 31st are dropped.
 - `SetupPlan.ackWith(ids)` is the `setup_ack` to send once steps are done or skipped, the device's bits
   plus their own.
-- `SetupPlan.boardSetUp` is the rule above on page 1. The wizard opens no step for such a board
+- `SetupPlan.boardSetUp` is the rule above on page 1. The wizard opens no page for such a board
   (`SetupUiState.alreadySetUp`) and its Station page opens. Once a step shows, the walk goes on to its end, also in the wizard that
   takes over after Android ended the app (`goesOn`).
 - `SetupPlan.manifestOf(info, served)` resolves the manifest from the board's served or bundled
   template, or `SetupManifest.NONE`.
 - The wizard sets the bits. Next on a step, after any save, and Skip send
-  `ConfigPatch.Builder.setupAck(setup_v, ack)` with the step's bit and the bits of steps hidden at
-  this detail level, through `DeviceConfigController.ackSetup`. The page moves on only when the page 1
+  `ConfigPatch.Builder.setupAck(setup_v, ack)` with the step's bit and the bits of the steps that
+  have no page, through `DeviceConfigController.ackSetup`. The page moves on only when the page 1
   read back holds those bits for that `setup_v`. A step with no bit, or a plan with no declared steps,
-  sends nothing. Done sends the hidden bits still clear before it closes.
+  sends nothing. The last page sends the hidden bits still clear before it opens the sensor.
 
 A caller passes advert flags only from an advert newer than its last page 1 read. Right after a
 save, a cached advert can still carry bit 6 while a fresh page 1 already says setup is done. The

@@ -78,7 +78,6 @@ import space.opensensor.devices.resources.scan_archive_coverage
 import space.opensensor.devices.resources.scan_archive_day
 import space.opensensor.devices.resources.scan_archive_day_plain
 import space.opensensor.devices.resources.scan_background
-import space.opensensor.devices.resources.scan_finish_setup
 import space.opensensor.devices.resources.scan_near_now
 import space.opensensor.devices.resources.scan_no_clock
 import space.opensensor.devices.resources.scan_seen
@@ -102,6 +101,7 @@ import space.opensensor.strings.resources.conn_failed
 import space.opensensor.strings.resources.conn_link_lost
 import space.opensensor.strings.resources.conn_pairing
 import space.opensensor.strings.resources.conn_ready
+import space.opensensor.strings.resources.finish_setup
 import space.opensensor.strings.resources.scan_files
 import space.opensensor.strings.resources.sync_listing
 import space.opensensor.strings.resources.sync_running
@@ -276,7 +276,7 @@ internal fun KnownRow(row: DeviceRow, level: DetailLevel, onClick: () -> Unit, o
                 StatusLine(row, level, link)
                 if (level.developer && row.archive == null) row.thing?.let { Mono(it.take(8)) }
                 ArchiveLine(row.archive, level)
-                if (row.needsSetup) SetupChip(stringResource(Res.string.scan_finish_setup), onSetup)
+                if (row.needsSetup) SetupChip(stringResource(SharedRes.string.finish_setup), onSetup)
             }
             Spacer(Modifier.width(12.dp))
             // The bars keep their room while the sensor is away, or a long name would take another line once it is heard.

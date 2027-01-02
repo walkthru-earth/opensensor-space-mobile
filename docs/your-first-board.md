@@ -74,11 +74,13 @@ The `firmware` block declares the board's own wizard and Device settings. The ap
 `SetupManifest` and keeps going when an entry is malformed, so a bad entry never costs the template
 its columns.
 
-`firmware.setup` is the ordered wizard, at most 31 steps. `SetupPlan.of` turns each entry into a page.
+`firmware.setup` is the ordered list of steps, at most 31. `SetupPlan.of` reads each entry. The wizard shows a page only for
+`location`, `wifi` and what `req` marks as required. Every other step is a card of Device settings, and the phone tells the device
+that it is done.
 
-| Entry | What the wizard shows |
+| Entry | What the app shows for it |
 | --- | --- |
-| A catalog id, `name`, `location`, `mobility`, `site`, `wifi`, `pairing`, `lan` or `bonds` | The app's own page with its own title. Only `location` and `mobility` can be required |
+| A catalog id, `name`, `location`, `mobility`, `site`, `wifi`, `pairing`, `lan` or `bonds` | The app's own form with its own title. `name` is the field on the last page. Only `location` and `mobility` can be required |
 | Your own id with `keys` | A form of those keys, titled by `label` and `label_i18n` in the app language |
 | Your own required id with no usable key | Setup stays pending and the app says it needs an update |
 | Your own optional id with no usable key | Left out |
@@ -86,7 +88,8 @@ its columns.
 Location is required for a fixed Thing whatever the manifest says. Find, Pair, Permission and Done
 belong to the app and never appear in the manifest.
 
-`firmware.settings` is the ordered list of Device settings cards. `DeviceSection.of` maps each entry.
+`firmware.settings` is the ordered list of Device settings cards. `DeviceSection.of` maps each entry, then each step of
+`firmware.setup` that no entry names, with the keys no card shows yet.
 
 | Entry | Card |
 | --- | --- |

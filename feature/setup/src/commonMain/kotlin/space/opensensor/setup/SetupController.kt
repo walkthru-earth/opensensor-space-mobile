@@ -14,7 +14,6 @@ import space.opensensor.data.sync.PlanStep
 import space.opensensor.data.sync.PlanStepKind
 import space.opensensor.data.sync.SetupPlan
 import space.opensensor.model.StepId
-import space.opensensor.settings.DetailLevel
 
 /** The sensor of this run. [name] is the one of the row tapped on My devices, null when the phone resumes a known sensor. */
 data class SetupCandidate(val id: String, val name: String?)
@@ -72,12 +71,15 @@ interface SetupPort {
 
 /**
  * The wizard's page. [Connect] pairs the sensor tapped on My devices. [Loading] waits for the
- * paired sensor's page 1, which the [SetupPlan] needs. [Step] is one step of that plan, [Done] the summary.
+ * paired sensor's page 1, which the [SetupPlan] needs. [Air] shows what the new sensor measures, before any step.
+ * [Step] is one step of that plan, [Done] asks for the name and opens the sensor.
  */
 sealed interface SetupPage {
     data object Connect : SetupPage
 
     data object Loading : SetupPage
+
+    data object Air : SetupPage
 
     data class Step(val id: StepId) : SetupPage
 
@@ -93,6 +95,10 @@ data class SetupUiState(
     val paired: Boolean = false,
     val failure: SetupFailure? = null,
     val nickname: String = "",
+    /** The person typed in the name field. Without it Done saves no name, so a saved one stays. */
+    val named: Boolean = false,
+    /** This run opened with [SetupPage.Air], so Back on the first step returns to it. */
+    val startsWithAir: Boolean = false,
     /** The paired Thing's setup steps, null until its page 1 was read. */
     val plan: SetupPlan? = null,
     /**
@@ -100,7 +106,7 @@ data class SetupUiState(
      * Thing moves, so Next and Back still pass it.
      */
     val order: List<StepId> = emptyList(),
-    /** Planned steps without a page at this level. Their bits ride along with every ack. */
+    /** Planned steps without a page, each of them a card of the settings. Their bits ride along with every ack. */
     val hidden: List<StepId> = emptyList(),
     /** Next is saving the page or writing its ack. Skip waits for it, Back leaves it and the page stays. */
     val saving: Boolean = false,
@@ -111,6 +117,8 @@ data class SetupUiState(
     val askClose: Boolean = false,
     /** The board said that it is set up before any step showed, so the wizard gives way to the sensor's page. */
     val alreadySetUp: Boolean = false,
+    /** The wizard ended at the sensor's page, after Later on [SetupPage.Air] or after [SetupPage.Done]. */
+    val toSensor: Boolean = false,
     val closed: Boolean = false,
 ) {
     val nicknameValid: Boolean get() = nickname.trim().length <= SetupController.NICKNAME_MAX
@@ -119,14 +127,14 @@ data class SetupUiState(
     val step: PlanStep? get() = (page as? SetupPage.Step)?.let { plan?.step(it.id) }
 
     /**
-     * Next is on unless the page is saving, the nickname is too long, the step is required and its fact
-     * is not on the Thing yet, or the step needs a newer app. A step that left the plan passes.
+     * Next is on unless the page is saving, the step is required and its fact is not on the Thing yet, or the
+     * step needs a newer app. A step that left the plan passes. Done waits for a name that is not too long.
      * [mayAdvance] adds what the page's forms hold.
      */
     val canAdvance: Boolean get() = when (val p = page) {
-        is SetupPage.Step -> !saving && (p.id != StepId.NAME || nicknameValid) && step.let { it == null || (it.kind != PlanStepKind.UNSUPPORTED && (!it.required || it.satisfied)) }
-        SetupPage.Done -> !saving
-        SetupPage.Connect, SetupPage.Loading -> false
+        is SetupPage.Step -> !saving && step.let { it == null || (it.kind != PlanStepKind.UNSUPPORTED && (!it.required || it.satisfied)) }
+        SetupPage.Done -> !saving && nicknameValid
+        SetupPage.Connect, SetupPage.Loading, SetupPage.Air -> false
     }
 
     /** A board step's template label in [language], null on a page that keeps its own title. */
@@ -138,14 +146,17 @@ data class SetupUiState(
     /** Done is reached only once every required step holds its fact. */
     val doneAllowed: Boolean get() = plan?.requiredMet != false
 
-    /** Back shows on every step but the first, Done closes instead. */
-    val canGoBack: Boolean get() = (page as? SetupPage.Step)?.let { order.indexOf(it.id) > 0 } == true
+    /** Back shows on every step that has a page before it. Done opens the sensor instead. */
+    val canGoBack: Boolean get() = (page as? SetupPage.Step)?.let { startsWithAir || order.indexOf(it.id) > 0 } == true
+
+    /** The place of this step among the pages, from 1, and how many there are. Null off a step. */
+    val place: Pair<Int, Int>? get() = (page as? SetupPage.Step)?.let { order.indexOf(it.id) + 1 to order.size }?.takeIf { it.first > 0 }
+
+    /** The steps still to do, in walk order. */
+    val left: List<StepId> get() = order.filter { plan?.step(it)?.done == false }
 
     /** The sensor's own name, the saved one, or the one of the tapped row while none is saved. */
     val sensorName: String? get() = savedName ?: selected?.name
-
-    /** Display name on Done, `nickname ?: sensorName`. */
-    val displayName: String? get() = nickname.trim().ifEmpty { null } ?: sensorName
 }
 
 /** Every required step holds its fact, and the app can draw each of them. */
@@ -154,19 +165,19 @@ private val SetupPlan.requiredMet: Boolean get() = steps.none { it.required && (
 /**
  * Walks the [SetupPlan] of one sensor, the board template's steps merged with its page 1 record and the
  * app floors. It first pairs the sensor tapped on My devices ([pick]), then the wizard waits on Loading for the plan
- * ([onPlan]) and opens the first step not done, or the first step when all are. A sensor that says itself
- * that it is set up, with another phone or an older app for example, shows no step
- * ([SetupUiState.alreadySetUp]), and its own page opens. Back goes one step but
- * stops at the first, since unpairing belongs to settings. Closing after pairing asks first, and the
- * sensor stays added.
+ * ([onPlan]) and shows what the sensor measures (Air). [goOn] opens the first step not done, and [later] the page
+ * of the sensor. A sensor that says itself that it is set up, with another phone or an older app for example, shows
+ * none of it ([SetupUiState.alreadySetUp]), and its own page opens. Back goes one page but stops at the first, since
+ * unpairing belongs to settings. Closing after pairing asks first, and the sensor stays added.
  *
  * Next saves the page when it has something to save, then sets the step's bit in `thing.setup_ack`
  * through `ack`, and moves on only once both are confirmed. Skip on an optional step sets the bit too.
- * Lan never has a page, pairing and bonds only from Detailed, and the bits of those hidden steps are
- * sent with every ack. Done is reached only once every required step holds its fact, and its Close
- * sets the hidden bits still clear.
+ * Only the place, Wi-Fi and what the board requires have a page. Every other step is a card of the settings, and the
+ * bits of those hidden steps are sent with every ack, so the board never asks for setup again because of one. Done
+ * is reached only once every required step holds its fact. It saves the name that was typed there, sets the hidden
+ * bits still clear and opens the page of the sensor.
  *
- * A resumed run ([resumeId]) reconnects silently and opens where the plan says. It shows the saved name and offers
+ * A resumed run ([resumeId]) reconnects silently and opens at the first step not done, without Air. It offers
  * the connection none, as one read earlier could replace a name that a scan saved since. With [goesOn] the run
  * before it already showed a step when the system ended the app, so this one goes on with the steps left, or
  * with Done, also when the board has what it needs by now. Without a sensor, as in a page saved by an older
@@ -175,7 +186,7 @@ private val SetupPlan.requiredMet: Boolean get() = steps.none { it.required && (
 class SetupController(
     private val scope: CoroutineScope,
     private val port: SetupPort,
-    resumeId: String? = null,
+    private val resumeId: String? = null,
     pick: SetupCandidate? = null,
     private val goesOn: Boolean = false,
 ) {
@@ -190,7 +201,7 @@ class SetupController(
                 val candidate = SetupCandidate(resumeId, name = null)
                 _state.update { it.copy(page = SetupPage.Loading, selected = candidate, paired = true) }
                 pair(candidate, silent = true)
-                scope.launch { port.nickname(resumeId)?.let { nickname -> _state.update { it.copy(nickname = nickname) } } }
+                scope.launch { port.nickname(resumeId)?.let { nickname -> _state.update { if (it.named) it else it.copy(nickname = nickname) } } }
             }
             pick != null -> pair(pick, silent = false)
             else -> finish()
@@ -231,39 +242,51 @@ class SetupController(
     }
 
     /**
-     * The paired Thing's plan at [level], each time page 1 or the template changes. A null plan before
-     * the first one keeps Loading, a null one later keeps the last. The first plan opens the first step
-     * not done, or none when the board says it is set up. Once a step shows, the walk goes on to its end,
-     * also in the run that takes over from one the system ended ([goesOn]).
+     * The paired Thing's plan, each time page 1 or the template changes. A null plan before the first one
+     * keeps Loading, a null one later keeps the last. The first plan of a sensor tapped on My devices opens Air, and
+     * the one of a resumed run the first step not done. None opens when the board says it is set up. Once a page shows,
+     * the walk goes on to its end, also in the run that takes over from one the system ended ([goesOn]).
      */
-    fun onPlan(plan: SetupPlan?, level: DetailLevel) {
+    fun onPlan(plan: SetupPlan?) {
         _state.update { s ->
-            if (plan == null || !s.paired || s.alreadySetUp) return@update s
+            if (plan == null || !s.paired || s.closed) return@update s
             if (s.page == SetupPage.Loading && plan.boardSetUp && !goesOn) return@update s.copy(alreadySetUp = true)
             val hasLocation = plan.steps.any { it.id == StepId.LOCATION } || s.page == SetupPage.Step(StepId.LOCATION)
-            val visible = plan.steps.map { it.id }.filter { shows(it, level, hasLocation) }
-            val hidden = plan.steps.map { it.id }.filter { !shows(it, level, hasLocation) }
+            val (visible, hidden) = plan.steps.partition { shows(it, hasLocation) }.let { (shown, rest) -> shown.map { it.id } to rest.map { it.id } }
             val order = merge(s.order, visible, hidden, (s.page as? SetupPage.Step)?.id)
-            val page = if (s.page == SetupPage.Loading) {
-                order.firstOrNull { id -> plan.step(id)?.done == false }?.let(SetupPage::Step)
-                    ?: order.firstOrNull()?.takeUnless { goesOn && plan.requiredMet }?.let(SetupPage::Step)
-                    ?: SetupPage.Done
-            } else {
-                s.page
+            val next = s.copy(plan = plan, order = order, hidden = hidden)
+            when {
+                s.page != SetupPage.Loading -> next
+                resumeId == null && order.isNotEmpty() -> next.copy(page = SetupPage.Air, startsWithAir = true)
+                else -> next.copy(page = firstStep(next))
             }
-            s.copy(plan = plan, order = order, hidden = hidden, page = page)
         }
+        if (_state.value.alreadySetUp) finish(toSensor = true)
+    }
+
+    /** The first step not done, else the first one, or Done without any and in a run that [goesOn] and has all it needs. */
+    private fun firstStep(s: SetupUiState): SetupPage =
+        (s.left.firstOrNull() ?: s.order.firstOrNull()?.takeUnless { goesOn && s.doneAllowed })?.let(SetupPage::Step) ?: SetupPage.Done
+
+    /** "Go on" on [SetupPage.Air]. */
+    fun goOn() {
+        _state.update { if (it.page == SetupPage.Air) it.copy(page = firstStep(it)) else it }
+    }
+
+    /** "Later" on [SetupPage.Air]. The page of the sensor opens, which says what is still missing. Nothing is sent. */
+    fun later() {
+        if (_state.value.page == SetupPage.Air) finish(toSensor = true)
     }
 
     fun setNickname(value: String) {
-        _state.update { it.copy(nickname = value.replace('\n', ' ').take(NICKNAME_MAX + 1)) }
+        _state.update { it.copy(nickname = value.replace('\n', ' ').take(NICKNAME_MAX + 1), named = true) }
     }
 
     /**
-     * Next. On a step it runs [save] when the page has something to save, saves the nickname on Name,
-     * then sets the step's bit with [ack], and moves on once both are confirmed. A refused save or an
-     * unconfirmed ack stays on the page and sets [SetupUiState.ackFailed], as does a save that ends
-     * after Back left it. On Done it sets the hidden bits still clear and leaves. [forms] reads the page's
+     * Next. On a step it runs [save] when the page has something to save, then sets the step's bit with
+     * [ack], and moves on once both are confirmed. A refused save or an unconfirmed ack stays on the page and
+     * sets [SetupUiState.ackFailed], as does a save that ends after Back left it. On Done it saves the name, sets the
+     * hidden bits still clear and opens the sensor. [forms] reads the page's
      * forms live. [mayAdvance] and [waitsForWifi] are asked before the work starts and [mayMoveOn] before the page moves on.
      */
     fun next(
@@ -275,26 +298,27 @@ class SetupController(
         val held = forms()
         if (!mayAdvance(s, held) || waitsForWifi(s, held)) return
         when (val page = s.page) {
-            is SetupPage.Step -> busy(page, forms) {
-                if (page.id == StepId.NAME) {
-                    val id = s.selected?.id ?: return@busy false
-                    try {
-                        port.saveNickname(id, s.nickname.trim().ifEmpty { null })
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        // After Back the line would stand under another page.
-                        _state.update { if (it.page == page) it.copy(notSaved = true) else it }
-                        return@busy false
-                    }
-                }
-                (save == null || save()) && acked(page, ack)
-            }
+            is SetupPage.Step -> busy(page, forms) { (save == null || save()) && acked(page, ack) }
             SetupPage.Done -> {
-                if (acks(s, page).isEmpty()) return finish()
-                busy(page, forms) { acked(page, ack) }
+                if (!s.named && acks(s, page).isEmpty()) return finish(toSensor = true)
+                busy(page, forms) { nameSaved(s) && (acks(s, page).isEmpty() || acked(page, ack)) }
             }
-            SetupPage.Connect, SetupPage.Loading -> Unit
+            SetupPage.Connect, SetupPage.Loading, SetupPage.Air -> Unit
+        }
+    }
+
+    /** Saves the name typed on Done on the phone, and sets [SetupUiState.notSaved] when the phone could not. */
+    private suspend fun nameSaved(s: SetupUiState): Boolean {
+        val id = s.selected?.id ?: return false
+        if (!s.named) return true
+        return try {
+            port.saveNickname(id, s.nickname.trim().ifEmpty { null })
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _state.update { it.copy(notSaved = true) }
+            false
         }
     }
 
@@ -315,6 +339,8 @@ class SetupController(
      */
     fun retryAck(ack: suspend (Collection<StepId>) -> Boolean, forms: () -> SetupForms) {
         val s = _state.value
+        // The name of the last page can have changed since.
+        if (s.ackFailed && s.page == SetupPage.Done) return next(ack = ack, forms = forms)
         if (!s.ackFailed || !mayAdvance(s, forms())) return
         busy(s.page, forms) { acked(s.page, ack) }
     }
@@ -323,7 +349,7 @@ class SetupController(
     private fun acks(s: SetupUiState, page: SetupPage): List<StepId> = when (page) {
         is SetupPage.Step -> listOf(page.id) + s.hidden
         SetupPage.Done -> s.hidden.filter { s.plan?.step(it)?.acked == false }
-        SetupPage.Connect, SetupPage.Loading -> emptyList()
+        SetupPage.Connect, SetupPage.Loading, SetupPage.Air -> emptyList()
     }
 
     /** Sets the bits of [from], and marks [SetupUiState.ackFailed] when the sensor did not confirm them while still on [from]. */
@@ -347,7 +373,7 @@ class SetupController(
                 _state.update { it.copy(saving = false) }
             }
             if (ok && _state.value.page == from && (moveOn == null || mayMoveOn(_state.value, moveOn()))) {
-                if (from == SetupPage.Done) finish() else advance()
+                if (from == SetupPage.Done) finish(toSensor = true) else advance()
             }
         }
     }
@@ -362,35 +388,52 @@ class SetupController(
         }
     }
 
-    /** One step back. On the first step, and on Connect or Loading, it asks to close instead. On Done it closes. */
+    /** One page back. On the first page it asks to close instead. */
     fun back() {
         val s = _state.value
-        when (val page = s.page) {
-            SetupPage.Done -> finish()
-            is SetupPage.Step -> {
-                val at = s.order.indexOf(page.id)
-                if (at <= 0) requestClose() else _state.update { it.copy(page = SetupPage.Step(s.order[at - 1]), ackFailed = false, notSaved = false) }
-            }
-            SetupPage.Connect, SetupPage.Loading -> requestClose()
+        val before = (s.page as? SetupPage.Step)?.let { s.order.getOrNull(s.order.indexOf(it.id) - 1) }
+        when {
+            before != null -> _state.update { it.copy(page = SetupPage.Step(before), ackFailed = false, notSaved = false) }
+            s.canGoBack -> _state.update { it.copy(page = SetupPage.Air, ackFailed = false, notSaved = false) }
+            else -> requestClose()
         }
     }
 
-    /** Closes at once before pairing or on Done. After pairing it asks first. */
+    /**
+     * The arrow of the bar and the system back. On Done it does what the button does, so a typed name is never lost,
+     * and it leaves without that once the page said that something failed. Elsewhere it is [requestClose].
+     */
+    fun leave(ack: suspend (Collection<StepId>) -> Boolean = { true }, forms: () -> SetupForms) {
+        val s = _state.value
+        when {
+            s.page != SetupPage.Done || s.notSaved || s.ackFailed || !s.nicknameValid -> requestClose()
+            else -> next(ack = ack, forms = forms)
+        }
+    }
+
+    /** Closes at once before pairing. After pairing it asks first, and on Done, where nothing is left to do, the sensor opens. */
     fun requestClose() {
         val s = _state.value
-        if (s.paired && s.page != SetupPage.Done) _state.update { it.copy(askClose = true) } else finish()
+        when {
+            s.page == SetupPage.Done -> finish(toSensor = true)
+            s.paired -> _state.update { it.copy(askClose = true) }
+            else -> finish()
+        }
     }
 
     fun dismissClose() {
         _state.update { it.copy(askClose = false) }
     }
 
-    /** Leaves the wizard. A paired sensor stays added, and one that still pairs is let go, as it can be the wrong one. */
-    fun finish() {
+    /**
+     * Leaves the wizard, [toSensor] for the page of the sensor. A paired sensor stays added, and one that still pairs
+     * is let go, as it can be the wrong one.
+     */
+    fun finish(toSensor: Boolean = false) {
         linkJob?.cancel()
         _state.value.let { s -> if (s.pairing && !s.paired) s.selected?.let { port.stop(it.id) } }
         nameJob?.cancel()
-        _state.update { it.copy(pairing = false, askClose = false, closed = true) }
+        _state.update { it.copy(pairing = false, askClose = false, toSensor = toSensor, closed = true) }
     }
 
     /** Connects the same sensor again after a failure. */
@@ -403,17 +446,19 @@ class SetupController(
     companion object {
         const val NICKNAME_MAX = space.opensensor.settings.NICKNAME_MAX
 
-        /** Lan is never a wizard page. Mobility folds into Location when both are planned. Pairing and bonds show from Detailed. */
-        internal fun shows(id: StepId, level: DetailLevel, hasLocation: Boolean = false): Boolean = when (id) {
-            StepId.LAN -> false
+        /**
+         * The steps with a page. The place, Wi-Fi and what a board requires. Mobility folds into Location when both are
+         * planned. The name has its field on Done, and every other step is a card of the settings (`DeviceSection.of`).
+         */
+        internal fun shows(step: PlanStep, hasLocation: Boolean = false): Boolean = when (step.id) {
+            StepId.LOCATION, StepId.WIFI -> true
             StepId.MOBILITY -> !hasLocation
-            StepId.PAIRING, StepId.BONDS -> level.detailed
-            else -> true
+            else -> step.required
         }
 
         /**
-         * The walk order after a new plan. The [old] order keeps its places, less steps the level now
-         * hides (but never [current]), and a newly [visible] step goes right after the step before it in
+         * The walk order after a new plan. The [old] order keeps its places, less steps that are now
+         * hidden (but never [current]), and a newly [visible] step goes right after the step before it in
          * the plan, or first.
          */
         internal fun merge(old: List<StepId>, visible: List<StepId>, hidden: List<StepId>, current: StepId?): List<StepId> {

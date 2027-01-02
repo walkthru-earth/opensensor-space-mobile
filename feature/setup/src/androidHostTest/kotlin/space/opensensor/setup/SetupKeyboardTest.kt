@@ -1,6 +1,5 @@
 package space.opensensor.setup
 
-import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -24,6 +23,7 @@ import space.opensensor.data.protocol.DeviceConfig
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.Frame
 import space.opensensor.data.protocol.LocationConfig
+import space.opensensor.data.protocol.SetupAck
 import space.opensensor.data.protocol.ThingConfig
 import space.opensensor.data.protocol.WifiConfig
 import space.opensensor.designsystem.OpenSensorTheme
@@ -58,7 +58,11 @@ private class ReadySource : DeviceConfigSource {
     override val notices = MutableSharedFlow<DeviceConfigNotice>()
     override suspend fun readSite(): ThingSite = ThingSite(title = "Roof")
     override suspend fun readLocation(): DeviceConfig = DeviceConfig(location = LocationConfig(cell = Plans.CELL, resolution = 8, country = ""), thing = ThingConfig(setup = 1))
-    override suspend fun writeLocation(patch: ConfigPatch): DeviceConfig? = null
+
+    /** The board keeps the step that is done and needs no setup any more. */
+    override suspend fun writeLocation(patch: ConfigPatch): DeviceConfig =
+        readLocation().copy(thing = ThingConfig(setup = 0, setupV = SetupAck.version(listOf("wifi")), setupAck = 1))
+
     override fun refreshConfig() = Unit
     override fun applyConfig(patch: ConfigPatch, change: DeviceMessage.ConfigChange) = Unit
     override fun reboot() = Unit
@@ -83,22 +87,24 @@ class SetupKeyboardTest {
     /** The small phones, and one of a common size, where a long page ends lower than the keyboard starts. */
     private val phones = SmallPhones.map { it to 260 } + (Phone(width = 411, height = 840) to 320)
 
-    private fun step(id: StepId, check: PhonePage.(Int) -> Unit) {
+    /** The settings of the board on the page now. */
+    private lateinit var config: DeviceConfigController
+
+    /** Each phone at the page Air of a board whose first step is [id], through the real screen. */
+    private fun step(id: StepId, arrive: PhonePage.(SetupController) -> Unit = {}, check: PhonePage.(Int) -> Unit) {
         Metrics.install(emptyList())
         for ((phone, keyboard) in phones) {
             val port = FakePort()
             val scope = CoroutineScope(Dispatchers.Unconfined)
             val controller = SetupController(scope, port, pick = SetupCandidate("AA", "OS-1"))
+            config = DeviceConfigController(
+                scope,
+                ReadySource(),
+                MutableStateFlow(DetailLevel.SIMPLE),
+                templates = MutableStateFlow(emptyList()),
+                manifestOf = { _, _ -> Plans.manifest(Plans.step(id.id)) },
+            )
             PhonePage(phone) {
-                val config = remember {
-                    DeviceConfigController(
-                        scope,
-                        ReadySource(),
-                        MutableStateFlow(DetailLevel.SIMPLE),
-                        templates = MutableStateFlow(emptyList()),
-                        manifestOf = { _, _ -> Plans.manifest(Plans.step(id.id)) },
-                    )
-                }
                 OpenSensorTheme {
                     SetupScreen(controller, config, bluetooth = null, onConfigAction = {}, onClose = {}, onOpenSensor = {})
                 }
@@ -106,7 +112,15 @@ class SetupKeyboardTest {
                 page.settle()
                 port.ready("AA")
                 page.settle()
+                assertEquals(SetupPage.Air, controller.state.value.page)
+                assertEquals(emptyList(), page.cutTexts(), "$phone")
+                val buttons = page.nodes(merged = true).filter { it.config.contains(SemanticsActions.OnClick) }
+                assertEquals(3, buttons.size, "the arrow, Do it later and Go on")
+                buttons.forEach { page.assertSeen(it) }
+                controller.goOn()
+                page.settle()
                 assertEquals(SetupPage.Step(id), controller.state.value.page)
+                page.arrive(controller)
                 page.check(keyboard)
             }
         }
@@ -126,7 +140,38 @@ class SetupKeyboardTest {
     }
 
     @Test
-    fun theName() = step(StepId.NAME) { keyboard -> type(0, keyboard) }
+    fun theNameOnTheLastPage() = step(
+        StepId.WIFI,
+        arrive = { controller ->
+            controller.skip { SetupForms() }
+            settle()
+            assertEquals(SetupPage.Done, controller.state.value.page)
+        },
+    ) { keyboard -> type(0, keyboard) }
+
+    private fun PhonePage.saysThatItSaves() =
+        nodes().any { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text in setOf("Your sensor saves what it measures from now on.", "من دلوقتي الحساس بيحفظ اللي بيقيسه.") } }
+
+    @Test
+    fun theLastPageSaysThatTheSensorSavesOnceTheSensorSaysSo() = step(
+        StepId.WIFI,
+        arrive = { controller ->
+            controller.skip(ack = config::ackSetup) { SetupForms() }
+            settle()
+            assertEquals(SetupPage.Done, controller.state.value.page)
+        },
+    ) { assertTrue(saysThatItSaves()) }
+
+    /** As with a board whose template the phone could not get. No setup record goes out, so the board still asks for setup. */
+    @Test
+    fun theLastPageIsSilentWhenTheSensorStillAsksForSetup() = step(
+        StepId.WIFI,
+        arrive = { controller ->
+            controller.skip { SetupForms() }
+            settle()
+            assertEquals(SetupPage.Done, controller.state.value.page)
+        },
+    ) { assertTrue(!saysThatItSaves()) }
 
     /**
      * The password stands in a sheet of its own, which `WifiJoinSheetTest` of the Wi-Fi card holds above the keyboard. Here
@@ -140,14 +185,5 @@ class SetupKeyboardTest {
             assertEquals(emptyList(), cutTexts().filter { cut -> words.any { "'$it'" in cut } })
         }
         assertSeen(next())
-    }
-
-    @Test
-    fun everyFieldOfSite() = step(StepId.SITE) { keyboard ->
-        assertEquals(5, fields().size)
-        for (index in fields().indices) {
-            keyboard(0)
-            type(index, keyboard)
-        }
     }
 }

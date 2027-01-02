@@ -12,6 +12,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import space.opensensor.data.lan.LanDevice
 import space.opensensor.data.local.database.KnownDevice
+import space.opensensor.today.NowCard
 import space.opensensor.today.TodayAction
 import space.opensensor.today.TodayScreen
 import space.opensensor.ui.components.CollectEvents
@@ -44,6 +45,7 @@ fun TodayRoute(
     onOpenDevice: () -> Unit,
     onOpenUpload: () -> Unit,
     onOpenDebug: () -> Unit,
+    onFinishSetup: () -> Unit,
     onDisconnected: () -> Unit,
     viewModel: TodayViewModel = hiltViewModel<TodayViewModel, TodayViewModel.Factory>(key = address, creationCallback = { it.create(address) }),
 ) {
@@ -78,6 +80,7 @@ fun TodayRoute(
                 TodayAction.OpenDevice -> onOpenDevice()
                 TodayAction.OpenUpload -> onOpenUpload()
                 TodayAction.OpenDebug -> onOpenDebug()
+                TodayAction.FinishSetup -> onFinishSetup()
                 TodayAction.OpenDevices -> onDisconnected()
                 TodayAction.OpenBluetoothSettings ->
                     context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -102,3 +105,11 @@ fun TodayRoute(
         },
     )
 }
+
+/** What the sensor at [address] measures now, on the page of the Add sensor wizard before its first step. */
+@Composable
+fun SensorNow(
+    address: String,
+    // The wizard keeps the settings of the sensor under the plain address.
+    viewModel: TodayViewModel = hiltViewModel<TodayViewModel, TodayViewModel.Factory>(key = "now-$address", creationCallback = { it.create(address) }),
+) = NowCard(viewModel.controller, LocalUnits.current)

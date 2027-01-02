@@ -118,7 +118,7 @@ internal fun DeviceLocationCard(state: DeviceConfigUiState, onAction: (DeviceCon
             val siteTitle = stringResource(Res.string.site_title)
             Spacer(Modifier.height(16.dp))
             CardHeader(siteTitle, info = InfoContent(siteTitle, stringResource(Res.string.site_info)))
-            DeviceSiteForm(state, onAction, showSave = true)
+            DeviceSiteForm(state, onAction)
         } else if (state.site.supported == null && state.site.result == DeviceSiteResult.READ_FAILED) {
             // Page 5 or 6 could not be read, so support is still unknown. Say so and offer a new read.
             Spacer(Modifier.height(16.dp))
@@ -131,11 +131,11 @@ internal fun DeviceLocationCard(state: DeviceConfigUiState, onAction: (DeviceCon
  * The sensor location, its Choose area button and the map that saves it. Shared by the Device
  * settings card and the setup wizard, so both send the same `location.*` keys. The map picks one
  * resolution 8 cell. Approximate phone location is asked for only from its locate button. Its cell
- * moves the map and is drafted when no cell is chosen yet, and only Save sends it. [inSetup] adds the line for a sensor
- * that somebody carries, as the wizard waits for an area or for Moving.
+ * moves the map and is drafted when no cell is chosen yet, and only Save sends it. A line for a sensor
+ * that somebody carries stands where the choice of Fixed and Moving does not.
  */
 @Composable
-fun DeviceLocationForm(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -> Unit, inSetup: Boolean = false) {
+fun DeviceLocationForm(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -> Unit) {
     val loc = state.location
     val draft = loc.draft
     // Survives rotation. Only whether the map is open, never a place or a cell.
@@ -156,7 +156,7 @@ fun DeviceLocationForm(state: DeviceConfigUiState, onAction: (DeviceConfigAction
                 FirmwareGuideLink()
             }
             PillButton(stringResource(Res.string.location_configure), onClick = { open = true }, enabled = state.canEdit && loc.supported == true && !loc.working)
-            if (inSetup && loc.carriedOffered(state.level.detailed)) {
+            if (loc.carriedOffered(state.level.detailed)) {
                 TextButton(onClick = { onAction(DeviceConfigAction.SetMobility(ThingMobility.MOVING)) }, enabled = canSet, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(Res.string.location_carried))
                 }

@@ -78,11 +78,19 @@ class TabNavigator(
         push(SetupKey(resume, pick, pickName, newOpening()))
     }
 
-    /** The wizard [from] ends at the page of the sensor [address], which takes its place, so Back never returns to it. */
+    /** "Finish setup" on a sensor's page [from] opens the wizard over it. Only while it is on top, like [open]. */
+    fun finishSetup(from: TodayKey) {
+        open(from, SetupKey(resume = from.address, opening = newOpening()))
+    }
+
+    /**
+     * The wizard [from] ends at the page of the sensor [address], which takes its place, so Back never returns to it. A
+     * wizard that was opened over that page only closes.
+     */
     fun finishSetupAt(from: SetupKey, address: String) {
         if (top != from) return
         pop()
-        push(TodayKey(address))
+        if (top != TodayKey(address)) push(TodayKey(address))
     }
 
     /**

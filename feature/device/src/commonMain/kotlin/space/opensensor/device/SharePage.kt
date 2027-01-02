@@ -56,7 +56,6 @@ import space.opensensor.designsystem.pageSides
 import space.opensensor.device.resources.Res
 import space.opensensor.device.resources.device_back
 import space.opensensor.device.resources.device_not_ready
-import space.opensensor.device.resources.place_go_on
 import space.opensensor.device.resources.place_not_for_this
 import space.opensensor.device.resources.share_again
 import space.opensensor.device.resources.share_also
@@ -102,6 +101,7 @@ import space.opensensor.device.resources.upload_state_off
 import space.opensensor.device.resources.upload_state_stopped
 import space.opensensor.device.resources.upload_store_tests_note
 import space.opensensor.model.SiteField
+import space.opensensor.strings.resources.action_go_on
 import space.opensensor.strings.resources.action_reconnect
 import space.opensensor.strings.resources.action_try_again
 import space.opensensor.strings.resources.upload_title
@@ -366,7 +366,7 @@ private fun NameForm(state: DeviceConfigUiState, onAction: (DeviceConfigAction) 
     InfoNote(stringResource(Res.string.share_name_same, stringResource(Res.string.site_title), stringResource(labelOf(SiteField.PROVIDER))))
     if (site.working) LinearProgressIndicator()
     PillButton(
-        stringResource(Res.string.place_go_on),
+        stringResource(SharedRes.string.action_go_on),
         onClick = { onAction(DeviceConfigAction.SavePublicName) },
         arrow = false,
         enabled = state.canEdit && !state.snapshot.syncRunning && typed.isNotBlank() && site.canSave(SiteField.PROVIDER),

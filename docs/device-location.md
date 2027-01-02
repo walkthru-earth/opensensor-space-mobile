@@ -105,8 +105,8 @@ When page 1 reports `thing.mobility`, the location card of Device settings and o
 Location page shows a Fixed or Moving choice with an info icon (`DeviceLocationState.mobilityOffered`). Firmware that does not
 report the key never sees the choice, because it refuses a request with an unknown key. A board without a GNSS receiver is asked
 from Detailed on, and at Simple only while it is set to Moving, so that it can go back to Fixed. Somebody who carries such a board
-needs Moving, as its rows would else carry the area of the home, and as Moving they carry none. So the setup page has the line
-*I carry this sensor with me* at Simple (`carriedOffered`), which is also the way on without an area. A tap sends
+needs Moving, as its rows would else carry the area of the home, and as Moving they carry none. So both pages have the line
+*I carry this sensor with me* at Simple (`carriedOffered`), which in setup is also the way on without an area. A tap sends
 `thing.mobility` alone through the existing `SET_CONFIG` path (`DeviceConfigAction.SetMobility`),
 and the card says saved only when page 1 reads back the same value. Nothing else sends it.
 A tap on Moving first reads the upload pages again (`DeviceUploadController.readNow`, 15 s at most, a read that
@@ -203,8 +203,7 @@ logged or sent.
 
 The owner site describes where and by whom a Thing is deployed (firmware #148, mobile #272). It
 holds five optional values. Device settings show them under the area as one "Location and site"
-card, and the setup wizard asks for them on its Site page when the board template declares the
-`site` step. The info text says
+card, and the setup wizard does not ask for them. The info text says
 plainly that these values are public when the owner shares the sensor's data, and asks a home
 owner not to type a home address.
 
@@ -230,18 +229,16 @@ because it clears the key.
   without `owner` is a failed read, not an empty description. A read that fails, such as one
   that meets the page 0 read of a Refresh still holding the link, is tried three times in all,
   each new try after the link is free. The area read (page 1) does the same. If the site read
-  still fails, the card and the setup Site page say so and offer Try again, which reads pages 5
-  and 6 only. Skip stays on in the wizard.
-- Write. Only the Save site button in Device settings, or Next on the setup Site page, sends.
+  still fails, the card says so and offers Try again, which reads pages 5 and 6 only.
+- Write. Only the Save site button in Device settings sends.
   Typing sends nothing. Save sends only the values that differ from the board's last answer.
   An emptied value goes as `key=` and clears it, a value that stays empty is not sent. The site
   keys go in a `SET_CONFIG` of their own, and `ConfigPatch.Builder.build` refuses a patch that
   mixes them with any other key, so a site refusal can never cost a location or name write.
   Pages 5 and 6 are read back after the write, and the app says saved only when they match.
-- A refused or unconfirmed write says so under the fields, and the draft stays for another Save
-  or Next. After a failed site write, the next site save that succeeds reads pages 0 and 1 again
-  too. In the wizard Next moves on only when the save is confirmed, and Skip is off while it runs
-  (`SetupController.next` with `DeviceConfigController.saveSiteAndWait` as its save).
+- A refused or unconfirmed write says so under the fields, and the draft stays for another Save.
+  After a failed site write, the next site save that succeeds reads pages 0 and 1 again
+  too.
 - The board never logs owner values, and only `deployment_id` reaches the Parquet files, so a
   change splits the current file. Owner values are not secrets. The Debug frame list redacts
   every `SET_CONFIG`, and a CONFIG reply shows them as the board sent them.
@@ -280,7 +277,7 @@ because it clears the key.
   adds its age to the point source.
 - `feature/device` owns shared draft/readback behavior and permission-triggered UI.
   `DeviceLocationForm` is the card of Device settings and of the setup Location page, and opens the
-  picker full screen. `DeviceSiteForm` is the site part of that card and the setup Site page.
+  picker full screen. `DeviceSiteForm` is the site part of that card.
   `DeviceConfigController` keeps the site draft (`DeviceSiteState`) beside the location draft.
 - Its Android and iOS source sets own the temporary OS fix, cancellation and H3
   conversion. Android `DeviceFacade` and the iOS bridge keep their command guards.

@@ -302,6 +302,7 @@ internal fun AppRoot(
                                             ?: today.state.info?.dev?.takeIf { today.state.selectedId == key.address }
                                         device?.let { nav.openDebug(key, it, level.developer) }
                                     }
+                                    TodayAction.FinishSetup -> nav.finishSetup(key)
                                     // iOS has no link to its Bluetooth settings, so the banner offers no button.
                                     TodayAction.OpenBluetoothSettings -> Unit
                                     else -> nav.popIfTop { it == key }
@@ -313,9 +314,12 @@ internal fun AppRoot(
                     }
                     entry<SetupKey> { key ->
                         val pick = key.pick?.let { SetupCandidate(it, key.pickName) }
-                        SetupEntry(key.resume, pick, devices, configLinks, requestBluetooth, openSensor, disconnectSensor, onClose = { nav.popIfTop { it == key } }) { id ->
-                            nav.finishSetupAt(key, id)
-                        }
+                        SetupEntry(
+                            key.resume, pick, devices, configLinks, requestBluetooth, openSensor, disconnectSensor,
+                            onClose = { nav.popIfTop { it == key } },
+                            onOpenSensor = { id -> nav.finishSetupAt(key, id) },
+                            now = { id -> SensorNow(id, today, devices, units) },
+                        )
                     }
                     entry<DeviceKey> { key ->
                         if (IosKnown.isPeripheral(key.address)) {

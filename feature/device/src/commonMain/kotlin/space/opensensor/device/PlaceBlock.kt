@@ -35,7 +35,6 @@ import space.opensensor.device.resources.place_ended
 import space.opensensor.device.resources.place_ends_trips
 import space.opensensor.device.resources.place_fault
 import space.opensensor.device.resources.place_full
-import space.opensensor.device.resources.place_go_on
 import space.opensensor.device.resources.place_key_ended
 import space.opensensor.device.resources.place_later
 import space.opensensor.device.resources.place_needs_bluetooth
@@ -91,6 +90,7 @@ import space.opensensor.device.resources.trips_stay_fixed
 import space.opensensor.device.resources.trips_stays
 import space.opensensor.device.resources.trips_turn_on
 import space.opensensor.device.resources.upload_store_new_id
+import space.opensensor.strings.resources.action_go_on
 import space.opensensor.strings.resources.action_not_now
 import space.opensensor.strings.resources.action_try_again
 import space.opensensor.strings.resources.Res as SharedRes
@@ -126,10 +126,10 @@ internal fun placeWords(step: PlaceStep): PlaceWords = when (step) {
     PlaceStep.PAGE_CLOSED -> PlaceWords(Res.string.place_page_closed, warns = true)
     PlaceStep.FAULT -> PlaceWords(Res.string.place_fault, warns = true)
     PlaceStep.SENDING -> PlaceWords(Res.string.place_sending, runs = true)
-    PlaceStep.NEEDS_BLUETOOTH -> PlaceWords(Res.string.place_needs_bluetooth, warns = true, taps = listOf(PlaceTap.GO_ON to Res.string.place_go_on, PlaceTap.RECONNECT to Res.string.lan_reconnect_ble))
-    PlaceStep.NEEDS_PAIRING -> PlaceWords(Res.string.place_needs_pairing, warns = true, taps = listOf(PlaceTap.GO_ON to Res.string.place_go_on))
-    PlaceStep.SENSOR_BUSY -> PlaceWords(Res.string.place_sensor_busy, warns = true, taps = listOf(PlaceTap.GO_ON to Res.string.place_go_on))
-    PlaceStep.TEST_WAITS -> PlaceWords(Res.string.place_test_waits, taps = listOf(PlaceTap.GO_ON to Res.string.place_go_on))
+    PlaceStep.NEEDS_BLUETOOTH -> PlaceWords(Res.string.place_needs_bluetooth, warns = true, taps = listOf(PlaceTap.GO_ON to SharedRes.string.action_go_on, PlaceTap.RECONNECT to Res.string.lan_reconnect_ble))
+    PlaceStep.NEEDS_PAIRING -> PlaceWords(Res.string.place_needs_pairing, warns = true, taps = listOf(PlaceTap.GO_ON to SharedRes.string.action_go_on))
+    PlaceStep.SENSOR_BUSY -> PlaceWords(Res.string.place_sensor_busy, warns = true, taps = listOf(PlaceTap.GO_ON to SharedRes.string.action_go_on))
+    PlaceStep.TEST_WAITS -> PlaceWords(Res.string.place_test_waits, taps = listOf(PlaceTap.GO_ON to SharedRes.string.action_go_on))
     PlaceStep.NOT_TAKEN -> PlaceWords(Res.string.place_not_taken, warns = true, taps = listOf(PlaceTap.OPEN_PAGE to Res.string.place_open_again))
     PlaceStep.NOT_FOR_THIS -> PlaceWords(Res.string.place_not_for_this, warns = true)
     PlaceStep.NO_STORE -> PlaceWords(Res.string.place_no_store, warns = true, taps = listOf(PlaceTap.OPEN_PAGE to SharedRes.string.action_try_again))

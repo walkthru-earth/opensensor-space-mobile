@@ -6,6 +6,7 @@ import space.opensensor.model.ConfigKeyType
 import space.opensensor.model.ConfigValues
 import space.opensensor.model.LocalizedText
 import space.opensensor.model.ManifestSection
+import space.opensensor.model.ManifestStep
 import space.opensensor.model.SetupManifest
 import space.opensensor.model.StepId
 import space.opensensor.settings.DetailLevel
@@ -86,6 +87,24 @@ class DeviceSectionsTest {
         assertEquals(StepId("sensor"), (detailed[1] as DeviceSection.Board).id)
         val simple = DeviceSection.of(manifest, DetailLevel.SIMPLE, pairingNeedsAttention = false, sensorIdentity = false)
         assertEquals(listOf(StepId("sensor")), simple.map { (it as DeviceSection.Board).id })
+    }
+
+    @Test
+    fun aStepOfSetupThatNoSectionNamesHasItsCardHereToo() {
+        // The wizard shows neither Site nor an optional step of the board, so the settings are their only place.
+        val steps = listOf(
+            ManifestStep(StepId("name")),
+            ManifestStep(StepId("site")),
+            ManifestStep(StepId("wifi")),
+            ManifestStep(StepId("display"), keys = listOf("panel.theme")),
+        )
+        val only = DeviceSection.of(SetupManifest(setup = steps, configKeys = DISPLAY_KEYS), DetailLevel.SIMPLE, pairingNeedsAttention = false, sensorIdentity = false)
+        assertEquals(listOf(DeviceSection.Location, DeviceSection.Wifi), only.dropLast(1))
+        assertEquals(StepId("display"), (only.last() as DeviceSection.Board).id)
+        // A section that shows the key already, under another name, keeps it alone.
+        val elsewhere = SetupManifest(setup = steps, settings = listOf(ManifestSection(StepId("panel"), listOf("panel.theme"))), configKeys = DISPLAY_KEYS)
+        val boards = DeviceSection.of(elsewhere, DetailLevel.SIMPLE, pairingNeedsAttention = false, sensorIdentity = false).filterIsInstance<DeviceSection.Board>()
+        assertEquals(listOf(StepId("panel")), boards.map { it.id })
     }
 
     @Test

@@ -1,20 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="setup_title">إضافة مستشعر</string>
-    <string name="setup_close">إغلاق</string>
     <string name="setup_back">رجوع</string>
     <string name="setup_next">التالي</string>
     <string name="setup_skip">تخطٍّ</string>
     <string name="setup_pin_ready">الأحسن تجهيز رمز PIN من 6 أرقام الأول. لو الهاتف طلبه، الوقت المتاح لكتابته 30 ثانية.</string>
-    <string name="setup_pairing">جارٍ الاقتران</string>
     <string name="setup_fail_update">حدّث البرنامج الثابت لإضافة هذا المستشعر.</string>
     <string name="setup_fail_pairing">لم يكتمل الاقتران. حاول مجددًا.</string>
     <string name="setup_fail_unreachable">تعذّر الوصول إلى المستشعر. اقترب منه.</string>
     <string name="setup_fail_bluetooth">يلزم البلوتوث للعثور على المستشعرات.</string>
+    <string name="setup_name_label">الاسم على الموبايل ده</string>
     <string name="setup_location_needed">احفظ موقعًا للمتابعة</string>
     <string name="setup_wifi_title">Wi-Fi</string>
     <string name="setup_without_wifi">كمّل من غير Wi-Fi</string>
     <string name="setup_waiting">جارٍ الاتصال بالمستشعر</string>
+    <string name="setup_now_title">بيقيس إيه دلوقتي</string>
+    <string name="setup_left_place_wifi">فاضل حاجتين، المكان وWi-Fi. بعدها هيحفظ اللي بيقيسه كمان.</string>
+    <string name="setup_left_place">فاضل حاجة واحدة، المكان. بعدها هيحفظ اللي بيقيسه كمان.</string>
+    <string name="setup_left_wifi">فاضل حاجة واحدة، Wi-Fi.</string>
+    <string name="setup_left_more">فاضل كام خطوة. بعدها هيحفظ اللي بيقيسه كمان.</string>
+    <string name="setup_later">بعدين</string>
+    <string name="setup_location_why">الحساس مش هيحفظ حاجة لحد ما يعرف منطقته. احفظ منطقة عشان تكمّل.</string>
+    <string name="setup_done_body">من دلوقتي الحساس بيحفظ اللي بيقيسه.</string>
     <string name="setup_done_title">اكتمل الإعداد</string>
     <string name="setup_done_open">افتح المستشعر</string>
     <string name="setup_leave_title">مغادرة الإعداد؟</string>
@@ -23,8 +30,6 @@
     <string name="setup_leave_body_settings">الحساس هيفضل مضاف. باقي الخطوات في إعدادات الحساس.</string>
     <string name="setup_leave">مغادرة</string>
     <string name="setup_stay">بقاء</string>
-    <string name="setup_site_title">بيانات الموقع</string>
-    <string name="setup_bonds_title">الهواتف المقترنة</string>
     <string name="setup_unsupported">حدّث التطبيق لإكمال إعداد هذا المستشعر.</string>
     <string name="setup_ack_failed">لم يؤكد المستشعر هذه الخطوة. أبقه قريبًا وحاول مجددًا.</string>
 </resources>

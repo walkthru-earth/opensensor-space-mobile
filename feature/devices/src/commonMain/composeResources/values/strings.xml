@@ -24,7 +24,6 @@
     <string name="scan_tag_on_lan_no_token">on Wi-Fi, no token</string>
     <string name="scan_tag_new">new</string>
     <string name="scan_tag_set_up">set up already</string>
-    <string name="scan_finish_setup">Finish setup</string>
     <string name="scan_background">Syncing in the background</string>
     <plurals name="scan_collect_all">
         <item quantity="one">Sync %1$d sensor</item>

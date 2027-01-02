@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.flow.map
 import space.opensensor.data.history.MetricCatalog
 import space.opensensor.settings.SettingsRepository
+import space.opensensor.today.NowCard
 import space.opensensor.today.TodayAction
 import space.opensensor.today.TodayController
 import space.opensensor.today.TodayScreen
@@ -58,6 +59,13 @@ private class TodayHolder(today: CompanionToday, devices: DevicesBridge, address
         nickname = settings.nickname(address),
         kept = keptReading(savedThing, IosArchive.tiers, metricsOf),
     )
+}
+
+/** What the sensor at [address] measures now, on the page of the Add sensor wizard before its first step. */
+@Composable
+internal fun SensorNow(address: String, today: CompanionToday, devices: DevicesBridge, units: UnitSystem) {
+    val controller = viewModel(key = "now-$address") { TodayHolder(today, devices, address, settingsRepository) }.controller
+    NowCard(controller, units = remember(units) { UnitFormatter(units) })
 }
 
 /**
