@@ -194,6 +194,7 @@
     <string name="location_mobility_title">Mobility</string>
     <string name="location_mobility_fixed">Fixed</string>
     <string name="location_mobility_moving">Moving</string>
+    <string name="location_carried">I carry this sensor with me</string>
     <string name="location_mobility_info">Fixed stays in the area you pick. Moving takes its area from its own GPS on each reading. The phone never adds a location. A change starts a new file.</string>
     <string name="location_moving_upload_title">Change to Moving?</string>
     <string name="location_moving_upload_confirm">While cloud upload is on, the sensor uploads the area from its GPS for each reading, with the time. This can show where a person was and when, and files in a public bucket cannot be taken back.</string>

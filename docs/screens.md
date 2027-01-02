@@ -60,7 +60,7 @@ device, and nothing is asked at launch.
   "Sensor settings" without one, and its action keys always confirm first. A required step
   this app cannot draw says to update the app and offers Leave. Location has no Skip on a fixed
   Thing. Mobility has no page of its own when Location is planned, the Location page shows the
-  Fixed or Moving choice of a board with a receiver. Its area is picked on the full screen area map, the same one Device
+  Fixed or Moving choice, or at Simple on a board with no receiver the line *I carry this sensor with me*. Its area is picked on the full screen area map, the same one Device
   settings opens ([device-location.md](device-location.md)), and Moving needs no cell
   ([device-location.md](device-location.md#mobility-and-gnss)). Next waits until the sensor confirms
   a saved H3 cell or Moving. Only the area map's Save sends an area, so while the drafted area or
@@ -669,7 +669,7 @@ shows only after a change, and an empty field brings back the name of the sensor
 - **Auto-sync** is a switch per sensor. On Android it also has the line about waking when nearby at every level,
   with *Set up wake when nearby* (one system dialog, a Bluetooth session is dropped for it and restored) and
   *Turn off*. The Bluetooth line is from Detailed and the Wi-Fi token line at Developer.
-- **Location and site** has Fixed or Moving where the firmware reports it and the board has a receiver or is set to Moving, the area, and the country, filled
+- **Location and site** has Fixed or Moving where the firmware reports it, at Simple only on a board that has a receiver or is set to Moving, the area, and the country, filled
   offline when empty and editable from Detailed. On firmware with site keys it adds the owner name,
   organisation, link, description and deployment ID with **Save site**. Without them it is **Location**
   ([device-location.md](device-location.md)).

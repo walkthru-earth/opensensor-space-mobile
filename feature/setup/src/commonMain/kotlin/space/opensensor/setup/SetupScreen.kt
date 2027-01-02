@@ -252,7 +252,7 @@ private fun LazyListScope.stepItems(
         step?.kind == PlanStepKind.GENERIC -> configItem(config) { state -> GenericFieldsForm(state, step.fields, onConfigAction) }
         id == StepId.NAME -> item(key = "name") { NameCard(s, controller) }
         s.drawsAreaMap -> {
-            configItem(config) { state -> DeviceLocationForm(state, onConfigAction) }
+            configItem(config) { state -> DeviceLocationForm(state, onConfigAction, inSetup = true) }
             val unsaved = config?.location?.unsaved == true
             if (unsaved || (step?.required == true && !step.satisfied)) item(key = "location-needed") { InfoNote(stringResource(Res.string.setup_location_needed)) }
         }

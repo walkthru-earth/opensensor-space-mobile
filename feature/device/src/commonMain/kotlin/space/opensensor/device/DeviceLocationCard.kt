@@ -61,6 +61,7 @@ import space.opensensor.device.resources.device_back
 import space.opensensor.device.resources.location_area_detail
 import space.opensensor.device.resources.location_area_km2
 import space.opensensor.device.resources.location_area_m2
+import space.opensensor.device.resources.location_carried
 import space.opensensor.device.resources.location_cell_change
 import space.opensensor.device.resources.location_clear
 import space.opensensor.device.resources.location_configure
@@ -130,17 +131,19 @@ internal fun DeviceLocationCard(state: DeviceConfigUiState, onAction: (DeviceCon
  * The sensor location, its Choose area button and the map that saves it. Shared by the Device
  * settings card and the setup wizard, so both send the same `location.*` keys. The map picks one
  * resolution 8 cell. Approximate phone location is asked for only from its locate button. Its cell
- * moves the map and is drafted when no cell is chosen yet, and only Save sends it.
+ * moves the map and is drafted when no cell is chosen yet, and only Save sends it. [inSetup] adds the line for a sensor
+ * that somebody carries, as the wizard waits for an area or for Moving.
  */
 @Composable
-fun DeviceLocationForm(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -> Unit) {
+fun DeviceLocationForm(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -> Unit, inSetup: Boolean = false) {
     val loc = state.location
     val draft = loc.draft
     // Survives rotation. Only whether the map is open, never a place or a cell.
     var open by rememberSaveable { mutableStateOf(false) }
     FollowGps(onAction)
     Column {
-        loc.mobilityOffered?.let { mobility -> MobilityChoice(mobility, enabled = state.canEdit && !state.snapshot.syncRunning && !loc.working, onAction) }
+        val canSet = state.canEdit && !state.snapshot.syncRunning && !loc.working
+        loc.mobilityOffered(state.level.detailed)?.let { mobility -> MobilityChoice(mobility, enabled = canSet, onAction) }
         if (loc.mobility == ThingMobility.MOVING) {
             // A moving Thing takes no configured cell. Its own receiver places each row, or nothing does.
             Text(stringResource(if (loc.movingWithoutGnss) Res.string.location_moving_no_gnss else Res.string.location_moving_gnss))
@@ -150,6 +153,11 @@ fun DeviceLocationForm(state: DeviceConfigUiState, onAction: (DeviceConfigAction
             if (state.level.detailed && draft.cell.isNotEmpty()) Text(draft.cell)
             if (loc.supported == false) Text(stringResource(Res.string.location_unsupported))
             PillButton(stringResource(Res.string.location_configure), onClick = { open = true }, enabled = state.canEdit && loc.supported == true && !loc.working)
+            if (inSetup && loc.carriedOffered(state.level.detailed)) {
+                TextButton(onClick = { onAction(DeviceConfigAction.SetMobility(ThingMobility.MOVING)) }, enabled = canSet, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(Res.string.location_carried))
+                }
+            }
         }
         state.gps?.takeIf { state.ready }?.let { GpsLine(it, Modifier.padding(top = 8.dp)) }
         loc.result?.let { result ->

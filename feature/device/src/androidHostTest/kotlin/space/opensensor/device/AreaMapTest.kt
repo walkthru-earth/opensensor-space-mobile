@@ -75,7 +75,7 @@ class AreaMapTest {
 
     /** The line of the card under the choice of Fixed and Moving. */
     private fun cardLine(stored: String, drafted: String): String =
-        page({ DeviceLocationForm(state(stored, drafted)) {} }) { nodes -> nodes.texts().first { it != "Choose area" } }
+        page({ DeviceLocationForm(state(stored, drafted), {}) }) { nodes -> nodes.texts().first { it != "Choose area" } }
 
     @Test
     fun theCardDoesNotCallAnAreaSetThatOnlyThePhoneKnows() {
@@ -166,16 +166,37 @@ class AreaMapTest {
 
     @Test
     fun fixedOrMovingIsAskedOnlyWhereItCanMatter() {
-        fun asked(mobility: ThingMobility?, receiver: Boolean) = page({
-            val at = state(stored = CELL, drafted = CELL)
-            DeviceLocationForm(at.copy(location = at.location.copy(mobility = mobility, gnssReceiver = receiver))) {}
+        fun asked(mobility: ThingMobility?, receiver: Boolean, level: DetailLevel = DetailLevel.SIMPLE) = page({
+            val at = state(stored = CELL, drafted = CELL).copy(level = level)
+            DeviceLocationForm(at.copy(location = at.location.copy(mobility = mobility, gnssReceiver = receiver)), {})
         }) { nodes -> "Moving" in nodes.texts() }
         assertTrue(asked(ThingMobility.FIXED, receiver = true))
         assertTrue(asked(ThingMobility.MOVING, receiver = true))
         // It can be set back to Fixed.
         assertTrue(asked(ThingMobility.MOVING, receiver = false))
         assertFalse(asked(ThingMobility.FIXED, receiver = false))
+        assertTrue(asked(ThingMobility.FIXED, receiver = false, level = DetailLevel.DETAILED), "somebody may carry it")
         assertFalse(asked(null, receiver = true))
+        assertFalse(asked(null, receiver = false, level = DetailLevel.DETAILED), "older firmware refuses the key")
+    }
+
+    @Test
+    fun setupHasAWayOnForASensorThatIsCarried() {
+        val sent = mutableListOf<DeviceConfigAction>()
+        fun lines(mobility: ThingMobility?, level: DetailLevel = DetailLevel.SIMPLE, inSetup: Boolean = true, tap: Boolean = false) = page({
+            val at = state(stored = "", drafted = "").copy(level = level)
+            DeviceLocationForm(at.copy(location = at.location.copy(mobility = mobility, gnssReceiver = false)), { if (it !is DeviceConfigAction.GpsShown) sent += it }, inSetup = inSetup)
+        }) { nodes ->
+            val line = nodes.filter { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "I carry this sensor with me" } }
+            if (tap) nodes.single { it.config.contains(SemanticsActions.OnClick) && it in line }.config[SemanticsActions.OnClick].action?.invoke()
+            line.isNotEmpty()
+        }
+        assertTrue(lines(ThingMobility.FIXED, tap = true))
+        assertEquals(listOf<DeviceConfigAction>(DeviceConfigAction.SetMobility(ThingMobility.MOVING)), sent)
+        assertFalse(lines(ThingMobility.MOVING), "the choice itself shows then")
+        assertFalse(lines(ThingMobility.FIXED, level = DetailLevel.DETAILED))
+        assertFalse(lines(null))
+        assertFalse(lines(ThingMobility.FIXED, inSetup = false))
     }
 
     private fun assertSaveAndMapHaveRoom() {

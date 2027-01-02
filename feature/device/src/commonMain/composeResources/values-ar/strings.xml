@@ -198,6 +198,7 @@
     <string name="location_mobility_title">التنقل</string>
     <string name="location_mobility_fixed">ثابت</string>
     <string name="location_mobility_moving">متنقل</string>
+    <string name="location_carried">الحساس ده بيتنقل معايا</string>
     <string name="location_mobility_info">الثابت يبقى في المنطقة التي تختارها. المتنقل يأخذ منطقته من GPS الخاص به في كل قراءة. لا يضيف الهاتف أي موقع أبدًا. أي تغيير يبدأ ملفًا جديدًا.</string>
     <string name="location_moving_upload_title">التغيير إلى متنقل؟</string>
     <string name="location_moving_upload_confirm">أثناء تشغيل الرفع السحابي، يرفع المستشعر المنطقة من GPS الخاص به لكل قراءة مع وقتها. يمكن أن يُظهر ذلك أين كان شخص ما ومتى، ولا يمكن استرجاع الملفات من حاوية عامة.</string>
