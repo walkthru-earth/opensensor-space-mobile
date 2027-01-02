@@ -174,7 +174,7 @@ private class DevicesHolder(bridge: DevicesBridge) : ViewModel() {
 }
 
 /** iOS collects while the app is open. */
-private val IosDevices = DevicesPlatform(collectInBackground = false)
+private val IosDevices = DevicesPlatform(collectInBackground = false, turnsBluetoothOn = false)
 
 /** Holds the Debug controller for one Debug entry, cleared when the entry leaves the back stack. */
 private class DebugHolder(address: String, state: CompanionState, openLink: (String) -> IosLink?) : ViewModel() {

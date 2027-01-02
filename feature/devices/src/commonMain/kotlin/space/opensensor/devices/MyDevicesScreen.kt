@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,8 +60,6 @@ import space.opensensor.designsystem.FloatingControl
 import space.opensensor.designsystem.FloatingTextButton
 import space.opensensor.designsystem.InfoButton
 import space.opensensor.designsystem.InfoContent
-import space.opensensor.designsystem.MascotGuide
-import space.opensensor.designsystem.PeacockExpression
 import space.opensensor.designsystem.ScreenPadding
 import space.opensensor.devices.resources.Res
 import space.opensensor.devices.resources.devices_on_wifi
@@ -80,12 +79,8 @@ import space.opensensor.devices.resources.scan_failed
 import space.opensensor.devices.resources.scan_known
 import space.opensensor.devices.resources.scan_local_network_denied
 import space.opensensor.devices.resources.scan_nearby
-import space.opensensor.devices.resources.scan_none_nearby_body
-import space.opensensor.devices.resources.scan_none_nearby_title
 import space.opensensor.devices.resources.scan_setup_many
 import space.opensensor.devices.resources.scan_unnamed
-import space.opensensor.devices.resources.scan_welcome_body
-import space.opensensor.devices.resources.scan_welcome_title
 import space.opensensor.permissions.RuntimeAccess
 import space.opensensor.settings.DetailLevel
 import space.opensensor.strings.resources.info_privacy
@@ -98,6 +93,8 @@ import space.opensensor.strings.resources.Res as SharedRes
 data class DevicesPlatform(
     /** Android runs Collect all in a background worker with a notification, iOS while the app is open. */
     val collectInBackground: Boolean,
+    /** Android turns Bluetooth on from a system question in the app. iOS has no such way. */
+    val turnsBluetoothOn: Boolean = true,
 )
 
 /**
@@ -127,6 +124,8 @@ fun MyDevicesScreen(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var explicitScan by remember { mutableStateOf(false) }
     LaunchedEffect(state.scanning) { if (!state.scanning) explicitScan = false }
+    val looked = rememberLooked(state.scanning)
+    var tapped by rememberSaveable { mutableStateOf(false) }
     val showStop = state.scanning && (onScanTap == null || explicitScan)
 
     val latestOnAction by rememberUpdatedState(onAction)
@@ -138,6 +137,15 @@ fun MyDevicesScreen(
     // The wizard opens by itself at most once per foreground session (#272), and only while this
     // screen collects. Each request is a one shot event, so a recomposition cannot send it twice.
     LaunchedEffect(setupOpens) { setupOpens.collect { latestOnAction(DevicesAction.FinishSetup(it)) } }
+
+    // Scan and the buttons of the two Bluetooth cases do the same.
+    val scan = {
+        explicitScan = true
+        tapped = true
+        // A declined Bluetooth request still allows a local Wi-Fi browse.
+        val start = { if (onScanTap == null) onAction(DevicesAction.StartScan) else onScanTap() }
+        bluetooth.run(onDeclined = start, action = start)
+    }
 
     fun open(id: String, name: String?) = openThing(id, name, bluetooth, onAction)
 
@@ -171,10 +179,7 @@ fun MyDevicesScreen(
                         explicitScan = false
                         onAction(DevicesAction.StopScan)
                     } else {
-                        explicitScan = true
-                        // A declined Bluetooth request still allows a local Wi-Fi browse.
-                        val start = { if (onScanTap == null) onAction(DevicesAction.StartScan) else onScanTap() }
-                        bluetooth.run(onDeclined = start, action = start)
+                        scan()
                     }
                 }
                 Box(
@@ -195,6 +200,7 @@ fun MyDevicesScreen(
             },
         ) { padding ->
             val list = state.list
+            val guide = nearbyGuide(state, granted = bluetooth.granted, radioOn = bluetooth.radioOn, tapped = tapped, looked = looked)
             LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding()),
                 contentPadding = PaddingValues(
@@ -214,7 +220,8 @@ fun MyDevicesScreen(
                 item(key = "progress") {
                     AnimatedVisibility(visible = state.scanning) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 }
-                state.scanProblem?.let { problem ->
+                // The guide says the same with a button.
+                state.scanProblem?.takeUnless { it == ScanProblem.BLUETOOTH_OFF && guide == NearbyGuide.BLUETOOTH_OFF }?.let { problem ->
                     item(key = "problem") {
                         // Appears while the user waits on a scan, so screen readers hear it without moving focus.
                         BrandCard(
@@ -250,16 +257,9 @@ fun MyDevicesScreen(
                     }
                 }
 
-                if (list.nearby.isEmpty()) {
-                    // The peacock guides the empty moments, a first run or nothing nearby.
-                    item(key = "guide") {
-                        if (list.knownCount == 0) {
-                            MascotGuide(stringResource(Res.string.scan_welcome_title), stringResource(Res.string.scan_welcome_body), expression = PeacockExpression.WELCOME)
-                        } else {
-                            MascotGuide(stringResource(Res.string.scan_none_nearby_title), stringResource(Res.string.scan_none_nearby_body), expression = PeacockExpression.CONFUSED)
-                        }
-                    }
-                } else {
+                // The peacock guides the empty moments.
+                guide?.let { item(key = "guide") { NearbyGuideCard(it, platform.turnsBluetoothOn, onBluetooth = scan) } }
+                if (list.nearby.isNotEmpty()) {
                     item(key = "nearby-header") { Eyebrow(stringResource(Res.string.scan_nearby), heading = true) }
                 }
                 items(list.nearby, key = { "n:" + it.id }) { row ->
