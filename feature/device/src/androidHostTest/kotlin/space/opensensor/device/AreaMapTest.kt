@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -28,6 +29,7 @@ import space.opensensor.data.history.Metrics
 import space.opensensor.data.protocol.DeviceConfig
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.LocationConfig
+import space.opensensor.data.protocol.ThingMobility
 import space.opensensor.designsystem.OpenSensorTheme
 import space.opensensor.settings.DetailLevel
 import java.time.Duration
@@ -73,7 +75,7 @@ class AreaMapTest {
 
     /** The line of the card under the choice of Fixed and Moving. */
     private fun cardLine(stored: String, drafted: String): String =
-        page({ DeviceLocationForm(state(stored, drafted)) {} }) { nodes -> nodes.texts().first { it != "Choose area" } }
+        page({ DeviceLocationForm(state(stored, drafted), {}) }) { nodes -> nodes.texts().first { it != "Choose area" } }
 
     @Test
     fun theCardDoesNotCallAnAreaSetThatOnlyThePhoneKnows() {
@@ -133,6 +135,69 @@ class AreaMapTest {
 
     /** The most words that can stand below the map, a new area on a board with a receiver at Detailed. */
     private fun fullPage() = state(stored = CELL, drafted = OTHER_CELL, level = DetailLevel.DETAILED).let { it.copy(location = it.location.copy(gnssReceiver = true, gnssCell = CELL)) }
+
+    /** The words of the area in the page language, and "Use phone location". Nothing scrolls out of sight and no word breaks. */
+    private fun assertPhoneLocationIsWhole(words: String) = map(state(stored = "", drafted = "")) { nodes ->
+        val button = checkNotNull(nodes.button(words))
+        assertTrue(button.size.height >= 96 && button.boundsInRoot.height >= button.size.height - 1, "$words shows ${button.boundsInRoot.height} of ${button.size.height}")
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w320dp-h568dp-xhdpi", fontScale = 2f)
+    fun theLargestTextDoesNotHideThePhoneLocation() = assertPhoneLocationIsWhole("Use phone location")
+
+    @Test
+    @Config(qualifiers = "ar-rEG-w320dp-h568dp-xhdpi", fontScale = 2f)
+    fun norDoesItInArabic() = assertPhoneLocationIsWhole("استخدام موقع الهاتف")
+
+    @Test
+    @Config(qualifiers = "en-rUS-w320dp-h568dp-xhdpi", fontScale = 2f)
+    fun noWordOfTheAreaBreaksBesideClear() = map(state(stored = "", drafted = CELL)) { nodes ->
+        val node = nodes.single { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Chosen, not saved yet" } }
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        val layout = layouts.single()
+        val text = layout.layoutInput.text.text
+        for (line in 0 until layout.lineCount - 1) {
+            val end = layout.getLineEnd(line)
+            assertTrue(text[end - 1] == ' ' || text[end] == ' ', "a word breaks after \"${text.substring(0, end)}\"")
+        }
+    }
+
+    @Test
+    fun fixedOrMovingIsAskedOnlyWhereItCanMatter() {
+        fun asked(mobility: ThingMobility?, receiver: Boolean, level: DetailLevel = DetailLevel.SIMPLE) = page({
+            val at = state(stored = CELL, drafted = CELL).copy(level = level)
+            DeviceLocationForm(at.copy(location = at.location.copy(mobility = mobility, gnssReceiver = receiver)), {})
+        }) { nodes -> "Moving" in nodes.texts() }
+        assertTrue(asked(ThingMobility.FIXED, receiver = true))
+        assertTrue(asked(ThingMobility.MOVING, receiver = true))
+        // It can be set back to Fixed.
+        assertTrue(asked(ThingMobility.MOVING, receiver = false))
+        assertFalse(asked(ThingMobility.FIXED, receiver = false))
+        assertTrue(asked(ThingMobility.FIXED, receiver = false, level = DetailLevel.DETAILED), "somebody may carry it")
+        assertFalse(asked(null, receiver = true))
+        assertFalse(asked(null, receiver = false, level = DetailLevel.DETAILED), "older firmware refuses the key")
+    }
+
+    @Test
+    fun setupHasAWayOnForASensorThatIsCarried() {
+        val sent = mutableListOf<DeviceConfigAction>()
+        fun lines(mobility: ThingMobility?, level: DetailLevel = DetailLevel.SIMPLE, inSetup: Boolean = true, tap: Boolean = false) = page({
+            val at = state(stored = "", drafted = "").copy(level = level)
+            DeviceLocationForm(at.copy(location = at.location.copy(mobility = mobility, gnssReceiver = false)), { if (it !is DeviceConfigAction.GpsShown) sent += it }, inSetup = inSetup)
+        }) { nodes ->
+            val line = nodes.filter { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "I carry this sensor with me" } }
+            if (tap) nodes.single { it.config.contains(SemanticsActions.OnClick) && it in line }.config[SemanticsActions.OnClick].action?.invoke()
+            line.isNotEmpty()
+        }
+        assertTrue(lines(ThingMobility.FIXED, tap = true))
+        assertEquals(listOf<DeviceConfigAction>(DeviceConfigAction.SetMobility(ThingMobility.MOVING)), sent)
+        assertFalse(lines(ThingMobility.MOVING), "the choice itself shows then")
+        assertFalse(lines(ThingMobility.FIXED, level = DetailLevel.DETAILED))
+        assertFalse(lines(null))
+        assertFalse(lines(ThingMobility.FIXED, inSetup = false))
+    }
 
     private fun assertSaveAndMapHaveRoom() {
         for (state in listOf(fullPage(), state(stored = "", drafted = ""), state(stored = "", drafted = CELL))) {

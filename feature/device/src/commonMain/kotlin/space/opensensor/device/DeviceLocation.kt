@@ -83,6 +83,17 @@ data class DeviceLocationState(
     /** Page 1 says that the Thing is set to Fixed and has a cell, which a place from the desk needs ([HostedPlace]). */
     val fixedInPlace: Boolean get() = mobility == ThingMobility.FIXED && storedCell.isNotEmpty()
 
+    /**
+     * What the choice of Fixed and Moving shows, null where nobody is asked. At Simple, so without [detailed], a board with
+     * no receiver is asked only while it is set to Moving, to take that back. A person who carries such a board still needs
+     * Moving, as its readings would else carry the area of the home. Setup has [carriedOffered] for that. Firmware that
+     * does not report `thing.mobility` rejects the key.
+     */
+    fun mobilityOffered(detailed: Boolean): ThingMobility? = mobility?.takeIf { detailed || gnssReceiver || it == ThingMobility.MOVING }
+
+    /** Setup offers Moving as one line where [mobilityOffered] does not ask, which is also the way on without an area. */
+    fun carriedOffered(detailed: Boolean): Boolean = mobility != null && mobilityOffered(detailed) == null
+
     /** A moving Thing without a receiver writes rows with no location (#263). */
     val movingWithoutGnss: Boolean get() = mobility == ThingMobility.MOVING && !gnssReceiver
 

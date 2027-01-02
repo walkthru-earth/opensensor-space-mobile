@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="today_thing_short">المعرّف %1$s…</string>
-    <string name="nav_device_settings">إعدادات الجهاز</string>
-    <string name="station_more">المزيد</string>
-    <string name="station_more_info">يقرأ السجل والملفات ما يحفظه هذا الهاتف، لذا يفتحان دون أن يكون المستشعر قريبًا. يفتح الترس في الأعلى إعدادات الجهاز.</string>
+    <string name="station_away_note">السجل والملفات بيفتحوا كمان والحساس مش قريب.</string>
     <string name="station_history">السجل</string>
     <string name="station_files">الملفات</string>
     <string name="flush">إنهاء الصفوف المخزّنة مؤقتًا</string>
@@ -153,7 +151,7 @@
     <string name="storage_failed">توقف التخزين عن الكتابة بعد خطأ. الصفوف الجديدة لا تُحفظ.</string>
     <string name="storage_degraded">البطاقة متدهورة. استبدلها قريبًا.</string>
     <string name="storage_full">البطاقة ممتلئة. الصفوف الجديدة لا تُحفظ.</string>
-    <string name="device_title">الجهاز</string>
+    <string name="device_title">عن الحساس ده</string>
     <string name="device_connected_over">متصل عبر %1$s</string>
     <string name="device_firmware">البرنامج الثابت</string>
     <string name="device_protocol">البروتوكول</string>

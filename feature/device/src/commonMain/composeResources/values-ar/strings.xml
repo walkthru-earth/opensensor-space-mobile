@@ -202,6 +202,7 @@
     <string name="location_mobility_title">التنقل</string>
     <string name="location_mobility_fixed">ثابت</string>
     <string name="location_mobility_moving">متنقل</string>
+    <string name="location_carried">الحساس ده بيتنقل معايا</string>
     <string name="location_mobility_info">الثابت يبقى في المنطقة التي تختارها. المتنقل يأخذ منطقته من GPS الخاص به في كل قراءة. لا يضيف الهاتف أي موقع أبدًا. أي تغيير يبدأ ملفًا جديدًا.</string>
     <string name="location_moving_upload_title">التغيير إلى متنقل؟</string>
     <string name="location_moving_upload_confirm">أثناء تشغيل الرفع السحابي، يرفع المستشعر المنطقة من GPS الخاص به لكل قراءة مع وقتها. يمكن أن يُظهر ذلك أين كان شخص ما ومتى، ولا يمكن استرجاع الملفات من حاوية عامة.</string>
@@ -226,7 +227,7 @@
     <string name="location_moving_no_gnss">لا يحتوي هذا المستشعر على GPS، لذلك لا تحمل قراءاته أي موقع</string>
     <string name="location_use_gnss">استخدام GPS المستشعر</string>
     <string name="location_cell_change">القراءات الجديدة تستخدم المنطقة الجديدة. الملفات السابقة تحتفظ بالقديمة، ويبدأ ملف جديد.</string>
-    <string name="board_settings_title">إعدادات المستشعر</string>
+    <string name="board_settings_title">إعدادات تانية</string>
     <string name="board_save">الحفظ على الجهاز</string>
     <string name="board_saved">حُفظ على الجهاز</string>
     <string name="board_not_confirmed">لم يؤكد الجهاز كل القيم</string>
