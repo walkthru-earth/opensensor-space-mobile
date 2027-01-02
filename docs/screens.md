@@ -414,7 +414,8 @@ The Station page of one sensor, shared by both apps.
 - The particle cards also need the sample to carry the status column that gates PM2.5, or PM2.5 itself,
   even as null, on a board whose template names no status. A status that is not valid hides every PM
   value of its sensor. Without a status each value stands on its own.
-- Before INFO arrives the live card waits quietly. INFO with a dictionary that no verified template
+- A sensor that is away shows the last reading this phone has, and not a card that waits (`KeptReadingCard`). See the hero below.
+- Before INFO arrives over an open link the live card waits quietly. INFO with a dictionary that no verified template
   matches shows "This app version cannot read live values from this sensor yet". Sync still works.
 - The capabilities of the Thing pick the `FamilyPresenter`, which draws the hero and names the family's
   cards (`HeroRegistry`). The air one is for a Thing whose LIVE shows PM2.5. Any other Thing gets
@@ -438,6 +439,12 @@ The Station page of one sensor, shared by both apps.
 
 **Hero (`MetricHeroCard`, `NowReading`)**
 
+- Without a live sample the hero is the newest 15 minutes of the archive on this phone, the same reading as the own pin of
+  Discover (`LatestReadings`), with its age. It is told as the past: the peacock sleeps, and there is no advice, only the name of the
+  mood. With nothing linked or trying to link it says "Not connected" and how new readings come, in place of the banner. After a link that failed the banner gives the reason and the card adds nothing. A reading with a time more than 15 minutes ahead of the phone has no age, as a clock was wrong. A phone that has none says so. After a link
+  closed, the newer of the last live sample and the archive shows (`TodayUiState.showsKept`). Today so far reads the
+  archive of the saved Thing then too (`KeptThing`), and the board and storage cards leave until the sensor was read once.
+- Only a fresh reading has a line of advice. An old one keeps its number, its age and the name of its mood.
 - On an air board it shows the EPA NowCast of the last 12 whole UTC hours of the phone archive
   (`pm25NowCast`, corrected PM2.5 first, then raw) once two of the three latest hours are there. Until
   then it shows the live value, corrected from the live CF=1 value and RH when RH is valid, else the raw

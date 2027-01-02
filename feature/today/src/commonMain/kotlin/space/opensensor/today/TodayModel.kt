@@ -27,6 +27,7 @@ import space.opensensor.family.air.showsAirCards
 import space.opensensor.settings.DetailLevel
 import space.opensensor.strings.UiText
 import space.opensensor.strings.cardText
+import kotlin.time.Clock
 
 /** How the phone archive places this device's readings in time, for the Smart Sync card. */
 data class TodayArchive(
@@ -132,6 +133,8 @@ data class TodayUiState(
     val gps: GpsSight? = null,
     /** What the person calls this sensor on this phone. */
     val nickname: String? = null,
+    /** The newest reading of this sensor on this phone, null while the archive is being read. */
+    val kept: KeptReading? = null,
 ) {
     /** The name of the page. */
     val shownName: String? get() = nickname ?: snapshot.name
@@ -141,6 +144,29 @@ data class TodayUiState(
 
     /** What the air hero shows, the NowCast when there is one, else the live sample, with its flags. */
     val airReading: NowReading get() = NowReading.of(reading, nowCast, liveFlags)
+
+    /** Nothing links this phone to the sensor and nothing is trying to. */
+    val away: Boolean get() = snapshot.thing.offersReconnect
+
+    /** [away] with nothing more to say about it. A link that failed, or a pairing that needs repair, has its reason in the banner. */
+    val notConnected: Boolean get() = away && snapshot.connection is ConnectionState.Disconnected && !snapshot.needsPairingRepair
+
+    /**
+     * Whether the hero is the reading this phone kept ([KeptReadingCard]) and not the one of the sensor. That is while no
+     * live sample is there, and without a link also when the archive is newer than the last sample. A reading with a time ahead
+     * of this phone is not known to be newer.
+     */
+    val showsKept: Boolean
+        get() {
+            val kept = kept ?: return false
+            val keptMs = kept.reading?.let { it.endEpochS * 1000 }
+            return when {
+                liveSupport == LiveSupport.UNSUPPORTED -> false
+                snapshot.live == null -> away || keptMs != null
+                snapshot.connection.isReady -> false
+                else -> keptMs != null && keptMs > (snapshot.liveAtEpochMs ?: 0) && !kept.isAheadOf(Clock.System.now().toEpochMilliseconds())
+            }
+        }
 
     /** Whether the live values can show yet, see [LiveSupport]. */
     val liveSupport: LiveSupport
@@ -206,7 +232,8 @@ enum class TodayCard(val key: String) {
  * [FamilyPresenter] adds its own cards after today so far and before the board, so the air
  * family keeps its environment, readings and particle cards. A thing gets one card of the readings no
  * other card shows, only when there is one, and an air thing only once a sample is there. A thing with several sensors for one quantity gets a card of the other
- * sensors, whether the headline one answers or not. Conditional cards sit after the first one, so a
+ * sensors, whether the headline one answers or not. A sensor that is away since the app started has no board and no storage card,
+ * which would only say that they wait. Conditional cards sit after the first one, so a
  * level change never moves the
  * top of the list.
  */
@@ -218,11 +245,12 @@ fun todayCards(state: TodayUiState): List<TodayCard> = buildList {
     add(TodayCard.SMART_SYNC)
     // The clock is set automatically. Only Developer sees its state.
     if (state.level.developer) add(TodayCard.CLOCK)
+    val nothingRead = state.showsKept && state.snapshot.info == null
     if (state.level.detailed) {
         addAll(presenter.detailedCards(state))
         if (state.otherSensors.isNotEmpty()) add(TodayCard.SENSORS)
-        if (presenter.boardTemperature(state) || state.power.battery != null) add(TodayCard.BOARD)
-        add(TodayCard.STORAGE)
+        if (!nothingRead && (presenter.boardTemperature(state) || state.power.battery != null)) add(TodayCard.BOARD)
+        if (!nothingRead || state.snapshot.status != null) add(TodayCard.STORAGE)
         if (state.snapshot.info != null) add(TodayCard.DEVICE_INFO)
     }
 }

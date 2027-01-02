@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.datetime.TimeZone
 import space.opensensor.data.history.ArchiveDayQuery
 import space.opensensor.data.history.DeviceCapabilities
@@ -72,6 +73,7 @@ private data class TodayQuery(val day: ArchiveDayQuery, val metrics: List<Metric
  * until the archive has a mean for this thing and day. A thing or day change drops the old answer
  * first, so a value never shows under the wrong device. The thing resolves against the [served]
  * templates as they arrive, so a template the board serves after `INFO` still picks the metrics.
+ * Before `INFO`, as for a sensor that is away, the [kept] thing and its metrics stand in.
  * Both apps feed it their own [observeHourlyDay] (the shared `HistorySeriesReader`).
  */
 fun todaySoFar(
@@ -80,8 +82,11 @@ fun todaySoFar(
     zone: TimeZone = TimeZone.currentSystemDefault(),
     dayStarts: Flow<Long> = localDayStarts(zone),
     served: Flow<List<BoardTemplate>> = ServedTemplates.shared.all,
+    kept: Flow<KeptThing?> = flowOf(null),
 ): Flow<TodaySoFar?> {
-    val things = combine(info, served) { i, templates -> i?.thing to todayMetrics(DeviceCapabilities.from(i, templates)) }.distinctUntilChanged()
+    val things = combine(info, served, kept.onStart { emit(null) }) { i, templates, known ->
+        if (i == null && known != null) known.thing to known.metrics else i?.thing to todayMetrics(DeviceCapabilities.from(i, templates))
+    }.distinctUntilChanged()
     return combine(things, dayStarts) { (thing, metrics), start -> TodayQuery(ArchiveDayQuery(thing, start, zone), metrics) }
         .archiveQueryResults { query ->
             val id = query.day.thing

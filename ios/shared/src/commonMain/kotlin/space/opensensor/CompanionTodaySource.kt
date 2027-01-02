@@ -137,7 +137,8 @@ internal class CompanionTodaySource(
             liveAtEpochMs = (if (overLan) seen.lanLiveAt else seen.liveAt?.takeIf { mine })?.takeIf { connected },
             sync = seen.sync,
             archive = if (thing == null) TodayArchive() else TodayArchive.of(records.filter { it.thing == thing }),
-            todaySoFar = today?.takeIf { connected },
+            // From the archive of this sensor, so it needs no link.
+            todaySoFar = today,
             needsPairingRepair = !connected && !mine && seen.failed,
             heldInBackground = seen.heldInBackground,
         )

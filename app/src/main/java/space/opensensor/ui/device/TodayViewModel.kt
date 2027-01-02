@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import space.opensensor.archive.ArchiveIndex
 import space.opensensor.data.ArchiveTimeSummary
 import space.opensensor.data.DeviceConnectionManager
 import space.opensensor.data.DeviceEvent
@@ -37,6 +38,7 @@ import space.opensensor.data.ble.DeviceSession
 import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.coroutines.ApplicationScope
 import space.opensensor.data.history.HistoryRepository
+import space.opensensor.data.history.MetricCatalog
 import space.opensensor.data.history.TodaySoFar
 import space.opensensor.data.local.database.KnownDevice
 import space.opensensor.data.local.database.KnownDeviceDao
@@ -47,6 +49,8 @@ import space.opensensor.today.TodayArchive
 import space.opensensor.today.TodayController
 import space.opensensor.today.TodaySnapshot
 import space.opensensor.today.TodaySource
+import space.opensensor.today.keptReading
+import space.opensensor.today.keptThing
 import space.opensensor.today.pm25NowCast
 import space.opensensor.today.todaySoFar
 
@@ -62,6 +66,7 @@ class TodayViewModel @AssistedInject constructor(
     settings: AppSettings,
     history: HistoryRepository,
     knownDeviceDao: KnownDeviceDao,
+    index: ArchiveIndex,
     @ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel() {
     @AssistedFactory
@@ -81,11 +86,15 @@ class TodayViewModel @AssistedInject constructor(
         hasLanReconnectTarget(known, discovered)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    /** What the archive has of this sensor, which needs no link. */
+    private val savedThing = enrolled.map { it?.thing }
+    private val metricsOf = { thing: String -> MetricCatalog.shared.observe(thing, index) }
+
     private val source = RepositoryTodaySource(
         scope = viewModelScope,
         repository = repository,
         address = deviceAddress,
-        todaySoFar = todaySoFar(repository.info, history::observeHourlyDay),
+        todaySoFar = todaySoFar(repository.info, history::observeHourlyDay, kept = keptThing(savedThing, history.tiers, metricsOf)),
     )
 
     val controller = TodayController(
@@ -94,6 +103,7 @@ class TodayViewModel @AssistedInject constructor(
         detailLevel = settings.detailLevel,
         nowCast = pm25NowCast(repository.info, history::observeHourlyDay),
         nickname = settings.nickname(deviceAddress),
+        kept = keptReading(savedThing, history.tiers, metricsOf),
     )
 
     /**

@@ -6,10 +6,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.flow.map
+import space.opensensor.data.history.MetricCatalog
 import space.opensensor.settings.SettingsRepository
 import space.opensensor.today.TodayAction
 import space.opensensor.today.TodayController
 import space.opensensor.today.TodayScreen
+import space.opensensor.today.keptReading
+import space.opensensor.today.keptThing
 import space.opensensor.today.pm25NowCast
 import space.opensensor.today.todaySoFar
 import space.opensensor.units.UnitFormatter
@@ -30,6 +34,10 @@ private class TodayHolder(today: CompanionToday, devices: DevicesBridge, address
         lan?.let(today.state.lanInfo::get) ?: today.state.info?.takeIf { today.state.selectedId == address }
     }
 
+    /** What the archive has of this sensor, which needs no link. */
+    private val savedThing = devices.known.map { devices.thingFor(address) }
+    private val metricsOf = { thing: String -> MetricCatalog.shared.observe(thing, IosArchive.index) }
+
     /** The quiet page 1 read of the GPS line, the one Device settings makes. */
     private val config = IosDeviceConfigSource(address, today.state, devices, today.links, viewModelScope, IosArchive.places)
     val controller = TodayController(
@@ -39,7 +47,7 @@ private class TodayHolder(today: CompanionToday, devices: DevicesBridge, address
             state = today.state,
             address = address,
             archive = IosArchive.index.observeAll(),
-            todaySoFar = todaySoFar(info, IosArchive.reader::observeHourlyDay),
+            todaySoFar = todaySoFar(info, IosArchive.reader::observeHourlyDay, kept = keptThing(savedThing, IosArchive.tiers, metricsOf)),
             actions = today.actions,
             thingFor = devices::thingFor,
             nameFor = devices::nameFor,
@@ -48,6 +56,7 @@ private class TodayHolder(today: CompanionToday, devices: DevicesBridge, address
         detailLevel = settings.detailLevel,
         nowCast = pm25NowCast(info, IosArchive.reader::observeHourlyDay),
         nickname = settings.nickname(address),
+        kept = keptReading(savedThing, IosArchive.tiers, metricsOf),
     )
 }
 
