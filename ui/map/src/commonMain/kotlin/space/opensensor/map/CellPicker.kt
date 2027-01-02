@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -310,11 +309,17 @@ private fun PickerMap(
             horizontalArrangement = Arrangement.spacedBy(MinTouchSpacing),
         ) {
             Box(Modifier.weight(1f)) { MapCredits(pickerMapInfo(LocalMapNetwork.current)) }
-            Column(Modifier.width(FloatingControl.Size), verticalArrangement = Arrangement.spacedBy(MinTouchSpacing)) {
-                controls()
-                ZoomControls(mapState)
-            }
+            PickerControls(controls) { ZoomControls(mapState) }
         }
+    }
+}
+
+/** As wide as its widest part, since [zoom] lies side by side on a map too low for both of its buttons. */
+@Composable
+internal fun PickerControls(controls: @Composable ColumnScope.() -> Unit, zoom: @Composable () -> Unit) {
+    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(MinTouchSpacing)) {
+        controls()
+        zoom()
     }
 }
 
