@@ -278,7 +278,7 @@ internal fun MapOverlay(
             }
             // Off, there is no reading to pick a window for.
             if (state.publicSensors != false) {
-                Control(Slot.WINDOW) { WindowSlider(state.window, state.windows, strings, onWindow, daily = state.daily) }
+                Control(Slot.WINDOW) { WindowSlider(state.window, state.windows, strings, onWindow, daily = state.daily, past = state.pastFeedDay(localDay(now))) }
             }
             if (property != null && scale != null) {
                 Control(Slot.LEGEND) {

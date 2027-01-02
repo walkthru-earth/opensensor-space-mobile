@@ -1,6 +1,7 @@
 package space.opensensor.discover
 
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.daysUntil
 import space.opensensor.publicfeed.CellFreshness
 import space.opensensor.publicfeed.CellRow
 
@@ -28,6 +29,22 @@ internal fun freshnessOf(updated: Long?, reference: Long, asOf: LocalDate?, stal
     val hours = ((reference - updated) / 3_600_000L).toInt()
     return if (hours < 1) Freshness.Recent else Freshness.HoursAgo(hours)
 }
+
+/** How many days old a public reading may be and still be told as the air of now. A daily feed lags by a day or two. */
+internal const val TOLD_AS_NOW_DAYS = 2
+
+/** A day whose air is over, [daysAgo] days back. */
+internal data class PastDay(val day: LocalDate, val daysAgo: Int)
+
+/** [day] when it is more than [TOLD_AS_NOW_DAYS] before [today], else null. Its words are then in the past and give no advice. */
+internal fun pastDay(day: LocalDate?, today: LocalDate): PastDay? =
+    day?.let { PastDay(it, it.daysUntil(today)) }?.takeIf { it.daysAgo > TOLD_AS_NOW_DAYS }
+
+/** [pastDay] of a daily value. An hourly one says its age in hours. */
+internal fun Freshness?.pastDay(today: LocalDate): PastDay? = pastDay((this as? Freshness.DataTo)?.day, today)
+
+/** [pastDay] of the newest day the whole daily feed has, which its time windows end on. */
+internal fun DiscoverUiState.pastFeedDay(today: LocalDate): PastDay? = pastDay(dailyAsOf, today)
 
 /** The partition date when the feed on screen is daily, else null. */
 internal val DiscoverUiState.dailyAsOf: LocalDate? get() = dataDate?.takeIf { daily }

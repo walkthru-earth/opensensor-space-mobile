@@ -114,6 +114,7 @@ import space.opensensor.model.HealthScale
 import space.opensensor.publicfeed.CellRow
 import space.opensensor.publicfeed.CellScale
 import space.opensensor.publicfeed.FeedProperty
+import space.opensensor.publicfeed.FeedWindow
 import space.opensensor.publicfeed.H3Index
 import space.opensensor.publicfeed.SequentialRamp
 import space.opensensor.publicfeed.StepScale
@@ -592,6 +593,17 @@ private fun freshness(strings: DiscoverStrings, freshness: Freshness?): String? 
     is Freshness.DataTo -> strings.dataTo(freshness.day)
 }
 
+/** The first line of a sheet whose readings are of a day that is over, so nobody takes them for the air of now. */
+@Composable
+private fun AgeLine(text: String) {
+    Text(text, style = MaterialTheme.typography.titleSmall)
+    Spacer(Modifier.height(8.dp))
+}
+
+/** "Data to 8 Oct, 76 days ago", the age line of a sheet that has no sentence with the day. */
+@Composable
+private fun datedAge(past: PastDay, strings: DiscoverStrings): String = spokenList(listOf(strings.dataTo(past.day), strings.age(past)), listSeparator())
+
 @Composable
 private fun InView(
     state: DiscoverUiState,
@@ -618,25 +630,32 @@ private fun InView(
         }
         return
     }
+    val today = localDay(reference)
+    val fresh = state.inViewFreshness(reference)
+    val past = fresh.pastDay(today)
+    if (past != null) AgeLine(datedAge(past, strings))
     // The chart comes first, so the peeking sheet shows it while the map is explored. Text follows.
+    val feedPast = state.pastFeedDay(today)
     val units = LocalDiscoverUnits.current
     if (property != null && values.size >= 2) {
         if (!simple) {
-            ChartTitle(property, strings, state)
+            ChartTitle(property, strings, state, feedPast)
             Spacer(Modifier.height(8.dp))
             SpreadChart(values, property, state.scale, strings, clearSignal = clearSignal, onHighlight = onHighlight)
             Spacer(Modifier.height(12.dp))
         } else if (health != null) {
             // Simple. Areas per mood, no axis. A property without the WHO scale shows no chart, no mood is invented.
-            ChartTitle(property, strings, state)
+            ChartTitle(property, strings, state, feedPast)
             Spacer(Modifier.height(8.dp))
             SimpleSpread(values, health, strings, highlight, onHighlight)
             Spacer(Modifier.height(12.dp))
         }
     }
     Text(strings.areasInView(state.rows.size), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-    freshness(strings, state.inViewFreshness(reference))?.let {
-        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (past == null) {
+        freshness(strings, fresh)?.let {
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
     property ?: return
     Spacer(Modifier.height(12.dp))
@@ -802,12 +821,12 @@ internal fun DiscoverStateMessage(text: String, expression: PeacockExpression, m
     }
 }
 
-/** Label, unit and window over a chart, with an optional [trailing] note. */
+/** Label, unit and window over a chart, with an optional [trailing] note. [past] is the feed's newest day once it is over. */
 @Composable
-internal fun ChartTitle(property: FeedProperty, strings: DiscoverStrings, state: DiscoverUiState, trailing: String? = null, trailingSpoken: String? = trailing) {
+internal fun ChartTitle(property: FeedProperty, strings: DiscoverStrings, state: DiscoverUiState, past: PastDay? = null, trailing: String? = null, trailingSpoken: String? = trailing) {
     ChartTitleLine(
         "${property.shownLabel()}  ${drawnUnit(unitLabel(property, LocalDiscoverUnits.current))}",
-        "${strings.avg}  ${windowLabel(state.window, strings, state.daily)}",
+        "${strings.avg}  ${windowName(state.window, strings, state.daily, past)}",
         trailing,
         trailingSpoken,
     )
@@ -857,6 +876,10 @@ private fun CellDetail(
     Column(Modifier.verticalScroll(rememberScrollState())) {
         val property = state.property
         val units = LocalDiscoverUnits.current
+        val today = localDay(reference)
+        val fresh = state.cellFreshness(row, reference)
+        val past = fresh.pastDay(today)
+        if (past != null) AgeLine(datedAge(past, strings))
         val stat = property?.let { row.stats[it.id] }
         val headline = stat?.mean
         val say = spokenValues()
@@ -867,7 +890,7 @@ private fun CellDetail(
             val max = stat.max
             fun span(value: (String) -> String) =
                 if (min != null && max != null) "${strings.min} ${value(formatMean(min, property, units))}  ${strings.max} ${value(formatMean(max, property, units))}" else null
-            ChartTitle(property, strings, state, span { it }?.let { drawnNumbers(it) }, span(say))
+            ChartTitle(property, strings, state, state.pastFeedDay(today), span { it }?.let { drawnNumbers(it) }, span(say))
             Spacer(Modifier.height(8.dp))
             SpreadChart(
                 state.rows.mapNotNull { it.mean(property.id) },
@@ -904,7 +927,7 @@ private fun CellDetail(
         }
         val parts = listOfNotNull(
             strings.sensors(row.devices),
-            freshness(strings, state.cellFreshness(row, reference)),
+            if (past == null) freshness(strings, fresh) else null,
             strings.includesOwn.takeIf { state.includesOwn(row) },
         )
         Text(spokenList(parts, listSeparator()), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -932,7 +955,8 @@ private fun CellDetail(
 
 /**
  * The cell at the Simple level. Peacock and mood word beside the 24 hour value, or "n/a", one plain
- * line, then the mood of the last 7 days, 24 hours and hour. A property without a health scale
+ * line, then the mood of the last 7 days, 24 hours and hour. A day that is over ([pastDay]) starts with its
+ * age, is told in the past and has no plain line, which is advice for now. A property without a health scale
  * shows its number only. Other measurements are plain value rows.
  */
 @Composable
@@ -949,12 +973,18 @@ private fun SimpleCellDetail(
         val summary = property?.let { state.selectedSummary(it) }
         val headline = state.simpleHeadline()
         val separator = listSeparator()
+        val fresh = state.simpleFreshness(reference)
+        val today = localDay(reference)
+        val past = fresh.pastDay(today)
+        // The sentence has the day, so the line over it is the age alone.
+        val pastMood = past?.let { p -> summary?.step?.takeIf { headline == SimpleHeadline.SHOWN && summary.scaled }?.let { strings.moodOn(it, p.day) } }
+        if (past != null) AgeLine(if (pastMood != null) strings.age(past) else datedAge(past, strings))
         if (headline == SimpleHeadline.SHOWN && property != null && summary != null) {
             val unit = unitLabel(property, units)
             val value = summary.value?.let { formatMean(it, property, units) }
             val say = spokenValues()
             val shown = value ?: notAvailableText()
-            val word = if (summary.scaled) moodWord(summary.step) else null
+            val word = pastMood ?: if (summary.scaled) moodWord(summary.step) else null
             val spoken = spokenList(listOfNotNull(word, property.shownLabel(), if (value != null) "${say(value)} $unit" else shown), separator)
             Row(
                 Modifier.clearAndSetSemantics {
@@ -968,8 +998,11 @@ private fun SimpleCellDetail(
                     Spacer(Modifier.width(12.dp))
                 }
                 Column {
-                    if (word != null) Text(word, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                    Row {
+                    // A sentence is longer than a mood word, so it is one size smaller.
+                    val wordStyle = if (pastMood != null) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall
+                    if (word != null) Text(word, style = wordStyle, fontWeight = FontWeight.SemiBold)
+                    // At a large font the label takes a line of its own, so it never breaks inside a word.
+                    FlowRow {
                         Text(drawnNumbers(shown), style = MaterialTheme.typography.titleLarge, modifier = Modifier.alignByBaseline())
                         if (value != null) {
                             Spacer(Modifier.width(6.dp))
@@ -981,11 +1014,18 @@ private fun SimpleCellDetail(
                 }
             }
             if (summary.scaled) {
-                Spacer(Modifier.height(4.dp))
-                Text(moodLine(summary.step), style = MaterialTheme.typography.bodyMedium)
+                if (past == null) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(moodLine(summary.step), style = MaterialTheme.typography.bodyMedium)
+                }
                 Spacer(Modifier.height(12.dp))
                 // One block per window the feed offers, oldest first, so OpenAQ shows 7 days and 24 hours.
-                MoodStrip(summary.blocks, captions = PublicSummary.ORDER.filter { it in state.windows }.map { windowLabel(it, strings, state.daily) })
+                // The day block is this area's own day. The week ends with the feed, whichever day this area measured last.
+                val weekPast = state.pastFeedDay(today)
+                MoodStrip(
+                    summary.blocks,
+                    captions = PublicSummary.ORDER.filter { it in state.windows }.map { windowName(it, strings, state.daily, if (it == FeedWindow.DAY) past else weekPast) },
+                )
             }
         } else if (headline == SimpleHeadline.LOADING) {
             // The 24 hour row is still on its way. Neutral, no mood and no verdict yet.
@@ -1015,7 +1055,7 @@ private fun SimpleCellDetail(
         val facts = state.simpleCellFacts()
         val parts = listOfNotNull(
             facts.devices?.let { strings.sensors(it) },
-            freshness(strings, state.simpleFreshness(reference)),
+            if (past == null) freshness(strings, fresh) else null,
             strings.includesOwn.takeIf { state.includesOwn(state.selected) },
         )
         if (parts.isNotEmpty()) Text(spokenList(parts, listSeparator()), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

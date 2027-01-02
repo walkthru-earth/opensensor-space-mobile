@@ -30,6 +30,19 @@ class FreshnessTest {
     }
 
     @Test
+    fun aDayIsOverWhenItIsMoreThanTwoDaysBack() {
+        val day = LocalDate(2026, 12, 30)
+        assertNull(pastDay(day, LocalDate(2026, 12, 30)))
+        assertNull(pastDay(day, LocalDate(2027, 1, 1)))
+        assertEquals(PastDay(day, 3), pastDay(day, LocalDate(2027, 1, 2)))
+        // A phone whose clock is behind does not make a reading old.
+        assertNull(pastDay(day, LocalDate(2026, 12, 1)))
+        assertNull(pastDay(null, day))
+        assertEquals(PastDay(day, 3), Freshness.DataTo(day).pastDay(LocalDate(2027, 1, 2)))
+        assertNull(Freshness.Stale.pastDay(LocalDate(2027, 1, 2)))
+    }
+
+    @Test
     fun noUpdateHasNoFreshness() {
         assertNull(freshnessOf(null, 0L, null))
     }

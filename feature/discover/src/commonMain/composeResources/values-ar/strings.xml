@@ -138,6 +138,22 @@
     <string name="discover_load_failed">تعذّر تحميل المستشعرات العامة</string>
     <string name="discover_window_latest_day">آخر يوم</string>
     <string name="discover_window_short_latest_day">يوم</string>
+    <!-- Public data older than 2 days. The mood of that day, with a date as in "8 Oct", and the week window that ends on it. -->
+    <plurals name="discover_past_age">
+        <item quantity="zero">قبل&#160;%1$d&#160;يوم</item>
+        <item quantity="one">قبل&#160;%1$d&#160;يوم</item>
+        <item quantity="two">قبل&#160;%1$d&#160;يومين</item>
+        <item quantity="few">قبل&#160;%1$d&#160;أيام</item>
+        <item quantity="many">قبل&#160;%1$d&#160;يومًا</item>
+        <item quantity="other">قبل&#160;%1$d&#160;يوم</item>
+    </plurals>
+    <string name="discover_past_fresh">في %1$s كان الهواء نقيًا</string>
+    <string name="discover_past_fair">في %1$s كان الهواء مقبولًا</string>
+    <string name="discover_past_hazy">في %1$s كان الهواء يميل إلى الضبابية</string>
+    <string name="discover_past_poor">في %1$s كان الهواء سيئًا</string>
+    <string name="discover_past_smoky">في %1$s كان الهواء دخانيًا</string>
+    <string name="discover_past_thick">في %1$s كان هناك دخان كثيف</string>
+    <string name="discover_past_week">7 أيام حتى %1$s</string>
     <string name="discover_scale_info2_real">تعرض كل منطقة متوسطات يومية من مستشعر عام واحد أو أكثر، لآخر يوم من البيانات. المنطقة الباهتة ليس لها قيمة في آخر يومين من البيانات. الحدود وحدها تعني أن المنطقة لا تقيس هذا.</string>
 
     <string name="discover_category_air">الهواء</string>

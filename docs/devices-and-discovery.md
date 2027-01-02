@@ -231,6 +231,12 @@ an info button.
   freshness and the other measurements as plain value rows, all from the day row. A property
   without a health scale shows only its number. The mood
   words live only in `:ui:designsystem`.
+- **Data of a day that is over.** More than 2 days after its day (`TOLD_AS_NOW_DAYS`, decided on 2027-01-02) a public
+  reading is no longer told as the air of now. Each sheet starts with the age. At Simple an area then says "On 8 Oct it was getting
+  hazy" under "76 days ago", with no line of advice, and the other sheets start with "Data to 8 Oct, 76 days ago". "Latest day" and
+  "7 days" become the days themselves, "8 Oct" and "7 days to 8 Oct", on the charts, under the mood blocks and in what the time pill
+  says to a screen reader. An area that stopped earlier than the feed goes by its own day. The colours of the map, the legend and the
+  names of the moods in lists stay, as they name a colour and not a day.
 - **Cell styles.** Filled with the scale colour, the fixed step colour of the cell mean
   (`StepScale.colorOf`) for a property with a step scale, the percentile ramp for the rest. A stale cell is
   drawn at 40 percent opacity. In a daily feed that is a cell whose newest day is older than the day

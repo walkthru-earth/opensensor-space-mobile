@@ -119,6 +119,18 @@
     <string name="discover_load_failed">Could not load public sensors</string>
     <string name="discover_window_latest_day">Latest day</string>
     <string name="discover_window_short_latest_day">Day</string>
+    <!-- Public data older than 2 days. The mood of that day, with a date as in "8 Oct", and the week window that ends on it. -->
+    <plurals name="discover_past_age">
+        <item quantity="one">%1$d&#160;day&#160;ago</item>
+        <item quantity="other">%1$d&#160;days&#160;ago</item>
+    </plurals>
+    <string name="discover_past_fresh">On %1$s the air was fresh</string>
+    <string name="discover_past_fair">On %1$s the air was fair</string>
+    <string name="discover_past_hazy">On %1$s it was getting hazy</string>
+    <string name="discover_past_poor">On %1$s the air was poor</string>
+    <string name="discover_past_smoky">On %1$s it was smoky</string>
+    <string name="discover_past_thick">On %1$s there was thick smoke</string>
+    <string name="discover_past_week">7 days to %1$s</string>
     <string name="discover_scale_info2_real">Each area shows daily means from one or more public sensors, for the latest day of data. A faded area has no value in the last 2 days of data. An outline only means the area does not measure this.</string>
 
     <!-- Names of the feed categories the app knows (DiscoverLabels.kt). Property names come from the registry, and PM2.5 uses pm25_raw from the design system. -->
