@@ -52,6 +52,7 @@ import space.opensensor.designsystem.drawnValue
 import space.opensensor.designsystem.headingSemantics
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.mono
+import space.opensensor.designsystem.pageSides
 import space.opensensor.designsystem.rangeText
 import space.opensensor.designsystem.readsPlain
 import space.opensensor.designsystem.spokenList
@@ -166,7 +167,7 @@ private fun Loaded(s: FileMetricsState.Loaded, padding: PaddingValues, developer
     val idx = s.index
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(padding),
-        contentPadding = PaddingValues(ScreenPadding),
+        contentPadding = PaddingValues(horizontal = pageSides(), vertical = ScreenPadding),
         verticalArrangement = Arrangement.spacedBy(CardGap),
     ) {
         item(key = "file") {

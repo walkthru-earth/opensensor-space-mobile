@@ -232,6 +232,12 @@ private fun DiscoverContent(
     fun expand() = scope.launch { catchingNonCancel { sheet.bottomSheetState.expand() } }
     fun peek() = scope.launch { catchingNonCancel { sheet.bottomSheetState.partialExpand() } }
 
+    // A move that starts in the sheet lowers it, or the map moves behind it.
+    fun showOnMap(at: LatLng, zoom: (Double) -> Double) {
+        mapMove = MapMove(Position(longitude = at.lng, latitude = at.lat), zoom)
+        peek()
+    }
+
     // Back, the Android predictive back or the iOS edge swipe, first returns an open sheet to peek.
     // Navigation Event runs the newest handler first, so this wins over the shell's NavDisplay.
     // A sheet dragged up or showing the full list also counts as open, even with nothing selected.
@@ -279,7 +285,7 @@ private fun DiscoverContent(
                     onShowData = { at ->
                         controller.dismissFirstRun()
                         // The area is known at the zoom in use. Closer than a city it is shown with its surroundings.
-                        mapMove = MapMove(Position(longitude = at.lng, latitude = at.lat)) { minOf(it, PLACE_ZOOM) }
+                        showOnMap(at) { minOf(it, PLACE_ZOOM) }
                     },
                     onPickProperty = { id -> controller.selectProperty(id); showAll = false; peek() },
                     onShowProperty = controller::selectProperty,
@@ -289,10 +295,7 @@ private fun DiscoverContent(
                     mapTrouble = mapTrouble,
                     onReload = onReload,
                     onPickCell = { hex -> controller.selectCell(hex) },
-                    onPickOwn = { pin ->
-                        mapMove = MapMove(Position(longitude = pin.lng, latitude = pin.lat)) { OWN_ZOOM }
-                        peek()
-                    },
+                    onPickOwn = { pin -> showOnMap(LatLng(pin.lat, pin.lng)) { OWN_ZOOM } },
                     onOpenOwn = onOpenSensor?.let { open -> { pin -> open(pin.thing.key) } },
                     highlight = highlight,
                     clearSignal = clearSignal,

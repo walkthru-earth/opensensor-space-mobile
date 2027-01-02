@@ -190,7 +190,7 @@ class OldReadingsTest {
         }
     }
 
-    /** Two days are the age of a feed that runs well. Its words stay as they are, and the day after they change. */
+    /** The limit. At 2 days the words are those of now. At 3 days, where a feed that runs well stands too, they are of the past. */
     @Test
     fun upToTwoDaysTheAirIsToldAsNow() = renderTests {
         val two = now - 74 * DAY_MS

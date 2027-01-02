@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
  * wraps one, so no screen sets a card radius (`shapes.large`, `shapes.extraLarge`) or its own
  * `RoundedCornerShape`. Type comes from the theme typography and `mono()`, never a raw
  * `FontFamily.` or `sp` size, and colour from the scheme, never a `Color(0x` literal. A screen list
- * (`LazyColumn`) spaces its cards by `CardGap` and pads its sides by `ScreenPadding`.
+ * (`LazyColumn`) spaces its cards by `CardGap` and pads its sides by `pageSides()`, so a tablet does not stretch it.
  *
  * An exception goes in [allowed] with its reason, and an entry that no longer matches fails, so
  * the list only shrinks.
@@ -30,6 +30,8 @@ class ThemeLintTest {
         "feature/discover/src/commonMain/kotlin/space/opensensor/discover/DiscoverMap.kt size",
         // The legend swatches and the scale bar are small map key shapes, not cards.
         "feature/discover/src/commonMain/kotlin/space/opensensor/discover/DiscoverScreen.kt shape",
+        // Debug shows raw frames and log lines, which need all the width there is.
+        "feature/debug/src/commonMain/kotlin/space/opensensor/debug/DebugScreen.kt width",
     )
 
     @Test
@@ -40,7 +42,7 @@ class ThemeLintTest {
         assertTrue(files.size > 50, "found only ${files.size} sources")
         val found = files.flatMap { file -> breaks(file.relativeTo(Catalogues.root).invariantSeparatorsPath, file.readText()) }.toSet()
         val broken = (found - allowed).sorted()
-        assertTrue(broken.isEmpty(), "screens that skip the theme, use BrandCard, mono(), CardGap and ScreenPadding\n" + broken.joinToString("\n"))
+        assertTrue(broken.isEmpty(), "screens that skip the theme, use BrandCard, mono(), CardGap and pageSides()\n" + broken.joinToString("\n"))
         val stale = (allowed - found).sorted()
         assertTrue(stale.isEmpty(), "allowed entries that no longer match, remove them\n" + stale.joinToString("\n"))
     }
@@ -53,15 +55,17 @@ class ThemeLintTest {
             val b = Surface(shape = MaterialTheme.shapes.large) {}
             val c = Modifier.clip(RoundedCornerShape(4.dp))
             val d = LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {}
+            val e = LazyColumn(contentPadding = PaddingValues(ScreenPadding)) {}
         """.trimIndent()
         assertEquals(
-            listOf("A.kt card", "A.kt colour", "A.kt font", "A.kt gap", "A.kt padding", "A.kt shape", "A.kt size"),
+            listOf("A.kt card", "A.kt colour", "A.kt font", "A.kt gap", "A.kt padding", "A.kt shape", "A.kt size", "A.kt width"),
             breaks("A.kt", raw).sorted(),
         )
         val themed = """
             val a = Text("x", style = MaterialTheme.typography.bodySmall.mono())
             val b = BrandCard(tone = CardTone.ALERT) {}
-            val d = LazyColumn(contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, top = 8.dp), verticalArrangement = Arrangement.spacedBy(CardGap)) {}
+            val d = LazyColumn(contentPadding = PaddingValues(start = pageSides(), end = pageSides(), top = 8.dp), verticalArrangement = Arrangement.spacedBy(CardGap)) {}
+            val e = LazyColumn(contentPadding = PaddingValues(horizontal = pageSides(), vertical = ScreenPadding)) {}
         """.trimIndent()
         assertEquals(emptyList(), breaks("A.kt", themed))
     }
@@ -82,6 +86,7 @@ class ThemeLintTest {
             val args = code.substring(open, matching(code, open) ?: code.length)
             if (Regex("""verticalArrangement\s*=\s*Arrangement\.spacedBy\((?!CardGap\))""").containsMatchIn(args)) out += "$name gap"
             if (Regex("""\b(start|end|horizontal)\s*=\s*\d""").containsMatchIn(args) || Regex("""PaddingValues\(\d""").containsMatchIn(args)) out += "$name padding"
+            if (Regex("""\b(start|end|horizontal)\s*=\s*ScreenPadding\b|PaddingValues\(ScreenPadding\b""").containsMatchIn(args)) out += "$name width"
         }
         return out.distinct()
     }

@@ -2,12 +2,9 @@ package space.opensensor.web
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalRippleConfiguration
@@ -21,7 +18,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextAlign
@@ -66,9 +62,6 @@ import space.opensensor.web.resources.Res
 import space.opensensor.web.resources.web_my_files
 import space.opensensor.web.resources.web_not_kept
 import kotlin.time.Duration.Companion.seconds
-
-/** Settings is one column of cards. Wider lines are hard to read. */
-private val SettingsWidth = 720.dp
 
 /** Someone who moves with the keyboard has to see where they are. Material's own focus tint is hard to see over a map. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -161,18 +154,15 @@ internal fun WebApp(
                         }
                     }
                     entry<SettingsKey> {
-                        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.TopCenter) {
-                            SettingsScreen(
-                                controller = settings,
-                                appVersion = version,
-                                automaticUnits = remember { systemUnitSystem() },
-                                libraryList = { Res.readBytes("files/aboutlibraries.json").decodeToString() },
-                                modifier = Modifier.widthIn(max = SettingsWidth),
-                                // The address in gradle.properties is the policy of the phone apps.
-                                privacyPolicy = PrivacyPolicy.Bundled,
-                                detailLevels = WebLevels,
-                            )
-                        }
+                        SettingsScreen(
+                            controller = settings,
+                            appVersion = version,
+                            automaticUnits = remember { systemUnitSystem() },
+                            libraryList = { Res.readBytes("files/aboutlibraries.json").decodeToString() },
+                            // The address in gradle.properties is the policy of the phone apps.
+                            privacyPolicy = PrivacyPolicy.Bundled,
+                            detailLevels = WebLevels,
+                        )
                     }
                 },
                 startTab = remember { WebRoute.tabOf(pageHash()) },

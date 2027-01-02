@@ -61,10 +61,10 @@ import space.opensensor.designsystem.FloatingControl
 import space.opensensor.designsystem.InfoButton
 import space.opensensor.designsystem.InfoContent
 import space.opensensor.designsystem.MinTouchTarget
-import space.opensensor.designsystem.ScreenPadding
 import space.opensensor.designsystem.SegmentedChoice
 import space.opensensor.designsystem.cardSemantics
 import space.opensensor.designsystem.listSeparator
+import space.opensensor.designsystem.pageSides
 import space.opensensor.designsystem.rangeText
 import space.opensensor.designsystem.spokenList
 import space.opensensor.permissions.AccessKind
@@ -208,7 +208,7 @@ internal fun SettingsContent(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = ScreenPadding)
+                .pageSides()
                 .padding(top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(CardGap),
         ) {

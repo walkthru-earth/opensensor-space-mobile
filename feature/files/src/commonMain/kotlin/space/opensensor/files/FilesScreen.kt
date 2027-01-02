@@ -73,13 +73,13 @@ import space.opensensor.designsystem.MonoFamily
 import space.opensensor.designsystem.OutlinePillButton
 import space.opensensor.designsystem.PeacockExpression
 import space.opensensor.designsystem.PeacockIcon
-import space.opensensor.designsystem.ScreenPadding
 import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.appLocale
 import space.opensensor.designsystem.drawnParts
 import space.opensensor.designsystem.headingSemantics
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.mono
+import space.opensensor.designsystem.pageSides
 import space.opensensor.designsystem.readsPlain
 import space.opensensor.designsystem.rememberNowMillis
 import space.opensensor.designsystem.spokenList
@@ -338,7 +338,7 @@ fun FilesScreen(
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding() + 24.dp),
+            contentPadding = PaddingValues(start = pageSides(), end = pageSides(), top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding() + 24.dp),
             verticalArrangement = Arrangement.spacedBy(CardGap),
         ) {
             if (banner != null) item(key = "banner") { banner() }

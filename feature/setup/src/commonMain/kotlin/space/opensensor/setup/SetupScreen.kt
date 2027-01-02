@@ -64,8 +64,8 @@ import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.InfoContent
 import space.opensensor.designsystem.InfoNote
 import space.opensensor.designsystem.PillButton
-import space.opensensor.designsystem.ScreenPadding
 import space.opensensor.designsystem.WarningNote
+import space.opensensor.designsystem.pageSides
 import space.opensensor.designsystem.preferredLanguage
 import space.opensensor.device.BondsCard
 import space.opensensor.device.DeviceConfigAction
@@ -208,7 +208,7 @@ fun SetupScreen(
         LazyColumn(
             // Both bars are solid, so the list ends at them. Behind one, the field in use would count as seen and stay hidden.
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, top = 8.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(start = pageSides(), end = pageSides(), top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(CardGap),
         ) {
             when (val page = s.page) {
@@ -463,7 +463,7 @@ private fun SetupNav(s: SetupUiState, config: DeviceConfigUiState?, controller: 
     val needsWifi = waitsForWifi(s, forms)
     // A bar with its own ground, or the words of a long page show through Back, Skip and a Next that waits.
     Column(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).navigationBarsPadding().pageSides().padding(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (s.notSaved) {

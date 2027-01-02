@@ -40,9 +40,9 @@ import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.GpsLine
 import space.opensensor.designsystem.MonoFamily
 import space.opensensor.designsystem.ReconnectAction
-import space.opensensor.designsystem.ScreenPadding
 import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.headingSemantics
+import space.opensensor.designsystem.pageSides
 import space.opensensor.strings.load
 import space.opensensor.strings.resources.action_back
 import space.opensensor.strings.resources.action_cancel
@@ -291,7 +291,7 @@ fun TodayContent(
                 // The hero says already that nothing is connected. A link that failed still says why.
                 val saidAway = state.showsKept && state.notConnected
                 if (thing.showsBanner && !saidAway) {
-                    Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    Box(Modifier.pageSides().padding(vertical = 4.dp)) {
                         ConnectionBanner(
                             snapshot.connection,
                             reconnecting = snapshot.reconnecting,
@@ -304,16 +304,16 @@ fun TodayContent(
                 }
                 // The sensor's own notice (STATUS `nt`), the one its screen shows, at every level.
                 state.notice?.let { notice ->
-                    Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    Box(Modifier.pageSides().padding(vertical = 4.dp)) {
                         NoticeBanner(notice, onOpenUpload = { onAction(TodayAction.OpenUpload) })
                     }
                 }
                 // A fixed sensor stands at the area its owner chose, so only a moving one is told what to do.
-                state.gps?.let { GpsLine(it, Modifier.padding(horizontal = ScreenPadding, vertical = 4.dp), hint = it.moving) }
+                state.gps?.let { GpsLine(it, Modifier.pageSides().padding(vertical = 4.dp), hint = it.moving) }
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, top = 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
+                    contentPadding = PaddingValues(start = pageSides(), end = pageSides(), top = 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
                     verticalArrangement = Arrangement.spacedBy(CardGap),
                 ) {
                     state.cards.forEach { card ->
