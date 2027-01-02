@@ -272,6 +272,7 @@ internal fun AppRoot(
                             onHistory = { nav.open(ScanKey, HistoryKey(PHONE_ARCHIVE)) },
                             onAdd = { id, name -> nav.openSetup(pick = id, pickName = name) },
                             onSetup = { nav.openSetup(resume = it) },
+                            onPrivacy = { nav.openSettings(ScanKey) },
                         ) { id, connect ->
                             val peripheral = when {
                                 IosKnown.isPeripheral(id) -> id
@@ -498,6 +499,7 @@ private fun MyDevicesEntry(
     onHistory: () -> Unit,
     onAdd: (id: String, name: String?) -> Unit,
     onSetup: (id: String) -> Unit,
+    onPrivacy: () -> Unit,
     onOpen: (id: String, connect: Boolean) -> Unit,
 ) {
     val controller = viewModel { DevicesHolder(bridge) }.controller
@@ -518,6 +520,7 @@ private fun MyDevicesEntry(
                 is DevicesAction.Open -> onOpen(action.id, action.connect)
                 is DevicesAction.Add -> onAdd(action.id, action.name)
                 is DevicesAction.FinishSetup -> onSetup(action.id)
+                DevicesAction.OpenPrivacy -> onPrivacy()
                 // No else, so a new action fails to compile until the route handles it.
                 DevicesAction.CollectAll, DevicesAction.StartScan, DevicesAction.StopScan -> controller.onAction(action)
             }

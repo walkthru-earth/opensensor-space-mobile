@@ -94,7 +94,7 @@ class DevicesController(
             DevicesAction.StartScan -> radio.startScan()
             DevicesAction.StopScan -> radio.stopScan()
             DevicesAction.CollectAll -> if (!state.value.collecting) collect.collectAll()
-            is DevicesAction.Open, is DevicesAction.Add, is DevicesAction.FinishSetup -> Unit
+            is DevicesAction.Open, is DevicesAction.Add, is DevicesAction.FinishSetup, DevicesAction.OpenPrivacy -> Unit
         }
     }
 

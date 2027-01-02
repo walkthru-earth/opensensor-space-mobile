@@ -61,7 +61,9 @@ after an earlier tap on Scan. The web app opens on Discover, or on the page its 
 - A tap on an own sensor in the sheet of Discover opens its page over the My devices root (`openSensor`), so
   there is one page of a sensor and Back goes to My devices, then to the map.
 - There is one way to add a sensor. "Add your sensor" on the first card of Discover opens My devices, which searches at
-  once when it may, and says to tap Scan when a search ended and nothing is near. Without the permission or with Bluetooth off it shows one sentence and one button (`NearbyGuide`). A tap on a sensor
+  once when it may, and says to tap Scan when a search ended and nothing is near. Without the permission or with Bluetooth off it
+  shows one sentence and one button (`NearbyGuide`). The help behind the "i" says three things, to switch the sensor on, where the
+  code is and what to do without a screen, and one line leads to the whole privacy text, which stands in Settings only. A tap on a sensor
   that this phone does not have opens the wizard, which connects to exactly that sensor. Its first page shows the name, the connecting
   and the help for the code, and after a failure the reason and Try again. Closing it lands on My devices and ends a connection that
   still pairs, as the tapped sensor can be the wrong one. The wizard never searches

@@ -62,8 +62,10 @@
     <string name="month_12">Dec</string>
 
     <string name="info_connect_title">Connect a sensor</string>
-    <string name="info_connect_body1">Turn on your sensor and keep this phone close. It appears here in a few seconds.</string>
-    <string name="info_connect_body2">On the first connection the phone asks for a 6 digit code. Read it on the sensor screen. A sensor without a screen uses the PIN its owner set over USB.</string>
+    <string name="info_connect_body1">Switch the sensor on and keep this phone close. It appears here in a few seconds.</string>
+    <string name="info_connect_body2">The first time, the phone asks for a 6 digit code. It stands on the screen of the sensor.</string>
+    <string name="info_connect_body3">No screen? Then the code is the PIN that its owner set over USB. Ask the person who gave you the sensor.</string>
+    <string name="info_connect_privacy">Privacy, at the end of Settings</string>
     <string name="info_collect_body">Syncs your known sensors over Wi-Fi when it can, otherwise over Bluetooth. Sensors with an open connection are skipped.</string>
     <string name="info_collect_background">Up to two run at once with a notification, so you can leave the app.</string>
     <string name="info_collect_foreground">One runs at a time while the app is open.</string>

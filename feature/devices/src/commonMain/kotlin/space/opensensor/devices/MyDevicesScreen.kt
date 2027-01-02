@@ -61,6 +61,7 @@ import space.opensensor.designsystem.FloatingControl
 import space.opensensor.designsystem.FloatingTextButton
 import space.opensensor.designsystem.InfoButton
 import space.opensensor.designsystem.InfoContent
+import space.opensensor.designsystem.InfoLink
 import space.opensensor.designsystem.pageSides
 import space.opensensor.devices.resources.Res
 import space.opensensor.devices.resources.devices_on_wifi
@@ -69,6 +70,8 @@ import space.opensensor.devices.resources.info_collect_body
 import space.opensensor.devices.resources.info_collect_foreground
 import space.opensensor.devices.resources.info_connect_body1
 import space.opensensor.devices.resources.info_connect_body2
+import space.opensensor.devices.resources.info_connect_body3
+import space.opensensor.devices.resources.info_connect_privacy
 import space.opensensor.devices.resources.info_connect_title
 import space.opensensor.devices.resources.scan_bluetooth_off
 import space.opensensor.devices.resources.scan_button_scan
@@ -83,7 +86,6 @@ import space.opensensor.devices.resources.scan_new_sensors
 import space.opensensor.devices.resources.scan_unnamed
 import space.opensensor.permissions.RuntimeAccess
 import space.opensensor.settings.DetailLevel
-import space.opensensor.strings.resources.info_privacy
 import space.opensensor.strings.resources.perm_open_settings
 import space.opensensor.strings.resources.tab_my_devices
 import space.opensensor.units.UnitFormatter
@@ -173,8 +175,9 @@ fun MyDevicesScreen(
                                 stringResource(Res.string.info_connect_title),
                                 stringResource(Res.string.info_connect_body1),
                                 stringResource(Res.string.info_connect_body2),
-                                stringResource(SharedRes.string.info_privacy),
+                                stringResource(Res.string.info_connect_body3),
                             ),
+                            link = InfoLink(stringResource(Res.string.info_connect_privacy)) { onAction(DevicesAction.OpenPrivacy) },
                         )
                         topActions()
                     },

@@ -304,7 +304,7 @@
     <string name="sensor_name_note">يبقى على هذا الهاتف. اتركه فارغًا لاستخدام اسم المستشعر.</string>
     <string name="sensor_name_too_long">حتى 32 حرفًا.</string>
     <string name="setting_not_saved">لم يُحفظ التغيير. تحقق من المساحة الفارغة على هذا الهاتف وحاول مرة أخرى.</string>
-    <!-- The privacy note of Settings, About and My devices. Keep it in step with docs/privacy-policy.md. -->
+    <!-- The privacy note of Settings, About. My devices leads there. Keep it in step with docs/privacy-policy.md. -->
     <string name="info_privacy">تبقى ملفاتك على هذا الهاتف ما لم تشاركها أو تنقلها إلى هاتف جديد. لا يرفع الهاتف أيًا منها. لا يرفع المستشعر ملفاته إلا بعد أن تفعّل ذلك، إلى مساحة تخزين تملكها أو إلى مكان على استضافة source.coop تديره Walkthru.Earth. كل ما فيه منشور لأي شخص بموجب رخصة CC BY 4.0. يُستخدم الموقع التقريبي فقط لتحريك الخريطة أو اقتراح منطقة، ولا يصل إلى مستشعرك إلا المنطقة التي تحفظها. لا تُنزَّل القراءات العامة والخرائط وأوصاف المستشعرات إلا عند تشغيل عرض المستشعرات العامة. قد تُحمَّل الخرائط أيضًا من خوادم أخرى، فترى عنوان شبكتك وأجزاء الخريطة المطلوبة. لا حساب ولا إعلانات.</string>
     <!-- Words more than one module shows, kept once here (#305). -->
     <string name="chart_touch">المس عمودًا لقراءته</string>

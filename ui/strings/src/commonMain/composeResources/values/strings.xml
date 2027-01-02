@@ -273,7 +273,7 @@
     <string name="sensor_name_note">Stays on this phone. Leave it empty to use the sensor name.</string>
     <string name="sensor_name_too_long">Up to 32 characters.</string>
     <string name="setting_not_saved">Not saved. Check free space on this phone and try again.</string>
-    <!-- The privacy note of Settings, About and My devices. Keep it in step with docs/privacy-policy.md. -->
+    <!-- The privacy note of Settings, About. My devices leads there. Keep it in step with docs/privacy-policy.md. -->
     <string name="info_privacy">Your files stay on this phone unless you share them or move them to a new phone. The phone uploads none of them. A sensor uploads its files only after you turn that on, to storage you own or to a place hosted by source.coop and run by Walkthru.Earth. Everything there is public under the license CC BY 4.0. Approximate location only moves the map or suggests an area, and your sensor gets only the area you save. Public readings, maps and sensor descriptions download only while Show public sensors is on. Maps can also load from other hosts, which then see your network address and the map pieces asked for. No account and no ads.</string>
     <!-- Words more than one module shows, kept once here (#305). -->
     <string name="chart_touch">Touch a column to read it</string>

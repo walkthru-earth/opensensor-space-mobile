@@ -176,4 +176,7 @@ sealed interface DevicesAction {
 
     /** Finish setup on the known sensor [id]. The route opens the wizard, which goes on at the first step not done. */
     data class FinishSetup(val id: String) : DevicesAction
+
+    /** From the help for connecting to the whole privacy text, which stands in Settings. */
+    data object OpenPrivacy : DevicesAction
 }
