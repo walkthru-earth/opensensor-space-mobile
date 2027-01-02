@@ -47,6 +47,11 @@ class SheetBodyTest {
     }
 
     @Test
+    fun whereNoSensorCanBeAddedThereIsNoFirstCard() {
+        assertEquals(SheetBody.IN_VIEW, DiscoverUiState(firstRun = true).sheetBody(showAll = false, simple = true, firstCard = false))
+    }
+
+    @Test
     fun aSelectedCellAndUnavailableKeepTheirPlace() {
         assertEquals(SheetBody.UNAVAILABLE, DiscoverUiState(available = false, loadFailed = true).sheetBody(showAll = false, simple = false))
         assertEquals(SheetBody.SIMPLE_CELL, DiscoverUiState(selected = row, firstRun = true).sheetBody(showAll = false, simple = true))

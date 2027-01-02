@@ -149,6 +149,18 @@ class TabNavigatorTest {
     }
 
     @Test
+    fun `an own sensor tapped on the map opens its one page in My devices`() {
+        nav.select(TopTab.MY_DEVICES)
+        show(TodayKey("B"), HistoryKey("B"))
+        tab = TopTab.DISCOVER
+        assertTrue(nav.openSensor(DiscoverKey, "A"))
+        assertFalse(nav.openSensor(DiscoverKey, "B"), "a second tap opens no second sensor")
+        assertEquals(TopTab.MY_DEVICES, nav.tab)
+        assertEquals(listOf(ScanKey, TodayKey("A")), stack(TopTab.MY_DEVICES))
+        assertEquals(listOf<Any>(DiscoverKey), stack(TopTab.DISCOVER))
+    }
+
+    @Test
     fun `only the page on top closes its sensor`() {
         nav.select(TopTab.MY_DEVICES)
         show(TodayKey("A"), DeviceKey("A"))

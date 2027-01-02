@@ -69,6 +69,9 @@ class CompanionState {
     /** True only while the central manager reports the radio powered off. */
     internal var bluetoothPoweredOff by mutableStateOf(false)
         private set
+
+    /** Bluetooth is allowed and on, so a sensor whose page opens may connect over it. */
+    internal val bluetoothReady: Boolean get() = bluetoothAccess == AccessStatus.GRANTED && !bluetoothPoweredOff
     internal var message by mutableStateOf<UiText>(UiText.None)
         private set
     internal var selectedId by mutableStateOf<String?>(null)

@@ -244,13 +244,13 @@ an info button.
   whole. An hourly feed would use 3 hours (`STALE_AFTER_MS`). A cell that does not measure the chosen
   metric is outline only, no fill. Selected cell has a thick ink outline. Staleness is judged on
   the chosen metric's own date, so a newer reading of another metric never hides it.
-- **Feed label.** A small floating card top right under the chips names the feed with the day its
-  data runs to in the phone's language, as in "OpenAQ, data to 8 Oct". On a start with no network
-  that still has a kept index, Discover shows the cells read before and the label says "OpenAQ,
+- **Source and date.** One line names the feed and the day its data runs to, the data credit at the
+  bottom right (**Attribution** below), as in "OpenAQ, data to 8 Oct". On a start with no network
+  that still has a kept index, Discover shows the cells read before and the credit says "OpenAQ,
   data to 8 Oct, cached 2 h ago" with the data day first, then the age of that read. A date of
-  another year shows its year, and the map's spoken name carries the date too. Its info button explains the feed and lists the
-  sources. There is no feed to choose. The card and the time slider are hidden while Show public
-  sensors is off.
+  another year shows its year, and the map's spoken name carries the date too. Its info button explains the
+  map, the feed and the sources. There is no feed to choose. An earlier card under the chips said the
+  same a second time. The time slider is hidden while Show public sensors is off.
 - **Public sensors off, failed and empty.** The feed follows the Show public sensors switch
   (`DiscoverController.onPublicSensors`, fed by `followPhone`). Off clears the rows, the selection
   and the window reads, cancels a read in flight and makes no request. The sheet says "Public
@@ -263,7 +263,10 @@ an info button.
   it, as in "Data covers Ghana, Egypt". The countries come from the feed's cells of the last 7
   days that the view's own read left in memory (`PublicFeed.heldCells`) and the country outlines
   bundled with the app (`DiscoverUiState.covered`), at most three by name. This makes no request. The
-  line is left out when that table is no longer in memory. None of these states shows a value.
+  line is left out when that table is no longer in memory. Under it "Show where data is" moves the map to the
+  nearest area that has data in the chosen window, known from the same table with no request
+  (`DiscoverUiState.dataAt`). It keeps the zoom, at most a city close, as the area is known at that zoom. None of
+  these states shows a value.
 - **One switch for every map.** `rememberMapStyle` reads the switch from `LocalMapNetwork` itself, so
   Discover, the area picker of setup and Device settings, and the History track share one rule and no
   screen passes its own value. Each app root follows the saved switch while it is open and provides it,
@@ -274,13 +277,13 @@ an info button.
   without an animation.
 - **Short windows and large text.** `MapOverlay` measures every control over the map and places each
   where nothing else is, so none covers another at any text size, in portrait or on its side. When
-  height runs out, in this order, the feed label moves up beside the search, the zoom pair lies beside
+  height runs out, in this order, the zoom pair lies beside
   Near me, the legend folds to its title and colours, and the time pill moves down beside the
   attribution. The folded legend is one button that opens its info sheet with the whole legend on top, and
   screen readers hear the whole legend either way. On its side a phone has one row on top and one
   below. While the time pill is open and needs the place of the legend or a top control, that steps aside.
 - **Split screens.** A window too short even for that drops whole controls, always in this order. First
-  the feed label, and the chips take its place in the first row. Then the legend and the zoom pair, a
+  the chips move into the first row. Then the legend and the zoom pair, a
   pinch still zooms. Then the first row with the search, the add button and the chips. Last the time
   pill and Near me, only where the attribution cannot be read in full beside them. The attribution
   always stays and is never cut. What is dropped takes no touch, key or focus and is hidden from
@@ -297,12 +300,14 @@ an info button.
   search key picks the first match. Back and Escape close the search before they do anything else.
 - **Attribution.** "© OpenStreetMap" bottom right under the map controls, visible at launch. It collapses to an info
   button after the first pan or after 5 seconds, as the OSMF guidelines allow. It
-  also shows "Data OpenAQ", which stays while the map is on screen and opens
-  https://docs.openaq.org/resources/licenses. With the network switch off the paper map shows no
+  also credits the data, which stays while the map is on screen and opens
+  https://docs.openaq.org/resources/licenses. Beside "© OpenStreetMap", and where there is no room for more, it
+  says "Data OpenAQ". Alone it also names the day, as in "OpenAQ, data to 8 Oct" (`dataCredits`). With the network switch off the paper map shows no
   attribution.
 - **First run.** The peek area holds one card instead of the summary. An 80 dp peacock, one line and
   two actions "Add your sensor" and "Explore".
-  Either action dismisses it for good. The line says what the map has, "Loading", "No public data
+  Either action dismisses it for good. In a view with no data "Show where data is" takes the place of "Explore". The
+  card shows only where a sensor can be added. The web app opens on the areas in view. The line says what the map has, "Loading", "No public data
   in this area yet" with the countries covered, or "Public sensors, shown as areas". It says "Public
   sensors near you, shown as areas" only when an area in view is within 50 km of where Near me moved
   the map (`DiscoverUiState.nearYou`). The card carries no numbers. The mascot stays away from
@@ -454,9 +459,10 @@ the Things the phone still knows. A Thing with no stored place shows once its lo
 off the main thread, and only when a Thing, its cell or its last update changes. No request leaves
 the phone for it and nothing is published.
 
-The list alternative for TalkBack and VoiceOver is the sheet. Under the areas in view, the first
-run card, a failed load, the public sensors off message or the unavailable message it lists "Your sensors" by name, each row a
-button that moves the map to that pin. Only a selected area and the property list take its place
+The list alternative for TalkBack and VoiceOver is the sheet. Above the areas in view, the first
+run card, a failed load, the public sensors off message or the unavailable message it lists "Your sensors" by name. A tap on a
+row opens the page of that sensor over My devices and connects it as a tap there does, without asking for a permission.
+The map button at the end of the row moves the map to that pin. Only a selected area and the property list take its place
 (`everyBodyBesideTheMapPinsListsTheOwnThings`). The cluster badge shows
 the count only.
 
@@ -479,7 +485,7 @@ file (`ArchiveIndex.observeUploadedThings`) and that Thing's cell lies inside th
 check reads the cell ids only. OpenAQ folds in no shared sensor, so the line stays
 hidden today (`includesYourSensorShowsOnlyOnceTheSensorSharesIntoAFeedThatFoldsIt`).
 
-The info button of the feed label and of the legend lists each source on screen with
+The info button of the credit and of the legend lists each source on screen with
 its date. "Your sensors, from this phone" with the day of the newest own reading, shown once an own
 pin exists. "Public sensors, OpenAQ" with the day its data runs to, and its cached age when it came
 from the kept index.

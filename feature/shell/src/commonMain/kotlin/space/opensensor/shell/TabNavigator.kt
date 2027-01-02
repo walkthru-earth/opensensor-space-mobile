@@ -97,6 +97,17 @@ class TabNavigator(
         return true
     }
 
+    /**
+     * The page of the sensor [address] over the My devices root, from a page of another tab, so there is one
+     * place for it. Only while [from] is on top, like [open]. Returns whether the page opened.
+     */
+    fun openSensor(from: AppKey, address: String): Boolean {
+        if (top != from) return false
+        toMyDevicesRoot()
+        push(TodayKey(address))
+        return true
+    }
+
     private fun push(key: AppKey) {
         stack(tab).add(key)
     }
