@@ -238,17 +238,17 @@ internal fun TripsBlock(state: DeviceConfigUiState, onAction: (DeviceConfigActio
             }
             PlaceWords(other, taps = words.taps)
         }
-        // With a time there is no need for the page, and Not now changes nothing for one who was on this way before.
+        // The board needs a key, so the sensor can also get the place for a fixed one.
+        val fixed = (PlaceTap.FIXED to Res.string.trips_stay_fixed).takeIf { state.place.open && trips.counted && step in TripsController.FIXES }
+        // With a time there is no need for the page, and Not now changes nothing for one who was on this way before. With both buttons it would be the same as the other one.
         val taps = words.taps.filter { (tap, _) ->
             when (tap) {
                 PlaceTap.OPEN_PAGE -> step != PlaceStep.NO_ANSWER || (trips.from == null && !isDue(trips.laterAt, nowS))
-                PlaceTap.LEAVE -> step !in RESTS || trips.leaves
+                PlaceTap.LEAVE -> if (trips.leaves) fixed == null else step !in RESTS
                 PlaceTap.GO_ON -> step !in NO_PAGE || trips.asks
                 else -> true
             }
         }
-        // The board needs a key, so the sensor can also get the place for a fixed one.
-        val fixed = (PlaceTap.FIXED to Res.string.trips_stay_fixed).takeIf { state.place.open && trips.counted && step in TripsController.FIXES }
         StepOnTheWay(state, PlaceWords(words.text, words.warns, words.runs, taps + listOfNotNull(fixed)), trips.end.takeIf { step in SHOWS_END || step == PlaceStep.TRIPS_ENDED }, times, canMove = ready && state.canEdit, often = trips.often) { tap, language, open ->
             onAction(
                 when (tap) {

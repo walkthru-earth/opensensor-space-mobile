@@ -21,8 +21,8 @@ import kotlin.math.abs
  * What the card shows of the way to public trips. [end] are the characters that the page shows too. [stays] says that the
  * sensor has a place already, which is public and keeps its ID. Trips count [from] then on, in Unix seconds. [on] says that upload is on.
  * [visitAt] and [often] are as in [HostedPlaceState], and [leaves] says that the person can still leave this way. [asks] says that the page was
- * opened and no time is known, so there can be one at the desk, and [over] that the last yes ended and nobody opened the page since. It holds no
- * receipt, link or key.
+ * opened and no time is known, so there can be one at the desk, and [over] that the last yes ended and nobody opened the page since. [known] says
+ * that there was a time before. It holds no receipt, link or key.
  */
 data class TripsState(
     val step: PlaceStep? = null,
@@ -35,6 +35,7 @@ data class TripsState(
     val leaves: Boolean = false,
     val asks: Boolean = false,
     val over: Boolean = false,
+    val known: Boolean = false,
 ) {
     /** [step] as it is at [nowS]. With a time there already nobody needs the page after no answer. */
     fun stepAt(nowS: Long): PlaceStep? = if (step == PlaceStep.NO_ANSWER && from != null) step else step?.shownAt(nowS, visitAt)
@@ -43,13 +44,13 @@ data class TripsState(
     val laterAt: Long? get() = visitAt?.plus(PlaceVisits.DAY_S)
 
     /** Trips count [from] then on, so nothing of a page that was opened is left. */
-    internal fun counts(from: Long?) = copy(from = from, leaves = false, asks = false, over = false)
+    internal fun counts(from: Long?) = copy(from = from, leaves = false, asks = false, over = false, known = false)
 
     /** There is a yes, so nobody has to ask for one. */
     val agreed: Boolean get() = step != null && from != null
 
-    /** There was a yes with a time, so *Not now* does not lead to the place for a fixed sensor ([TripsNote.counted]). */
-    val counted: Boolean get() = from != null || (asks && !leaves)
+    /** There was a yes with a time ([TripsNote.counted]). */
+    val counted: Boolean get() = from != null || known
 
     /** Nobody carries the sensor before this, as a Fixed one writes the place where it stood into its file of 15 minutes. */
     val readyAt: Long? get() = from?.plus(WAIT_S)
@@ -127,7 +128,7 @@ internal class TripsController(
     /** What the desk said about trips, as in [HostedPlaceController]. */
     private var said: DeskSaid? = null
 
-    /** The link ended while the board may have turned upload on. The next look at the board says it, with no tap. */
+    /** The link ended while the board may have turned upload on, or before the person came back to this way. The next look at the board says it, with no tap. */
     private var unknown = false
 
     init {
@@ -178,7 +179,8 @@ internal class TripsController(
         state.value = state.value.copy(step = step)
     }
 
-    private fun step(step: PlaceStep?, kept: PlaceTry?, note: TripsNote?) {
+    private fun step(step: PlaceStep?, kept: PlaceTry?, all: TripsNote?) {
+        val note = all?.takeIf { !it.quiet }
         val visits = kept?.visits ?: PlaceVisits()
         val asks = note != null && note.from == null
         state.value = state.value.copy(
@@ -189,6 +191,7 @@ internal class TripsController(
             leaves = asks && note?.moved == false,
             asks = asks,
             over = asks && note?.moved == true && !note.page,
+            known = asks && note?.counted == true,
         )
     }
 
@@ -240,10 +243,11 @@ internal class TripsController(
      * What the card says. The page is there only while the board needs a key or nobody heard a time yet, and then by [PlaceVisits].
      * [refused] says that the desk said no just now.
      */
-    private suspend fun where(want: Want, kept: PlaceTry?, note: TripsNote?, refused: Boolean): PlaceStep? {
+    private suspend fun where(want: Want, kept: PlaceTry?, all: TripsNote?, refused: Boolean): PlaceStep? {
         if (!want.onBoard && kept?.done == true) return noKey(want)
         // The person wants the other way, which shows now and leads back here.
-        if (note?.fixed == true && want.fixed && !want.onBoard) return null
+        if (all?.fixed == true && want.fixed && !want.onBoard) return null
+        val note = all?.takeIf { !it.quiet }
         if (kept != null && note?.from != null && want.onBoard) return resting(note, want.moving, want.on)
         // The page for a fixed sensor brings its next key.
         if (note == null && want.ended && want.fixed) return null
@@ -283,7 +287,7 @@ internal class TripsController(
 
     /** What the board shows changes the note. Somebody can set the sensor to Moving or turn upload on without this way. */
     private suspend fun seen(want: Want, note: TripsNote): TripsNote {
-        val now = note.copy(moved = note.moved || (note.from != null && want.moving), turnsOn = note.turnsOn && !want.on, fixed = note.fixed && want.fixed && !want.onBoard)
+        val now = note.copy(moved = note.moved || (note.from != null && want.moving), turnsOn = note.turnsOn && !want.on, fixed = note.fixed && (note.quiet || (want.fixed && !want.onBoard)))
         if (now != note) ports.receipts.keepTrips(want.thing, now)
         return now
     }
@@ -334,7 +338,7 @@ internal class TripsController(
             askedAt = -1
             return step(PlaceStep.TRIPS_HELD)
         }
-        val now = note.copy(from = time)
+        val now = note.copy(from = time, known = note.counted)
         if (now != note) ports.receipts.keepTrips(thing, now)
         val kept = ports.receipts.find(thing, PLACE)?.kept
         step(where(want, kept, now, refused = true), kept, now)
@@ -358,7 +362,7 @@ internal class TripsController(
             if (want.held) return@launch step(PlaceStep.TRIPS_HELD)
             if (kept.visits.now(nowEpochS(), want.ended, trips = true) == PageTime.WAITS) return@launch step(PlaceStep.LATER, kept, before)
             val next = ports.receipts.change(thing, PLACE) { it.copy(visits = it.visits.opened(nowEpochS(), trips = true)) } ?: return@launch step(PlaceStep.NO_STORE)
-            val note = (before ?: TripsNote()).copy(from = null, page = true, fixed = false)
+            val note = (before ?: TripsNote()).copy(from = null, page = true, fixed = false, known = before?.counted == true)
             if (!ports.receipts.keepTrips(thing, note)) return@launch step(PlaceStep.NO_STORE)
             fixed.storeChanges()
             state.value = state.value.copy(stays = want.onBoard)
@@ -400,7 +404,12 @@ internal class TripsController(
                 val kept = ports.receipts.find(thing, PLACE)?.kept
                 return@launch step(where(want, kept, now, refused = false), kept, now)
             }
-            if (note != null) ports.receipts.leaveTrips(thing)
+            // That yes can still count, so the other way says what its key ends, as after [stayFixed].
+            if (note?.known == true) {
+                ports.receipts.keepTrips(thing, note.copy(page = false, fixed = true))
+            } else if (note != null) {
+                ports.receipts.leaveTrips(thing)
+            }
             fixed.again()
         }
     }
@@ -431,11 +440,16 @@ internal class TripsController(
         if (!fixed.rests || job?.isActive == true) return
         job = scope.launch {
             val note = ports.receipts.trips(thing)?.note?.takeIf { it.fixed } ?: return@launch
-            val want = candidate(drawn.value) ?: return@launch
             val now = note.copy(fixed = false)
             if (!ports.receipts.keepTrips(thing, now)) return@launch
             fixed.storeChanges()
             val kept = ports.receipts.find(thing, PLACE)?.kept
+            val want = candidate(drawn.value)
+            if (want == null) {
+                // The link is gone. The next look at the board says where the sensor is.
+                unknown = true
+                return@launch step(PlaceStep.NEEDS_BLUETOOTH, kept, now)
+            }
             step(where(want, kept, now, refused = false), kept, now)
         }
     }
@@ -550,6 +564,7 @@ internal class TripsController(
             PlaceStep.OFFER, PlaceStep.PAGE, PlaceStep.REFUSED, PlaceStep.NO_BROWSER, PlaceStep.NO_ANSWER, PlaceStep.NOT_TAKEN, PlaceStep.LATER, PlaceStep.FULL, PlaceStep.PAGE_CLOSED, PlaceStep.KEY_ENDED,
             PlaceStep.TRIPS_ENDED, PlaceStep.NEEDS_UPDATE,
         )
+
         private val LEAVES = setOf(PlaceStep.PAGE, PlaceStep.REFUSED, PlaceStep.NO_BROWSER, PlaceStep.NO_ANSWER, PlaceStep.NOT_TAKEN, PlaceStep.LATER, PlaceStep.FULL, PlaceStep.PAGE_CLOSED)
     }
 }

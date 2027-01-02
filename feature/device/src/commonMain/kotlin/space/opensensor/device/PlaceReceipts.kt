@@ -75,9 +75,14 @@ data class TripsNote(
     val turnsOn: Boolean = false,
     /** The person wants a place for a fixed sensor instead, so the card shows that way. The yes still counts until that page brings a key. */
     val fixed: Boolean = false,
+    /** There was a time once, also while [from] is empty, as after the page was opened again. That yes can still count at the desk. */
+    val known: Boolean = false,
 ) {
-    /** There was a yes with a time. Without one *Not now* is enough to get back to the other way. */
-    val counted: Boolean get() = from != null || moved
+    /** There was a yes with a time, so the card says what the key of a fixed place ends before that page opens. */
+    val counted: Boolean get() = from != null || moved || known
+
+    /** The person wants no trips, and there is no time to show. So the card says nothing of them where the other way cannot go. */
+    val quiet: Boolean get() = fixed && from == null && !moved
 }
 
 /**
@@ -167,12 +172,12 @@ class PlaceReceipts(private val vault: PlaceVault, private val random: () -> Byt
         val parts = vault.read(tripsName(thing)).orEmpty().split(' ')
         val known = parts.size == 3 && parts[0] == FORM
         val left = known && parts[2] == LEFT
-        Trips(if (known && !left) TripsNote(parts[1].toLongOrNull(), PAGE in parts[2], MOVED in parts[2], TURNS_ON in parts[2], FIXED in parts[2]) else null, left)
+        Trips(if (known && !left) TripsNote(parts[1].toLongOrNull(), PAGE in parts[2], MOVED in parts[2], TURNS_ON in parts[2], FIXED in parts[2], KNOWN in parts[2]) else null, left)
     }
 
     /** False when the vault did not take it. */
     suspend fun keepTrips(thing: String, note: TripsNote): Boolean = quietly {
-        val marks = listOfNotNull(PAGE.takeIf { note.page }, MOVED.takeIf { note.moved }, TURNS_ON.takeIf { note.turnsOn }, FIXED.takeIf { note.fixed }).joinToString("").ifEmpty { NONE }
+        val marks = listOfNotNull(PAGE.takeIf { note.page }, MOVED.takeIf { note.moved }, TURNS_ON.takeIf { note.turnsOn }, FIXED.takeIf { note.fixed }, KNOWN.takeIf { note.known }).joinToString("").ifEmpty { NONE }
         vault.write(tripsName(thing), "$FORM ${note.from ?: NONE} $marks")
     } != null
 
@@ -226,6 +231,7 @@ class PlaceReceipts(private val vault: PlaceVault, private val random: () -> Byt
         const val MOVED = "m"
         const val TURNS_ON = "u"
         const val FIXED = "s"
+        const val KNOWN = "k"
         const val LEFT = "left"
 
         /** The start of the part with the visits. No receipt has this character. */

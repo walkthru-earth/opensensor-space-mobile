@@ -268,6 +268,7 @@ class PlaceBlockTest {
         assertEquals(listOf<DeviceConfigAction>(DeviceConfigAction.TripsStayFixed), actions)
         assertFalse(drawn(trips(PlaceStep.LATER)) { button in it.words() }, "no place for this sensor, as on Moving")
         assertFalse(drawn(open.copy(trips = open.trips.copy(from = null, asks = true, leaves = true))) { button in it.words() }, "Not now is enough")
+        drawn(open.copy(trips = open.trips.copy(from = null, asks = true, leaves = true, known = true))) { assertTrue(button in it.words() && "Not now" !in it.words(), "both would do the same") }
         assertFalse(drawn(open.copy(trips = open.trips.copy(step = PlaceStep.NEEDS_NEW_KEY))) { button in it.words() })
 
         actions.clear()
