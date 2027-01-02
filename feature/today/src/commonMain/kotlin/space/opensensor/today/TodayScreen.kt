@@ -59,6 +59,7 @@ import space.opensensor.today.resources.today_forget
 import space.opensensor.today.resources.today_forget_body
 import space.opensensor.today.resources.today_forget_bond_ios
 import space.opensensor.today.resources.today_forget_button
+import space.opensensor.today.resources.today_forget_goes_on
 import space.opensensor.today.resources.today_forget_title
 import space.opensensor.today.resources.today_forget_unnamed
 import space.opensensor.today.resources.today_more
@@ -180,6 +181,7 @@ internal fun TodayDialogs(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     BodyText(stringResource(Res.string.today_forget_body))
+                    BodyText(stringResource(Res.string.today_forget_goes_on))
                     if (explainSystemBond) BodyText(stringResource(Res.string.today_forget_bond_ios))
                 }
             },
