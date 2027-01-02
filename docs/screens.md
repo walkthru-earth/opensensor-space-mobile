@@ -634,6 +634,30 @@ zip of the derived daily files. Every level has it. Exports only read the archiv
   written. iOS refuses it only when both its space for important usage, since the person asked for the
   zip, and the plain free space are too small (`IosVolumeSpace`). When iOS gives no figure the write itself finds a full phone. Loose copies and the streamed save have no such check.
 
+### Give away page
+
+`GiveAwayPage` and `GiveAwayController` in `:feature:device`. The page covers Device settings while it is open, on both
+phones. It has no route of its own, so one controller reads the sensor and not two.
+
+- **Hard to start by mistake.** The card opens the page, the button at its end opens one question with the name of the
+  sensor, and only the yes sends something. It works only over Bluetooth, so with a sensor that is paired with this phone,
+  and while no sync or other request runs.
+- **The order** is upload with its storage and keys (`up.forget`), the name and the other site fields, the place with Fixed
+  and the setup steps, Wi-Fi off with its name and passphrase, and the paired phones last, as this phone needs its own
+  pairing for the rest. Before the phones go all the others are read once more. Each part is written, then read back.
+- **What it says.** A part is *Cleared* only when the sensor took the request and then read back empty. A page that the
+  firmware does not show is *The sensor does not say*, which is no proof that it holds nothing. A page that the sensor
+  showed before and now refuses, as a board does while it starts, stops the page and is not taken for empty.
+- **After a lost link** it reads the sensor again and goes on with what is left, and until then it lists what is still on
+  the sensor. The yes is for one Thing ID, is held in memory, and ends when the page closes, after 10 minutes with no progress, and
+  when the phones are asked for. Another sensor is never cleared with it.
+- **The phones** go with a new token for Sync over Wi-Fi. The app reads the count of paired phones, and with no answer it
+  says that the sensor was asked and did not confirm it. No read shows the new token, so the page does not speak of it.
+- **What stays** is on the page too. That is the public data, the files on the card, the recordings on this phone, the other settings, a
+  fixed PIN and the ID. Only the factory reset over USB gives a new ID. *Write the mail* opens a draft to `PLACE_EMAIL` with
+  the Thing ID in it, which the person sends.
+- At the end *Take it off this phone* does what Forget does. Forget alone is for this phone only.
+
 ### Device settings page
 
 After the name, the Android page has a device card and the Auto-sync card, and the iOS page the Auto-sync switch
@@ -661,6 +685,7 @@ shows only after a change, and an empty field brings back the name of the sensor
   left out.
 - Cloud upload comes last, at every level, when the board answers page 8 or that read failed. With a stored
   target the Location and site card shows even when no template declares it, unless the firmware has no site keys.
+- **Give this sensor away** is the last card, at every level. It only opens [its page](#give-away-page).
 - A sensor on protocol 1 gets one note and none of these cards.
 
 **Rules for every card**
@@ -669,7 +694,7 @@ shows only after a change, and an empty field brings back the name of the sensor
   (`ConfigFields.groupOf`).
 - A value that cannot be saved says why under its field and is read out (`FormChecks`, `SiteRules`).
 - Restart, replacing the token, clearing paired phones, pairing mode `none`, a template action, turning upload
-  on, forgetting the storage, and choosing Moving while upload is on or its state is unclear each ask first. When the target cannot be read Moving is not sent.
+  on, forgetting the storage, clearing the sensor for its next owner, and choosing Moving while upload is on or its state is unclear each ask first. When the target cannot be read Moving is not sent.
 - Disruptive buttons are off while a sync or another request runs (`canDisrupt`). A run in the background marks
   the controls busy, and interactive requests wait for it.
 - Reconnect sits in the top bar only when the thing offers it. It and Reconnect over Bluetooth ask for

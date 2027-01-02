@@ -100,11 +100,14 @@ sealed interface DeviceConfigPointer {
 }
 
 /**
- * The index of the card [of] in a list of [totalItems] whose last items are the [sections] cards, the Site
- * card when none is named, null when the list does not show it.
+ * The index of the card [of] in a list of [totalItems] that ends with [deviceSettingsItems], so with the [sections]
+ * cards and [CARDS_AFTER_SECTIONS]. The Site card when none is named, null when the list does not show it.
  */
 internal fun cardIndex(totalItems: Int, sections: List<DeviceSection>, of: DeviceSection = DeviceSection.Location): Int? =
-    sections.indexOf(of).takeIf { it >= 0 && totalItems >= sections.size }?.let { totalItems - sections.size + it }
+    (totalItems - CARDS_AFTER_SECTIONS - sections.size).takeIf { it >= 0 && of in sections }?.let { it + sections.indexOf(of) }
+
+/** The card of the page *Give away*, which comes after all sections. */
+internal const val CARDS_AFTER_SECTIONS = 1
 
 /** Scrolls [list], which ends with [deviceSettingsItems], to the Site card the owner was sent to. */
 @Composable

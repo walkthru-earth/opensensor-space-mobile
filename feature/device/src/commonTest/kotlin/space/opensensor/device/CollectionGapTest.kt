@@ -251,7 +251,7 @@ class CollectionGapTest {
         // Without a template nothing declares the card the main choice leads to.
         val sections = controller(board("no_provider")) { _, _ -> SetupManifest.NONE }.state.value.sections
         assertEquals(listOf(DeviceSection.Location, DeviceSection.Upload), sections)
-        assertEquals(3, cardIndex(totalItems = 5, sections = sections))
+        assertEquals(3, cardIndex(totalItems = 5 + CARDS_AFTER_SECTIONS, sections = sections))
         assertNull(cardIndex(totalItems = 5, sections = listOf(DeviceSection.Upload)))
         val none = UploadSource().apply { site = ThingSite() }
         assertEquals(listOf<DeviceSection>(DeviceSection.Upload), controller(none) { _, _ -> SetupManifest.NONE }.state.value.sections)

@@ -320,7 +320,16 @@ internal fun AppRoot(
                     entry<DeviceKey> { key ->
                         if (IosKnown.isPeripheral(key.address)) {
                             LeasePeripheral(leases, key.address)
-                            DeviceSettingsEntry(key.address, devices, configLinks, autoSync, requestBluetooth, atUpload = key.atUpload, onBack = { nav.popIfTop { it == key } })
+                            DeviceSettingsEntry(
+                                key.address,
+                                devices,
+                                configLinks,
+                                autoSync,
+                                requestBluetooth,
+                                atUpload = key.atUpload,
+                                onBack = { nav.popIfTop { it == key } },
+                                onForgotten = { nav.closeSensor(key) },
+                            )
                         } else {
                             LaunchedEffect(key) { nav.popIfTop { it == key } }
                         }
@@ -396,6 +405,7 @@ private fun DeviceSettingsEntry(
     requestBluetooth: () -> Unit,
     atUpload: Boolean,
     onBack: () -> Unit,
+    onForgotten: () -> Unit,
 ) {
     val holder = viewModel(key = "device-settings-$address") { DeviceSettingsHolder(address, devices, links) }
     val controller = holder.controller
@@ -420,6 +430,11 @@ private fun DeviceSettingsEntry(
         lead = if (known) ({ AutoSyncSwitch(autoSync, address) }) else null,
         bluetooth = bluetooth,
         naming = holder.naming,
+        // As Forget on the Station page. It outlives this screen.
+        onForget = {
+            devices.forgetLater(address)
+            onForgotten()
+        },
     )
 }
 
