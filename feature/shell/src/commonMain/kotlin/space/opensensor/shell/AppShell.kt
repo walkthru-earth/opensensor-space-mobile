@@ -50,25 +50,28 @@ import space.opensensor.strings.resources.tab_my_devices
  * it opens.
  *
  * [entries] supplies each platform's screens until they move to common. [bottomBar] defaults to
- * [ShellBottomBar]. The phones start on Discover. A web link may name another [startTab].
+ * [ShellBottomBar]. [home] is the tab Back ends on, which the phones take from [rememberFirstTab]. The app
+ * starts there too, unless a web link names another [startTab].
  */
 @Composable
 fun AppShell(
     database: DatabaseGate,
     entries: EntryProviderScope<NavKey>.(TabNavigator) -> Unit,
     modifier: Modifier = Modifier,
-    startTab: TopTab = TopTab.DISCOVER,
+    home: TopTab = TopTab.DISCOVER,
+    startTab: TopTab = home,
     bottomBar: @Composable (TabNavigator) -> Unit = { ShellBottomBar(it) },
 ) {
     val discover = rememberNavBackStack(AppNavConfig, TopTab.DISCOVER.root)
     val devices = rememberNavBackStack(AppNavConfig, TopTab.MY_DEVICES.root)
     val settings = rememberNavBackStack(AppNavConfig, TopTab.SETTINGS.root)
     var tab by rememberSaveable { mutableStateOf(startTab) }
-    val nav = remember(discover, devices, settings) {
+    val nav = remember(discover, devices, settings, home) {
         TabNavigator(
             stacks = mapOf(TopTab.DISCOVER to discover, TopTab.MY_DEVICES to devices, TopTab.SETTINGS to settings),
             readTab = { tab },
             writeTab = { tab = it },
+            home = home,
         )
     }
 

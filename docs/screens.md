@@ -9,7 +9,7 @@
 ```mermaid
 flowchart LR
   subgraph Bar["One bottom bar (app root)"]
-    Discover["DiscoverKey<br/>Discover (start)"]
+    Discover["DiscoverKey<br/>Discover (start with no sensor)"]
     Scan["ScanKey<br/>My devices"]
     Settings["SettingsKey<br/>Settings"]
   end
@@ -28,8 +28,14 @@ flowchart LR
 **One bottom bar.** Both apps host the shared `AppShell`
 (`:feature:shell`, [ADR 0001](adr/0001-shared-navigation.md)), one `Scaffold` whose bottom bar
 (`BrandBottomBar`) holds Discover, My devices and Settings, around one `NavDisplay`. Android passes
-its screens in from `MainNavigation`, iOS from `AppRoot`. No screen draws its own bottom bar. Discover is always the start tab, with or without a paired
-device, and nothing is asked at launch.
+its screens in from `MainNavigation`, iOS from `AppRoot`. No screen draws its own bottom bar.
+
+**The first page.** A phone with a sensor opens on My devices, one without on Discover (owner decision 2027-01-02, in
+place of the one of 2026-10-08, when Discover was always first). `rememberFirstTab` in `:feature:shell` reads the saved
+sensors once per start. When they cannot be read, or not within 2 seconds, the app opens on Discover. The page is kept
+while the app is in use, so a sensor added or forgotten changes only the next start. Nothing is asked at launch. My
+devices then searches only with what is allowed already, over Bluetooth, and on the iPhone over the local network only
+after an earlier tap on Scan. The web app opens on Discover, or on the page its link names.
 
 - Each tab has its own Navigation 3 back stack, decorated separately, so an open device keeps its
   ViewModels while another tab is shown. The rules live in `TabNavigator` (plain class in
@@ -37,7 +43,7 @@ device, and nothing is asked at launch.
   `AppKey` saved through `AppNavConfig`.
 - Reselecting the active tab pops it to its root.
 - Back (Android predictive back, the iOS start edge swipe) pops the active tab's stack. At the
-  root of My devices or Settings it returns to Discover. At the Discover root the Android app
+  root of another tab it returns to the tab the app opened on. At the root of that one the Android app
   closes. On Discover the full property list of a cell returns to the cell first, and an open
   cell sheet returns to peek, through a `NavigationBackHandler`
   in the shared `DiscoverScreen` that wins over the shell's.
@@ -245,8 +251,8 @@ machine drafted and waits for a native speaker's review.
 
 ## Permission timing
 
-There is no permission wall. The app opens on Discover and asks only from the tap that needs a
-permission. The shared `:ui:permissions` module holds the policy for both apps. `PermissionTriggers`
+There is no permission wall. The app opens on My devices or on Discover without a question and asks only from
+the tap that needs a permission. The shared `:ui:permissions` module holds the policy for both apps. `PermissionTriggers`
 is the one table from user action to permission, `PermissionFlow` decides ask, explain or settings,
 and `RuntimeAccess` runs it. `PermissionFlowTest` (commonTest, Android host and iOS simulator)
 covers the table, both decision paths and the iOS status mapping. The Android launchers stay in

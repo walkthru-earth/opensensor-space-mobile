@@ -377,7 +377,7 @@ identical on Android and iOS, and every one carries a spoken summary of its valu
   hues are the scale (published steps or viridis), so light and dark both read. Marker moves animate
   for 350 ms.
 
-**Navigation.** Discover is always the start tab. The bottom bar, the Station page and Back are in
+**Navigation.** A phone opens here while it has no sensor, and the web app always. The bottom bar, the Station page and Back are in
 [screens.md](screens.md#navigation-navigation-3-keys).
 
 ### Centring the map and Near me
