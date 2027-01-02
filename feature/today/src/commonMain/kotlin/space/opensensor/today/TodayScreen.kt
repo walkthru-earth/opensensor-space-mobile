@@ -51,7 +51,6 @@ import space.opensensor.strings.resources.action_cancel
 import space.opensensor.strings.resources.action_reconnect
 import space.opensensor.strings.resources.device_screen_title
 import space.opensensor.strings.resources.device_unnamed
-import space.opensensor.strings.resources.nav_disconnect
 import space.opensensor.strings.text
 import space.opensensor.today.resources.Res
 import space.opensensor.today.resources.flush
@@ -72,8 +71,8 @@ import space.opensensor.strings.resources.Res as SharedRes
 /**
  * What Today hands back to its platform: navigation, and the two actions that may need an OS
  * permission first. The platform asks for Bluetooth before [Reconnect] and for notifications before
- * [SmartSync], then calls [TodayController.reconnect] or [TodayController.smartSync]. [Disconnect]
- * and [Forget] are the platform's to run because they also leave the screen.
+ * [SmartSync], then calls [TodayController.reconnect] or [TodayController.smartSync]. [Forget]
+ * is the platform's to run because it also leaves the screen.
  */
 sealed interface TodayAction {
     data object OpenHistory : TodayAction
@@ -91,7 +90,6 @@ sealed interface TodayAction {
     data object OpenDevices : TodayAction
 
     data object OpenBluetoothSettings : TodayAction
-    data object Disconnect : TodayAction
 
     /** The user confirmed Forget. The platform forgets the sensor on this phone and leaves Today. */
     data object Forget : TodayAction
@@ -285,11 +283,9 @@ fun TodayContent(
                     },
                     actions = {
                         IconButton(onClick = { onAction(TodayAction.OpenDevice) }) { Icon(AppIcons.Settings, contentDescription = stringResource(SharedRes.string.device_screen_title)) }
-                        // Reconnect and Disconnect live only here, in the thing header.
+                        // Disconnect lives in the settings of the sensor.
                         if (snapshot.thing.offersReconnect) {
                             ReconnectAction(stringResource(SharedRes.string.action_reconnect), onClick = { onAction(TodayAction.Reconnect) })
-                        } else {
-                            IconButton(onClick = { onAction(TodayAction.Disconnect) }) { Icon(AppIcons.LinkOff, contentDescription = stringResource(SharedRes.string.nav_disconnect)) }
                         }
                         MoreMenu(onForget = onRequestForget)
                     },

@@ -333,6 +333,11 @@ internal fun AppRoot(
                                 atUpload = key.atUpload,
                                 onBack = { nav.popIfTop { it == key } },
                                 onForgotten = { nav.closeSensor(key) },
+                                // My devices shows it as known.
+                                onDisconnect = {
+                                    today.actions.disconnect(key.address)
+                                    nav.closeSensor(key)
+                                },
                             )
                         } else {
                             LaunchedEffect(key) { nav.popIfTop { it == key } }
@@ -410,6 +415,7 @@ private fun DeviceSettingsEntry(
     atUpload: Boolean,
     onBack: () -> Unit,
     onForgotten: () -> Unit,
+    onDisconnect: () -> Unit,
 ) {
     val holder = viewModel(key = "device-settings-$address") { DeviceSettingsHolder(address, devices, links) }
     val controller = holder.controller
@@ -439,6 +445,8 @@ private fun DeviceSettingsEntry(
             devices.forgetLater(address)
             onForgotten()
         },
+        onDisconnect = onDisconnect,
+        needsRepair = SensorLink::needsRepair,
     )
 }
 

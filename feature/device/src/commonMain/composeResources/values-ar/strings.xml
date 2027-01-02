@@ -143,6 +143,7 @@
     <string name="sensor_name_save">حفظ الاسم</string>
     <string name="device_back">رجوع</string>
     <string name="device_not_ready">اتصل بالمستشعر لقراءة إعداداته وتغييرها.</string>
+    <string name="device_connect_first">لازم اتصال لتغيير المكان وWi-Fi والسحابة.</string>
     <string name="location_title">موقع الجهاز</string>
     <string name="location_info">اختر المنطقة التي يوجد فيها المستشعر. مساحة كل منطقة نحو 0.74 كم². تُحفظ تلك المنطقة فقط على الجهاز ولا يؤدي ذلك إلى تفعيل الرفع.</string>
     <string name="location_set">تم تحديد المنطقة</string>
@@ -178,7 +179,8 @@
     <string name="location_save_area">حفظ هذه المنطقة</string>
     <string name="config_problem_site">إحدى قيم بيانات الموقع غير صالحة. راجع الحقول.</string>
     <string name="config_problem_field">هذه القيمة غير مسموح بها هنا.</string>
-    <string name="site_title">بيانات الموقع</string>
+    <string name="site_title">عن المكان ده</string>
+    <string name="site_info_title">تفاصيل المكان</string>
     <string name="location_site_title">الموقع وبياناته</string>
     <string name="site_info">اختياري. تصبح هذه التفاصيل عامة عند مشاركة بيانات هذا المستشعر. لا تكتب عنوان منزل. يُكتب معرّف النشر في كل ملف بيانات، وتغييره يبدأ ملفًا جديدًا.</string>
     <string name="site_name">اسم الموقع</string>
@@ -479,11 +481,11 @@
     <string name="registry_hint">عشان الحساس يتضاف للقايمة العامة بتاعة الشبكة، ابعته للسجل. فيه حد بيراجع كل حساس قبل ما يتضاف. الاستمارة بتفتح في المتصفح وبتطلب العنوان ده. لازم أي حد يقدر يفتح العنوان، فالأحسن تجربه في المتصفح الأول.</string>
     <string name="registry_copy">نسخ العنوان</string>
     <string name="registry_open">فتح الاستمارة</string>
-    <string name="publish_no_provider">الحساس مش هينشر ملخص دلوقتي. ناقص الجهة في كارت بيانات الموقع.</string>
-    <string name="publish_no_host_url">الحساس مش هينشر ملخص دلوقتي. ناقص رابط الموقع أو الصفحة على الإنترنت في كارت بيانات الموقع، أو رابط مستضيف البيانات في إعدادات التخزين.</string>
+    <string name="publish_no_provider">الحساس مش هينشر ملخص دلوقتي. ناقص الجهة تحت «عن المكان ده».</string>
+    <string name="publish_no_host_url">الحساس مش هينشر ملخص دلوقتي. ناقص رابط الموقع أو الصفحة على الإنترنت تحت «عن المكان ده»، أو رابط مستضيف البيانات في إعدادات التخزين.</string>
     <string name="publish_no_source_url">الحساس مش هينشر ملخص دلوقتي. التخزين ده نسخة من مصدر تاني. ناقص رابط البيانات الأصلية في إعدادات التخزين.</string>
     <string name="publish_no_target">الحساس مش هينشر ملخص دلوقتي. التخزين ناقص. إعدادات التخزين محتاجة تكمل.</string>
-    <string name="publish_unknown">الحساس ما قالش هينشر ملخص ولا لأ. الجهة والرابط في كارت بيانات الموقع محتاجين مراجعة.</string>
+    <string name="publish_unknown">الحساس ما قالش هينشر ملخص ولا لأ. الجهة والرابط تحت «عن المكان ده» محتاجين مراجعة.</string>
     <string name="publish_not_written">الحساس مش هينشر ملخص. اسم الموقع والوصف ممكن يكون فيهم حروف مخفية، وإعدادات التخزين كمان محتاجة مراجعة.</string>
     <!-- The way to a hosted place with nothing typed, PlaceBlock. -->
     <string name="share_title">المشاركة مع الكل</string>

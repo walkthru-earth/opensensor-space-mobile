@@ -91,7 +91,7 @@ val DeviceUploadState.gapWhileOn: CollectionGap?
 
 /** The one field the owner was sent to, see [DeviceConfigController.fixCollection]. */
 sealed interface DeviceConfigPointer {
-    /** A field of the Site card. It takes the focus once the list [reached] the card. */
+    /** A field under About this place. It takes the focus once the list [reached] the card. */
     data class Site(val field: SiteField, val reached: Boolean = false) : DeviceConfigPointer
 
     /** A field of the open storage form, in the card the owner tapped. */

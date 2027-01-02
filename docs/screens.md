@@ -112,9 +112,9 @@ after an earlier tap on Scan. The web app opens on Discover, or on the page its 
   that it needs setup. Steps of its template that no phone marked as done never ask, as a sensor set up before with an older app or
   another phone has none. Leaving the foreground ends the session (Android `MainActivity.onStop`, iOS `sceneDidEnterBackground`). The
   watch only reads, so it sends nothing to the sensor.
-- Each thing action has one home. Today holds Sync, its Stop, Reconnect or Disconnect in the
-  header, Forget in the header menu, and Debug at Developer. Files holds the archive list and Sync for all missing files. Device holds the sensor
-  settings, Wi-Fi access, paired phones and **Sync by itself**, which code and docs call Auto-sync. Every thing page reads one
+- Each thing action has one home. Today holds Sync, its Stop, Reconnect in the
+  header while the sensor is away, Forget in the header menu, and Debug at Developer. Files holds the archive list and Sync for all missing files. Device holds the sensor
+  settings, Wi-Fi access, paired phones, Disconnect and **Sync by itself**, which code and docs call Auto-sync. Every thing page reads one
   `ThingStatus` (connection, reconnecting, sync running, held in background). Today alone also sets that the file list is read. A page held by a
   background worker or Collect all says so and waits, it never offers Reconnect.
 
@@ -533,7 +533,8 @@ none for 15 minutes also gets the hint about the antenna and the sky.
 
 **Header and link**
 
-- The back arrow returns to My devices and keeps the connection. **Disconnect** closes only this sensor.
+- The back arrow returns to My devices and keeps the connection. **Disconnect** is in the header of
+  Device settings and closes only this sensor.
 - **Forget** is in the header menu, needs no link and asks first. The question says that only this phone forgets the sensor, and that an upload that is on goes on. Android keeps the system bond. iOS
   removes the app record and the Keychain Wi-Fi access and says the bond is removed in iOS Settings. Both
   keep the files on the phone.
@@ -626,7 +627,7 @@ needs no link.
   taken from another sensor.
 - Byte counts read KB, MB and GB in steps of 1024 (`byteSize` in `:core:units`), rounded before the unit is
   chosen.
-- Sync by itself is only in Device settings, and Disconnect in the headers of the Station page and Device settings.
+- Sync by itself is only in Device settings, and so is Disconnect.
 
 **Chart by file** is on Android only and from Detailed only. It is off until its switch is turned on. It has one
 column per synced file in file order, not time, so a file of three rows is as visible as a full one. Files
@@ -730,7 +731,10 @@ shows only after a change, and an empty field brings back the name of the sensor
   on, forgetting the storage, clearing the sensor for its next owner, and choosing Moving while upload is on or its state is unclear each ask first. When the target cannot be read Moving is not sent.
 - Disruptive buttons are off while a sync or another request runs (`canDisrupt`). A run in the background marks
   the controls busy, and interactive requests wait for it.
-- Reconnect sits in the top bar only when the thing offers it. It and Reconnect over Bluetooth ask for
+- While the sensor is away the first card says what a connection is needed for, with **Reconnect**
+  (`ConnectFirstCard`). While it connects, or when that failed or other work holds it, the strip with the state of the link
+  stands on top on both phones (`saysMoreThanAway`), and **Disconnect** is in the header whenever Reconnect is not offered.
+  The name card and Sync by itself work without one. It and Reconnect over Bluetooth ask for
   Bluetooth from the tap. Reconnect over Bluetooth leaves an open Wi-Fi link, stays on Bluetooth and says it
   when Bluetooth cannot be reached (`docs/transports.md`). A storage form that is open
   keeps the provider and the typed values, such as the bucket and the address, when the link to the same sensor changes
@@ -744,7 +748,9 @@ shows only after a change, and an empty field brings back the name of the sensor
   *Turn off*. The Bluetooth line is from Detailed and the Wi-Fi token line at Developer.
 - **Location and site** has Fixed or Moving where the firmware reports it, at Simple only on a board that has a receiver or is set to Moving and else the line *I carry this sensor with me*, the area, and the country, filled
   offline when empty and editable from Detailed. On firmware with site keys it adds the owner name,
-  organisation, link, description and deployment ID with **Save site**. Without them it is **Location**
+  organisation, link, description and deployment ID with **Save site**, under **About this place**. These optional fields
+  are folded while all are empty. They stand open as soon as one holds something, a storage is set up or on its way, or the
+  owner is sent to one of them (`siteStaysOpen`), so what becomes public is in sight before a yes to upload. Without them it is **Location**
   ([device-location.md](device-location.md)).
 - **Wi-Fi** has the radio switch, the state in words and *Find networks*. A tap on a network opens a sheet above
   the keyboard with the hidden passphrase and *Save and connect* (`WifiJoinSheet`). *Another network* at the end of
