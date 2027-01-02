@@ -70,6 +70,7 @@ import space.opensensor.device.DeviceLocationForm
 import space.opensensor.device.DeviceLocationResult
 import space.opensensor.device.DeviceSiteForm
 import space.opensensor.device.DeviceSiteResult
+import space.opensensor.device.FirmwareGuideLink
 import space.opensensor.device.GenericFieldsForm
 import space.opensensor.device.PairingCard
 import space.opensensor.device.ReconnectOverBluetooth
@@ -302,6 +303,7 @@ private fun LazyListScope.findItems(s: SetupUiState, controller: SetupController
                 Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
                     WarningNote(stringResource(failureText(failure)))
                 }
+                if (failure == SetupFailure.UPDATE_FIRMWARE) FirmwareGuideLink()
                 TextButton(onClick = controller::retry, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(SharedRes.string.action_try_again)) }
             }
         }

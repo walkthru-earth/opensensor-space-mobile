@@ -367,7 +367,7 @@ fun LazyListScope.deviceSettingsItems(
                 )
             }
             is DeviceSection.Board -> item(key = "board-${section.id.id}") { BoardSettingsCard(state, section, onAction) }
-            DeviceSection.Upload -> item(key = "upload") {
+            DeviceSection.Upload -> item(key = UPLOAD_CARD_KEY) {
                 FollowUpload(onAction)
                 CloudUploadCard(state, onAction)
             }
@@ -546,6 +546,7 @@ fun DeviceConfigScreen(
     lead: (@Composable () -> Unit)? = null,
     bluetooth: RuntimeAccess? = null,
     naming: SensorNameController? = null,
+    atUpload: Boolean = false,
 ) {
     val state by controller.state.collectAsState()
     val called = naming?.state?.collectAsState()?.value
@@ -560,6 +561,7 @@ fun DeviceConfigScreen(
     }
     val listState = rememberLazyListState()
     FollowPointer(state, listState, onAction)
+    if (atUpload) OpenAtUpload(state, listState)
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,

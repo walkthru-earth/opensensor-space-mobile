@@ -190,6 +190,7 @@
     <string name="msg_file_refused">The sensor refused to send %1$s.</string>
     <string name="msg_firmware_update_required">Update the sensor firmware to connect. It speaks protocol %1$d, this app needs %2$d.</string>
     <string name="msg_firmware_update_required_unknown">Update the sensor firmware to connect. This app needs protocol %1$d.</string>
+    <string name="firmware_guide">How to update on a computer</string>
     <string name="msg_identity_endpoint_changed">This sensor answers from a new address. Pair it again as a new sensor.</string>
     <string name="msg_identity_enroll_ble">Connect this sensor over Bluetooth first.</string>
     <string name="msg_identity_hardware_malformed">The sensor reports an invalid hardware ID.</string>

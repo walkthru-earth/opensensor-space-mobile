@@ -375,6 +375,7 @@ fun ProtocolV1Card(modifier: Modifier = Modifier) {
         Eyebrow(stringResource(Res.string.v1_title), heading = true)
         Spacer(Modifier.height(6.dp))
         Text(stringResource(Res.string.v1_body), style = MaterialTheme.typography.bodyMedium)
+        FirmwareGuideLink()
     }
 }
 

@@ -31,6 +31,7 @@ import space.opensensor.device.DeviceConfigAction
 import space.opensensor.device.DeviceConfigUiState
 import space.opensensor.device.FollowPointer
 import space.opensensor.device.LanAccess
+import space.opensensor.device.OpenAtUpload
 import space.opensensor.device.SensorNameCard
 import space.opensensor.device.SensorNameState
 import space.opensensor.device.StickerScan
@@ -70,6 +71,8 @@ data class DeviceExtras(
     val stickerScan: StickerScan? = null,
     val lanAccess: LanAccess = LanAccess(granted = true, requestable = false),
     val naming: SensorNameState = SensorNameState(),
+    /** The page was opened for the Cloud upload card. */
+    val atUpload: Boolean = false,
 )
 
 /**
@@ -90,6 +93,7 @@ fun DeviceScreen(
 ) {
     val listState = rememberLazyListState()
     FollowPointer(config, listState) { onAction(DeviceAction.Config(it)) }
+    if (extras.atUpload) OpenAtUpload(config, listState)
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,

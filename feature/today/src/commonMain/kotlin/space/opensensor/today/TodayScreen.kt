@@ -75,6 +75,9 @@ sealed interface TodayAction {
     data object OpenHistory : TodayAction
     data object OpenFiles : TodayAction
     data object OpenDevice : TodayAction
+
+    /** Device settings at the Cloud upload card. */
+    data object OpenUpload : TodayAction
     data object OpenDebug : TodayAction
 
     /** The back arrow. It leaves the Station page for My devices and keeps the link. */
@@ -297,7 +300,7 @@ fun TodayContent(
                 // The sensor's own notice (STATUS `nt`), the one its screen shows, at every level.
                 state.notice?.let { notice ->
                     Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                        NoticeBanner(notice, onOpenUpload = { onAction(TodayAction.OpenDevice) })
+                        NoticeBanner(notice, onOpenUpload = { onAction(TodayAction.OpenUpload) })
                     }
                 }
                 // A fixed sensor stands at the area its owner chose, so only a moving one is told what to do.

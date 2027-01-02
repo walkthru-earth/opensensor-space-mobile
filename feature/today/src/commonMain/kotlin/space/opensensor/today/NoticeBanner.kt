@@ -48,8 +48,7 @@ internal fun noticeText(notice: StatusNotice): StringResource = when (notice) {
 /**
  * The one notice the sensor raises, at every level. A fault shows as a warning strip. The flash
  * fallback and a stopped upload are not faults, rows are still saved, so they show as a quiet note.
- * A stopped upload also links to the device settings, where the Cloud upload card is, through
- * [onOpenUpload].
+ * A stopped upload also links to the Cloud upload card in the device settings, through [onOpenUpload].
  */
 @Composable
 internal fun NoticeBanner(notice: StatusNotice, modifier: Modifier = Modifier, onOpenUpload: (() -> Unit)? = null) {
