@@ -616,7 +616,7 @@ public already by the yes of its owner to a public place under CC BY 4.0.
 | `entry` | `true` or `false`, whether a maintainer accepted the station. Not the path or null that `index.json` has under this word | Missing is false. A path or null leaves the line out |
 | `name` | The accepted name, on one line | Counts only with `entry` true, and is cut at 200. Without a name to see the app uses a neutral one |
 | `cell` | The 15 hex digits of the resolution 8 cell, without the `H3-` of `grid_code` in `index.json`. There is no other place in the file | The line is left out |
-| `placement` | `indoor` or `outdoor`, as the owner said. The word for this field waits for the spec | Missing or any other word is unknown. It never costs the line |
+| `placement` | `indoor` or `outdoor`, as the owner said, or null when that is not known. Null for every station until boards can say it | Missing, null or any other word is not known. It never costs the line |
 | `seen` | The end of the last file | Missing, or more than 1 hour after `generated`, the line is left out |
 | `column` | The `opensensor:primary` of the Collection, such as `pm25_ug_m3`. Its unit is the one of that column there. PM2.5 is what the sensor reports, with no correction | Without it there is no value |
 | `value` | The mean of `column` over the newest file, a number, only of rows that its `opensensor:valid_when` allows | Without it there is no value. Any other type leaves the line out |
