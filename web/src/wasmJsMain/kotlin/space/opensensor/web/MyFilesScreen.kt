@@ -134,6 +134,11 @@ import space.opensensor.web.resources.web_not_zip_compressed
 import space.opensensor.web.resources.web_not_zip_damaged
 import space.opensensor.web.resources.web_not_zip_empty
 import space.opensensor.web.resources.web_not_zip_large
+import space.opensensor.web.resources.web_phone_only
+import space.opensensor.web.resources.web_phone_step1
+import space.opensensor.web.resources.web_phone_step2
+import space.opensensor.web.resources.web_phone_step3
+import space.opensensor.web.resources.web_phone_title
 import space.opensensor.web.resources.web_recordings
 import space.opensensor.strings.resources.Res as SharedRes
 
@@ -282,6 +287,7 @@ internal fun MyFilesScreen(
             }
         }
     }
+    if (here?.recordings == 0) FromThePhone()
     // The words of a deletion stay after the last file is gone.
     val ends = deletion.ends(left)
     if (here != null && (here.recordings > 0 || deletion == DeleteState.Running || ends.isNotEmpty())) {
@@ -301,6 +307,21 @@ internal fun MyFilesScreen(
             Keep(keeping)
             Delete(here, mayDelete, deleting::start)
         }
+    }
+}
+
+/** The way of a file from the phone to this page, for somebody who has none here yet. */
+@Composable
+private fun FromThePhone() = SectionCard(stringResource(Res.string.web_phone_title)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(Res.string.web_phone_step1, Res.string.web_phone_step2, Res.string.web_phone_step3).forEachIndexed { i, step ->
+            // Number and words are read as one.
+            Row(Modifier.semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                BodyText("${i + 1}", style = MaterialTheme.typography.titleMedium)
+                BodyText(stringResource(step), Modifier.weight(1f))
+            }
+        }
+        InfoNote(stringResource(Res.string.web_phone_only))
     }
 }
 

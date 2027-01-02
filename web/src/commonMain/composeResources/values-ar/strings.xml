@@ -14,6 +14,11 @@
     <string name="web_add_stopped">توقفت الإضافة. تبقى الملفات التي أُضيفت قبل ذلك.</string>
     <string name="web_add_failed">توقفت الإضافة بسبب خطأ. الملفات التي أُضيفت قبل ذلك محفوظة. أضف الباقي مرة أخرى.</string>
     <string name="web_add_more">و%1$d غيرها</string>
+    <string name="web_phone_title">أحضر الملفات من هاتفك</string>
+    <string name="web_phone_step1">في تطبيق الهاتف، افتح مستشعرك من «أجهزتي» ثم «الملفات».</string>
+    <string name="web_phone_step2">اضغط على النقاط الثلاث، ثم «حفظ ملف zip في…» أو «مشاركة الأرشيف كملف zip».</string>
+    <string name="web_phone_step3">انقل ملف zip إلى هذا الجهاز واختره هنا.</string>
+    <string name="web_phone_only">لا يمكن الوصول إلى المستشعر إلا من تطبيق الهاتف.</string>
     <string name="web_here">في هذا المتصفح</string>
     <string name="web_keep_body">قد يحذف متصفحك هذه الملفات عندما تقل المساحة، وقد يحذفها Safari بعد 7 أيام من الاستخدام دون زيارة هذا الموقع. احتفظ بملف zip المصدّر.</string>
     <string name="web_keep_ask">اطلب من المتصفح الاحتفاظ بها</string>
