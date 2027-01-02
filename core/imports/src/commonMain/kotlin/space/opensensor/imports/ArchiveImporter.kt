@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveKey
+import space.opensensor.archive.ArchiveRecord
 import space.opensensor.data.history.FileTemplates
 import space.opensensor.data.history.ParquetIndexer
 import space.opensensor.data.history.ThingDays
@@ -428,7 +429,7 @@ class ArchiveImporter(
 
     companion object {
         /** `ArchiveRecord.sourceDevice` of an imported file. */
-        const val SOURCE: String = "import"
+        const val SOURCE: String = ArchiveRecord.IMPORTED
 
         /** A quarter hour of rows is far below one MiB on every board. */
         const val MAX_FILE_BYTES: Long = 16L * 1024 * 1024

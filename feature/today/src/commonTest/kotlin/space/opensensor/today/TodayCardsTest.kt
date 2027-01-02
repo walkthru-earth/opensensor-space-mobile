@@ -116,7 +116,7 @@ class TodayCardsTest {
         assertEquals(SyncMood.EMPTY, syncMood(SyncProgress(), TodayArchive()))
         assertEquals(SyncMood.READY, syncMood(SyncProgress(), TodayArchive(files = 3)))
         assertEquals(SyncMood.RUNNING, syncMood(SyncProgress(running = true, filesTotal = 53), TodayArchive(files = 3)))
-        assertEquals(SyncMood.CAUGHT_UP, syncMood(SyncProgress(finishedAtEpochMs = 1), TodayArchive()))
+        assertEquals(SyncMood.CAUGHT_UP, syncMood(SyncProgress(finishedAtEpochMs = 1), TodayArchive(), allHere = true))
         assertEquals(
             SyncMood.SOME_FAILED,
             syncMood(SyncProgress(finishedAtEpochMs = 1, outcomes = listOf(FileOutcome.Failed("x.parquet", "crc"))), TodayArchive()),
@@ -138,14 +138,14 @@ class TodayCardsTest {
         assertEquals(SyncMood.RUNNING, syncMood(started.copy(filesTotal = 53), TodayArchive(files = 3)))
         // A list with no files ends as caught up.
         val none = started.copy(running = false, finishedAtEpochMs = 1, endReason = SyncEndReason.COMPLETED)
-        assertEquals(SyncMood.CAUGHT_UP, syncMood(none, TodayArchive()))
+        assertEquals(SyncMood.CAUGHT_UP, syncMood(none, TodayArchive(), allHere = true))
     }
 
     @Test
     fun anEarlyEndIsNeverCaughtUp() {
         val done = SyncProgress(finishedAtEpochMs = 1, endReason = SyncEndReason.COMPLETED)
-        assertEquals(SyncMood.CAUGHT_UP, syncMood(done, TodayArchive()))
-        assertEquals(SyncMood.STOPPED, syncMood(done.copy(endReason = SyncEndReason.STOPPED), TodayArchive()))
+        assertEquals(SyncMood.CAUGHT_UP, syncMood(done, TodayArchive(), allHere = true))
+        assertEquals(SyncMood.STOPPED, syncMood(done.copy(endReason = SyncEndReason.STOPPED), TodayArchive(), allHere = true))
         assertEquals(SyncMood.STOPPED, syncMood(done.copy(endReason = SyncEndReason.INTERRUPTED), TodayArchive()))
         SyncEndReason.entries.filter { it !in setOf(SyncEndReason.COMPLETED, SyncEndReason.STOPPED, SyncEndReason.INTERRUPTED) }.forEach { reason ->
             assertEquals(SyncMood.FAILED, syncMood(done.copy(endReason = reason), TodayArchive(files = 3)), reason.name)

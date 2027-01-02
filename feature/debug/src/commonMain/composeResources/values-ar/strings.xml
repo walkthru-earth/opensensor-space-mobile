@@ -6,7 +6,7 @@
     <string name="debug_transport">وسيلة النقل</string>
     <string name="debug_endpoint">نقطة الاتصال</string>
     <string name="debug_state">الحالة</string>
-    <string name="debug_sync_title">تشخيص المزامنة الذكية</string>
+    <string name="debug_sync_title">تشخيص المزامنة</string>
     <string name="debug_archive">الأرشيف</string>
     <string name="debug_real_utc">UTC حقيقي</string>
     <string name="debug_estimate">تقدير من التشغيل نفسه</string>
@@ -19,7 +19,7 @@
         <item quantity="many">%1$d تشغيلًا</item>
         <item quantity="other">%1$d تشغيل</item>
     </plurals>
-    <string name="debug_sync_none">لم تُسجَّل قرارات للمزامنة الذكية بعد.</string>
+    <string name="debug_sync_none">لسه مفيش قرارات مزامنة متسجلة.</string>
     <string name="debug_status_title">JSON الحالة، مباشر</string>
     <string name="debug_request_status">طلب الحالة</string>
     <string name="debug_status_none">لم تصل أي حالة بعد.</string>

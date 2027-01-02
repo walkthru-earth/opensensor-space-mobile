@@ -44,6 +44,7 @@ import space.opensensor.data.local.database.KnownDevice
 import space.opensensor.data.local.database.KnownDeviceDao
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.settings.AppSettings
+import space.opensensor.data.sync.SyncPlan
 import space.opensensor.designsystem.LinkRetry
 import space.opensensor.today.TodayArchive
 import space.opensensor.today.TodayController
@@ -155,7 +156,7 @@ internal class RepositoryTodaySource(
     override val snapshot: StateFlow<TodaySnapshot> = combine(
         repository.session, repository.connectionState, repository.info, repository.status, repository.live,
         repository.sync, repository.reconnecting, repository.activeTransport, todaySoFar, repository.archiveTimeSummary,
-        repository.displayName, repository.config, repository.ownership, repository.manifest,
+        repository.displayName, repository.config, repository.ownership, repository.manifest, repository.plan,
     ) { values ->
         val session = values[0] as DeviceSession?
         val connection = values[1] as ConnectionState
@@ -175,7 +176,7 @@ internal class RepositoryTodaySource(
             live = live?.sample,
             liveAtEpochMs = live?.receivedAtEpochMs,
             sync = values[5] as SyncProgress,
-            archive = TodayArchive(files = archive.files, estimatedRows = archive.estimatedRows, unplacedRows = archive.unplacedRows),
+            archive = TodayArchive(files = archive.files, estimatedRows = archive.estimatedRows, unplacedRows = archive.unplacedRows, lastSyncedMs = archive.lastSyncedMs),
             config = values[11] as ConfigSnapshot?,
             reconnecting = reconnect?.let { LinkRetry(it.attempt, it.maxAttempts, it.reason) },
             needsPairingRepair = BleConnectionFailure.needsPairingRepair(connection),
@@ -183,6 +184,8 @@ internal class RepositoryTodaySource(
             heldInBackground = values[12] == DeviceOwnership.BACKGROUND,
             // A closed link can leave its last LIST unanswered.
             listing = connection.isReady && (values[13] as ManifestState).isLoading,
+            newFiles = (values[13] as ManifestState).newFiles(values[14] as SyncPlan?),
+            listedAtMs = (values[13] as ManifestState).last?.atEpochMs,
         )
     }.stateIn(scope, SharingStarted.Eagerly, TodaySnapshot(address = address))
 

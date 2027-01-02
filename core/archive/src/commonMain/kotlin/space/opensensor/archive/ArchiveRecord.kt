@@ -18,7 +18,7 @@ data class ArchiveRecord(
     /** Lowercase hex SHA-256 of the file. */
     val sha256: String,
     val syncedAtEpochMs: Long,
-    /** Bluetooth address, LAN host or fake id of the device the copy came from. */
+    /** Bluetooth address, LAN host or fake id of the device the copy came from, or [IMPORTED]. */
     val sourceDevice: String,
     val indexedAtEpochMs: Long? = null,
     /** Why indexing failed, else null. The file stays in the archive either way. */
@@ -127,6 +127,9 @@ data class ArchiveRecord(
 
     companion object {
         const val TELEMETRY: String = "telemetry"
+
+        /** The [sourceDevice] of a file that a person added by hand, from a zip or alone. It is stored, so it never changes. */
+        const val IMPORTED: String = "import"
 
         /** The [indexError] of a file whose footer version this app does not read. It is stored, so it never changes. */
         const val OTHER_FORMAT: String = "footer version not read by this app"

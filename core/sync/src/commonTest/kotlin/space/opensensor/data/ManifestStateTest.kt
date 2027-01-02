@@ -1,9 +1,12 @@
 package space.opensensor.data
 
+import space.opensensor.archive.HivePartition
 import space.opensensor.archive.PrunedFile
 import space.opensensor.data.protocol.Frame
 import space.opensensor.data.sync.ArchivedIdentity
 import space.opensensor.data.sync.FileSyncState
+import space.opensensor.data.sync.ManifestEntry
+import space.opensensor.data.sync.SyncPlan
 import space.opensensor.data.sync.SyncPlanner
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -135,5 +138,18 @@ class ManifestStateTest {
         )
         assertEquals(merged, ManifestState.Loading(loaded).withNew(listOf(Frame.File(30, "b.parquet"), Frame.File(40, "c.parquet")), Frame.ListEnd(2, 0, 100, 12)))
         assertEquals(ManifestState.Idle, ManifestState.Idle.withNew(listOf(a), Frame.ListEnd(1, 0, 0, 0)))
+    }
+
+    @Test
+    fun newFilesAreCountedFromTheListAndNeverGuessed() {
+        val name = files.single().name
+        fun plan(state: FileSyncState) = ManifestEntry(name, 4096, HivePartition.of(name), state).let { SyncPlan(listOf(it), if (state == FileSyncState.SYNCED) emptyList() else listOf(it)) }
+        assertEquals(1, loaded.newFiles(plan(FileSyncState.NOT_SYNCED)))
+        assertEquals(0, loaded.newFiles(plan(FileSyncState.SYNCED)))
+        assertNull(loaded.newFiles(null))
+        assertNull(ManifestState.Idle.newFiles(plan(FileSyncState.SYNCED)))
+        assertNull(loaded.newFiles(SyncPlan(emptyList(), emptyList())), "the plan of another list")
+        assertEquals(1, loaded.failed("link lost").newFiles(plan(FileSyncState.NOT_SYNCED)), "the last list still counts")
+        assertNull(loaded.failed("link lost").newFiles(plan(FileSyncState.SYNCED)), "but it no longer says that all is here")
     }
 }

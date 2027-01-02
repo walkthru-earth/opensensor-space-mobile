@@ -135,8 +135,10 @@ data class DeviceList(
     val nearby: List<DeviceRow> = emptyList(),
     val known: List<DeviceRow> = emptyList(),
     val wifiOnly: List<WifiSensor> = emptyList(),
-    /** How many known sensors Collect all covers. */
+    /** How many sensors this phone knows. */
     val knownCount: Int = 0,
+    /** How many of them Collect all covers. It skips one that has an open link. */
+    val syncCount: Int = knownCount,
 ) {
     val isEmpty: Boolean get() = active.isEmpty() && nearby.isEmpty() && known.isEmpty() && wifiOnly.isEmpty()
 }
@@ -150,7 +152,7 @@ data class DevicesUiState(
     val collecting: Boolean = false,
 ) {
     /** Collect all shows from two known sensors, one sensor syncs from its own row. */
-    val showCollectAll: Boolean get() = list.knownCount >= 2
+    val showCollectAll: Boolean get() = list.knownCount >= 2 && (collecting || list.syncCount > 0)
 }
 
 /** What the user asked for. The platform route turns these into port calls. */

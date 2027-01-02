@@ -25,16 +25,12 @@
     <string name="scan_tag_new">new</string>
     <string name="scan_tag_set_up">set up already</string>
     <string name="scan_finish_setup">Finish setup</string>
-    <plurals name="scan_collecting">
-        <item quantity="one">Collecting %1$d of %2$d file</item>
-        <item quantity="other">Collecting %1$d of %2$d files</item>
-    </plurals>
-    <string name="scan_background">Collecting in the background</string>
+    <string name="scan_background">Syncing in the background</string>
     <plurals name="scan_collect_all">
-        <item quantity="one">Collect from %1$d device</item>
-        <item quantity="other">Collect from all %1$d devices</item>
+        <item quantity="one">Sync %1$d sensor</item>
+        <item quantity="other">Sync %1$d sensors</item>
     </plurals>
-    <string name="scan_collect_running">Collecting…</string>
+    <string name="scan_collect_running">Syncing…</string>
     <plurals name="scan_no_clock">
         <item quantity="one">%1$d file saved, no clock yet</item>
         <item quantity="other">%1$d files saved, no clock yet</item>
@@ -66,7 +62,7 @@
     <string name="info_connect_title">Connect a sensor</string>
     <string name="info_connect_body1">Turn on your sensor and keep this phone close. It appears here in a few seconds.</string>
     <string name="info_connect_body2">On the first connection the phone asks for a 6 digit code. Read it on the sensor screen. A sensor without a screen uses the PIN its owner set over USB.</string>
-    <string name="info_collect_body">Collects from your known sensors over Wi-Fi when it can, otherwise over Bluetooth. Sensors with an open connection are skipped.</string>
+    <string name="info_collect_body">Syncs your known sensors over Wi-Fi when it can, otherwise over Bluetooth. Sensors with an open connection are skipped.</string>
     <string name="info_collect_background">Up to two run at once with a notification, so you can leave the app.</string>
     <string name="info_collect_foreground">One runs at a time while the app is open.</string>
     <string name="info_wifi_only">The token comes over Bluetooth only. Connect it over Bluetooth once to sync over Wi-Fi.</string>

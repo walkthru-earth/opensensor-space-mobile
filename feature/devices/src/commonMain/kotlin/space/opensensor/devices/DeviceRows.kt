@@ -78,7 +78,6 @@ import space.opensensor.devices.resources.scan_archive_coverage
 import space.opensensor.devices.resources.scan_archive_day
 import space.opensensor.devices.resources.scan_archive_day_plain
 import space.opensensor.devices.resources.scan_background
-import space.opensensor.devices.resources.scan_collecting
 import space.opensensor.devices.resources.scan_finish_setup
 import space.opensensor.devices.resources.scan_near_now
 import space.opensensor.devices.resources.scan_no_clock
@@ -105,6 +104,7 @@ import space.opensensor.strings.resources.conn_pairing
 import space.opensensor.strings.resources.conn_ready
 import space.opensensor.strings.resources.scan_files
 import space.opensensor.strings.resources.sync_listing
+import space.opensensor.strings.resources.sync_running
 import space.opensensor.strings.text
 import space.opensensor.units.UnitFormatter
 import space.opensensor.units.decimal
@@ -144,7 +144,7 @@ private fun LinkLines(link: ActiveLink) {
                 if (link.listing) {
                     stringResource(SharedRes.string.sync_listing)
                 } else {
-                    pluralStringResource(Res.plurals.scan_collecting, link.filesTotal, link.filesDone, link.filesTotal)
+                    pluralStringResource(SharedRes.plurals.sync_running, link.filesTotal, link.filesDone, link.filesTotal)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 // The sync progress line, read out politely as files arrive.
@@ -233,7 +233,7 @@ private fun StatusLine(row: DeviceRow, level: DetailLevel, link: ActiveLink?) {
                 StatusDot(if (link.phase == LinkPhase.CONNECTED) MaterialTheme.colorScheme.primary else quiet)
                 val sync = when {
                     link.listing -> stringResource(SharedRes.string.sync_listing)
-                    link.counting -> pluralStringResource(Res.plurals.scan_collecting, link.filesTotal, link.filesDone, link.filesTotal)
+                    link.counting -> pluralStringResource(SharedRes.plurals.sync_running, link.filesTotal, link.filesDone, link.filesTotal)
                     link.background -> stringResource(Res.string.scan_background)
                     else -> null
                 }

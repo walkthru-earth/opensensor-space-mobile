@@ -41,6 +41,16 @@ class DeviceListMergeTest {
         assertEquals(3, list.knownCount)
     }
 
+    /** Sync for several sensors leaves out one that has an open link, so the count of its button does too. */
+    @Test
+    fun theSensorsToSyncLeaveOutTheOneWithAnOpenLink() {
+        fun list(vararg links: ActiveLink) = DeviceListMerge.merge(emptyList(), listOf(a, b, c), emptyList(), links.toList(), emptyMap())
+        assertEquals(3, list().syncCount)
+        assertEquals(2, list(ActiveLink("a", "Kitchen", LinkPhase.CONNECTED)).syncCount)
+        assertEquals(3, list(ActiveLink("A", "Kitchen", LinkPhase.FAILED)).syncCount)
+        assertEquals(3, list(ActiveLink("X", "New", LinkPhase.CONNECTED)).syncCount)
+    }
+
     @Test
     fun wifiTagsKnownThingsAndListsTheRestOnTheirOwn() {
         val list = DeviceListMerge.merge(

@@ -96,7 +96,6 @@ import space.opensensor.files.resources.file_sync_named
 import space.opensensor.files.resources.file_syncing
 import space.opensensor.files.resources.file_time_further
 import space.opensensor.files.resources.files_all_synced_body
-import space.opensensor.files.resources.files_all_synced_title
 import space.opensensor.files.resources.files_bytes_of
 import space.opensensor.files.resources.files_dev_summary
 import space.opensensor.files.resources.files_empty_title
@@ -151,6 +150,8 @@ import space.opensensor.strings.resources.action_cancel
 import space.opensensor.strings.resources.action_try_again
 import space.opensensor.strings.resources.perm_continue
 import space.opensensor.strings.resources.scan_files
+import space.opensensor.strings.resources.sync_action
+import space.opensensor.strings.resources.sync_all_here
 import space.opensensor.strings.resources.sync_listing
 import space.opensensor.strings.resources.sync_some_failed
 import space.opensensor.strings.resources.Res as SharedRes
@@ -247,6 +248,8 @@ fun FilesScreen(
     }
     // One sensor alone needs no name on each day.
     val whose = sensors.takeIf { it.size > 1 }.orEmpty()
+    // Below Detailed there is no Refresh, so Sync always stands there to ask the sensor again.
+    val asks = ready && !level.detailed && !manifest.isLoading
     var menu by remember { mutableStateOf(false) }
 
     state.trackQuestion?.let { TrackDialog(it, controller::answerTrack) }
@@ -268,7 +271,8 @@ fun FilesScreen(
                     )
                 },
                 actions = {
-                    if (device != null) {
+                    // Sync reads the list by itself, so reading it alone is a detail.
+                    if (device != null && level.detailed) {
                         IconButton(onClick = { onDeviceAction(DeviceFilesAction.Refresh) }, enabled = ready && !manifest.isLoading) {
                             Icon(AppIcons.Refresh, contentDescription = stringResource(Res.string.files_refresh))
                         }
@@ -332,6 +336,13 @@ fun FilesScreen(
                         icon = { Icon(AppIcons.Download, contentDescription = null) },
                     )
                 }
+                asks -> FloatingActionSlot {
+                    FloatingTextButton(
+                        text = stringResource(SharedRes.string.sync_action),
+                        onClick = { guard { onDeviceAction(DeviceFilesAction.SyncAll) } },
+                        icon = { Icon(AppIcons.Download, contentDescription = null) },
+                    )
+                }
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -342,7 +353,7 @@ fun FilesScreen(
             verticalArrangement = Arrangement.spacedBy(CardGap),
         ) {
             if (banner != null) item(key = "banner") { banner() }
-            if (sync.running || sync.outcomes.isNotEmpty()) {
+            if (sync.running || sync.failures.isNotEmpty()) {
                 item(key = "sync") {
                     if (progress == null) SyncProgressCard(sync, level) else SyncProgressCard(progress, level)
                 }
@@ -352,7 +363,7 @@ fun FilesScreen(
             // (ManifestState keeps `last`), Loading and Error only add a line above it.
             when {
                 // A connected sensor is not asked by itself, as a long list takes Bluetooth about 20 seconds.
-                manifest is ManifestState.Idle && ready -> if (!sync.running) item(key = "hint") { Hint(stringResource(Res.string.files_tap_refresh)) }
+                manifest is ManifestState.Idle && ready -> if (!sync.running && level.detailed) item(key = "hint") { Hint(stringResource(Res.string.files_tap_refresh)) }
                 manifest is ManifestState.Idle -> idleHint?.let { item(key = "hint") { Hint(it) } }
                 // The card of a running sync already says that the list is read.
                 manifest.isLoading && listing == null && !sync.running -> item(key = "listing") {
@@ -427,7 +438,7 @@ fun FilesScreen(
                 }
                 if (manifest.confirmsAllSynced(plan)) {
                     item(key = "all-synced") {
-                        MascotGuide(title = stringResource(Res.string.files_all_synced_title), body = stringResource(Res.string.files_all_synced_body), expression = PeacockExpression.HAPPY)
+                        MascotGuide(title = stringResource(SharedRes.string.sync_all_here), body = stringResource(Res.string.files_all_synced_body), expression = PeacockExpression.HAPPY)
                     }
                 }
                 if (listing.files.size == (plan?.unread?.size ?: 0)) item(key = "none") { Hint(stringResource(noFilesText(level.detailed, device?.savesRows == true))) }
@@ -442,7 +453,7 @@ fun FilesScreen(
                         localTime = fileTime(item),
                         showName = level.developer || item.localTime == null,
                         showDetail = level.developer,
-                        canSync = ready && !sync.running,
+                        canSync = level.detailed && ready && !sync.running,
                         onSync = { guard { onDeviceAction(DeviceFilesAction.SyncOne(entry.name)) } },
                         onShare = presenter?.let { { record?.let { r -> controller.shareFile(r, it) } } },
                         onInspect = if (level.detailed && record != null) {
@@ -515,11 +526,7 @@ private fun SyncProgressCard(sync: SyncProgress, level: DetailLevel) {
         val on = MaterialTheme.colorScheme.onPrimaryContainer
         Row(verticalAlignment = Alignment.CenterVertically) {
             PeacockIcon(
-                when {
-                    sync.running -> PeacockExpression.WORKING
-                    sync.failures.isNotEmpty() -> PeacockExpression.CONCERNED
-                    else -> PeacockExpression.HAPPY
-                },
+                if (sync.running) PeacockExpression.WORKING else PeacockExpression.CONCERNED,
                 Modifier.size(48.dp),
             )
             Spacer(Modifier.width(12.dp))

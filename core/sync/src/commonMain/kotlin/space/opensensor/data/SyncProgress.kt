@@ -30,6 +30,8 @@ data class SyncProgress(
     val endCause: SyncEndCause? = null,
     /** The person-facing reason for that ending, shared by every screen and notification. */
     val endReason: SyncEndReason? = null,
+    /** The last run asked for every file of the sensor and left none out. A run of one file never does. */
+    val savedAll: Boolean = false,
 ) {
     /** The run still reads its file list, see [readsFileList]. */
     val listing: Boolean get() = readsFileList(running, filesTotal)

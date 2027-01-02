@@ -17,12 +17,12 @@ class ActiveRowListingTest {
         var link by mutableStateOf(ActiveLink(id = "a", name = "Balcony", phase = LinkPhase.CONNECTED, collecting = true))
         setContent { MaterialTheme { ActiveRow(link, onClick = {}) } }
         onNodeWithText("Reading the file list…", useUnmergedTree = true).assertExists()
-        onNodeWithText("Collecting 0 of 0 files", useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithText("Syncing 0 of 0 files…", useUnmergedTree = true).assertDoesNotExist()
 
         link = link.copy(filesTotal = 53)
         waitForIdle()
         onNodeWithText("Reading the file list…", useUnmergedTree = true).assertDoesNotExist()
-        onNodeWithText("Collecting 0 of 53 files", useUnmergedTree = true).assertExists()
+        onNodeWithText("Syncing 0 of 53 files…", useUnmergedTree = true).assertExists()
     }
 
     @Test
@@ -33,11 +33,11 @@ class ActiveRowListingTest {
             link = link.copy(phase = phase)
             waitForIdle()
             onNodeWithText("Reading the file list…", useUnmergedTree = true).assertDoesNotExist()
-            onNodeWithText("Collecting 0 of 0 files", useUnmergedTree = true).assertDoesNotExist()
+            onNodeWithText("Syncing 0 of 0 files…", useUnmergedTree = true).assertDoesNotExist()
         }
 
         link = link.copy(phase = LinkPhase.RECONNECTING, filesDone = 12, filesTotal = 53)
         waitForIdle()
-        onNodeWithText("Collecting 12 of 53 files", useUnmergedTree = true).assertExists()
+        onNodeWithText("Syncing 12 of 53 files…", useUnmergedTree = true).assertExists()
     }
 }

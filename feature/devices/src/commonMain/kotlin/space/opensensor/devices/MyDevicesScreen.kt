@@ -37,9 +37,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -284,7 +286,8 @@ fun MyDevicesScreen(
                 if (state.showCollectAll) {
                     item(key = "collect") {
                         CollectAllRow(
-                            count = list.knownCount,
+                            count = list.syncCount,
+                            known = list.knownCount,
                             running = state.collecting,
                             inBackground = platform.collectInBackground,
                             onClick = {
@@ -340,8 +343,9 @@ internal fun openThing(id: String, name: String?, bluetooth: RuntimeAccess, onAc
     onAction(DevicesAction.Open(id, name, connect = bluetooth.ready))
 }
 
+/** Syncs [count] of the [known] sensors. It keeps the height of the words for all of them, so a sensor that connects moves no row below. */
 @Composable
-private fun CollectAllRow(count: Int, running: Boolean, inBackground: Boolean, onClick: () -> Unit) {
+private fun CollectAllRow(count: Int, known: Int, running: Boolean, inBackground: Boolean, onClick: () -> Unit) {
     val title = pluralStringResource(Res.plurals.scan_collect_all, count, count)
     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         FilledTonalButton(
@@ -352,11 +356,14 @@ private fun CollectAllRow(count: Int, running: Boolean, inBackground: Boolean, o
         ) {
             Icon(AppIcons.CloudSync, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            // Polite, so the switch to "Collecting" is read out after the tap.
-            Text(
-                if (running) stringResource(Res.string.scan_collect_running) else title,
-                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
+            Box(contentAlignment = Alignment.Center) {
+                Text(pluralStringResource(Res.plurals.scan_collect_all, known, known), Modifier.alpha(0f).clearAndSetSemantics {})
+                // Polite, so the switch to "Syncing" is read out after the tap.
+                Text(
+                    if (running) stringResource(Res.string.scan_collect_running) else title,
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
         }
         InfoButton(
             InfoContent(

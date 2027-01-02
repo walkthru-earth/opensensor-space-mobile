@@ -6,8 +6,7 @@
 -->
 <resources>
     <string name="files_title">الملفات</string>
-    <string name="files_all_synced_title">تمت مزامنة الكل</string>
-    <string name="files_all_synced_body">كل شيء على هذا الهاتف وتم فحصه.</string>
+    <string name="files_all_synced_body">كل ملف اتفحص.</string>
     <string name="files_none_simple">لا ملفات بعد.</string>
     <string name="files_none_simple_recording">لا ملفات بعد. يحفظ المستشعر ملفًا كل بضع دقائق.</string>
     <string name="files_none_detailed">لا ملفات مكتملة بعد. استخدم الإنهاء في شاشة اليوم لإنشاء ملف.</string>
@@ -29,12 +28,12 @@
     <string name="files_share_daily">مشاركة الملفات اليومية</string>
     <string name="files_stop">إيقاف</string>
     <plurals name="files_sync_all">
-        <item quantity="zero">زامِن الكل، %1$d ملف، %2$s</item>
-        <item quantity="one">زامِن ملفًا واحدًا (%1$d)، %2$s</item>
-        <item quantity="two">زامِن ملفين (%1$d)، %2$s</item>
-        <item quantity="few">زامِن الكل، %1$d ملفات، %2$s</item>
-        <item quantity="many">زامِن الكل، %1$d ملفًا، %2$s</item>
-        <item quantity="other">زامِن الكل، %1$d ملف، %2$s</item>
+        <item quantity="zero">مزامنة %1$d ملف، %2$s</item>
+        <item quantity="one">مزامنة ملف واحد (%1$d)، %2$s</item>
+        <item quantity="two">مزامنة ملفين (%1$d)، %2$s</item>
+        <item quantity="few">مزامنة %1$d ملفات، %2$s</item>
+        <item quantity="many">مزامنة %1$d ملف، %2$s</item>
+        <item quantity="other">مزامنة %1$d ملف، %2$s</item>
     </plurals>
     <string name="files_list_failed_detail">تعذّرت قراءة قائمة الملفات. %1$s</string>
     <plurals name="files_dev_summary">
