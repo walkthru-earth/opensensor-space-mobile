@@ -144,7 +144,9 @@ class CollectionPreviewTest {
         assertEquals(expected.keys.filter { it in preview.json }, preview.json.keys.toList(), "$example member order")
         for ((key, value) in preview.json) {
             if (key == "links") continue
-            val at = CanonicalJson.difference(assertNotNull(expected[key]), value)
+            // The newest file decides the version in the two stac-opensensor URLs, which the card does not hold.
+            val board = assertNotNull(expected[key]).let { if (key == "stac_extensions") Json.parseToJsonElement("$it".replace("/v${footer.version}/", "/v0.2.0/")) else it }
+            val at = CanonicalJson.difference(board, value)
             assertNull(at, "$example $key differs at $at")
         }
         val boardOnly = expected["links"]!!.let { it as JsonArray }.map { it.jsonObject }.filterNot { link ->

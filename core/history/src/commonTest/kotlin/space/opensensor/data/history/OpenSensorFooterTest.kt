@@ -49,6 +49,7 @@ class OpenSensorFooterTest {
         JsonObject(if (value == null) this - key else this + (key to value)).toString()
 
     private val thingA = OpenSensorFooter(
+        "0.2.0",
         10_000,
         dict,
         desc,
@@ -121,6 +122,7 @@ class OpenSensorFooterTest {
                 """"health":{"heap_min_free_bytes":151552,"psram_free_bytes":7340032,"rows_dropped":0,"sample_deadlines_missed":0,"storage_errors":0,"queue_high_water":1,"sensor_checksum_errors":0,"sensor_length_errors":0,"sensor_error":0},""" +
                 """"file":{"rotation_interval_s":900,"counter":0,"row_groups":1,"row_group_rows_max":90,"compression":"LZ4_RAW","purpose":"telemetry"}}"""
         val footer = OpenSensorFooter(
+            "0.2.0",
             10_000,
             "66a8ddb5c75809db24018273705fbe1a53899818fcebce878d7846e235c80fa6",
             "e5df3fbdd5296f2249354b94f70983085bff161a5d0881a1748a91183748c425",
@@ -235,10 +237,30 @@ class OpenSensorFooterTest {
     @Test
     fun anyPatchOfVersion02AndUnknownMembersAreRead() {
         for (version in listOf("0.2.0", "0.2.7", "0.2.12")) {
-            assertEquals(version, thingA, parse(full().with("version", JsonPrimitive(version))))
+            assertEquals(version, thingA.copy(version = version), parse(full().with("version", JsonPrimitive(version))))
         }
         assertEquals(thingA, parse(full().with("extra", Json.parseToJsonElement("[1,2]"))))
         assertEquals(thingA, parse(full().with("file", "extra", JsonPrimitive("x"))))
+    }
+
+    @Test
+    fun theAnswerWhereAFixedThingStandsIsReadOrLeftOut() {
+        fun footer(version: String, mobility: String, placement: String?): OpenSensorFooter? {
+            val base = Json.parseToJsonElement(full().with("version", JsonPrimitive(version))).jsonObject
+            val placed = Json.parseToJsonElement(base.with("thing", "placement", placement?.let(Json::parseToJsonElement))).jsonObject
+            return parse(placed.with("thing", "mobility", JsonPrimitive(mobility)))
+        }
+        val fixed = thingA.copy(version = "0.2.1")
+        assertEquals(fixed.copy(placement = OpenSensorFooter.Placement.INDOOR), footer("0.2.1", "fixed", "\"indoor\""))
+        assertEquals(fixed.copy(placement = OpenSensorFooter.Placement.OUTDOOR), footer("0.2.1", "fixed", "\"outdoor\""))
+        assertEquals(OpenSensorFooter.Placement.INDOOR, footer("0.2.4", "fixed", "\"indoor\"")?.placement)
+        // No answer, or one the app does not know, leaves the field null and keeps the rest of the footer.
+        for (none in listOf(null, "null", "\"\"", "\"balcony\"", "\"Indoor\"", "7", "true", "{}", "[\"indoor\"]")) {
+            assertEquals("$none", fixed, footer("0.2.1", "fixed", none))
+        }
+        // A moving Thing has no such answer, and version 0.2.0 has no such member.
+        assertEquals(fixed.copy(mobility = OpenSensorFooter.Mobility.MOVING), footer("0.2.1", "moving", "\"indoor\""))
+        assertEquals(thingA, footer("0.2.0", "fixed", "\"indoor\""))
     }
 
     @Test

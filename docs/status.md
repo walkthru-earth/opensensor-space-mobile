@@ -511,6 +511,11 @@ Other checks owed, with no open issue of their own.
 No phone run of these changes is recorded. Each entry tells the state on its own date, so a later entry or
 the concern docs can replace what it says.
 
+- 2027-01-02, each file by its own footer version. A File Item and a Thing Collection rebuilt on the phone, and the check of
+  the board's sidecar, take the version of 0.2 and the placement (`thing.placement`, new in 0.2.1) from the footer, where
+  they took version 0.2.0 only. Files of version 0.2.0 give the same documents as before (`OpenSensorFooterTest`,
+  `FileItemsTest`, `ThingCollectionsTest`, `PublishGateTest`). The test fixtures are
+  the ones of stac-opensensor `be05b51`. No board writes 0.2.1 yet. Host tests only, no phone and no board run.
 - 2027-01-01, files that wait for a day that the store named (page 11 `wait_until`, new after firmware v0.2.0). The card says until
   when and that nothing is wrong, and reads page 11 again after that time (`UploadTargetTest`, `DeviceUploadControllerTest`,
   `StoreChoiceTest`, `WaitingFilesTest`). Host tests only, no phone and no board run.

@@ -299,12 +299,12 @@ with no app change. A spec whose column a file lacks yields **no values, never z
 
 **Each file is read by its own template (`FileTemplates`).** A file carries one footer key of ours,
 `opensensor`, whose value is compact JSON (stac-opensensor `PROFILE.md` "Parquet footer", version
-`0.2.0`, in the style of GeoParquet `geo`). `OpenSensorFooter` trusts it only at version 0.2 with
+`0.2` with any patch, in the style of GeoParquet `geo`). `OpenSensorFooter` trusts it only at version 0.2 with
 any patch, since a minor bump breaks readers while the profile is 0.x, and only when every member
 `footer.json` requires is present and not null (`OpenSensorFooter.REQUIRED`, which `FooterSchemaTest`
-checks against the schema). It reads only `template.sha256`, `template.href`, `dictionary.sha256`,
+checks against the schema). It reads only `version`, `template.sha256`, `template.href`, `dictionary.sha256`,
 `acquisition.sample_interval_ms`, `file.rotation_interval_s`, `file.counter`, `firmware.boot_id`, `thing.id`,
-`thing.mobility`, `file.purpose`, `clock` and `sensors` and ignores every other value. The standard GeoParquet 2.0 `geo` key may sit beside it
+`thing.mobility`, `thing.placement`, `file.purpose`, `clock` and `sensors` and ignores every other value. The standard GeoParquet 2.0 `geo` key may sit beside it
 and is ignored. Another major or minor version keeps the file out of History
 ([above](#a-file-of-another-footer-version)). A missing key, JSON that is not an object, a missing
 required member (so an old `station` footer), a digest that is not 64 lowercase hex, an interval that

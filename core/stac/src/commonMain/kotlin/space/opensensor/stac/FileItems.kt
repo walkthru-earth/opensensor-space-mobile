@@ -30,8 +30,8 @@ import kotlin.math.min
 
 /** What [FileItems.build] returns, an Item or the reason a file gets none. */
 sealed interface FileItemResult {
-    /** The Item [json] for the device file, to store at [sidecarPath] beside it. */
-    data class Item(val id: String, val sidecarPath: String, val json: String) : FileItemResult
+    /** The Item [json] for the device file, to store at [sidecarPath] beside it. [version] is the one its footer states. */
+    data class Item(val id: String, val sidecarPath: String, val json: String, val version: String) : FileItemResult
 
     /** The file gets no Item. Each reason is a file the public catalog must not list. */
     sealed interface NoItem : FileItemResult
@@ -44,6 +44,9 @@ sealed interface FileItemResult {
 
     /** A footer built without a mobility. A parsed footer always has one. */
     data object NoMobility : NoItem
+
+    /** A footer built without a version. A parsed footer always has one. */
+    data object NoVersion : NoItem
 
     /**
      * The footer `file.purpose` is [purpose], not `telemetry`, such as a `codec-comparison-duplicate-rows`
@@ -102,8 +105,8 @@ enum class SlotFact {
 }
 
 /**
- * The STAC File Item of a synced device file, in the canonical form of the stac-opensensor v0.2.0
- * profile. The board writes this Item as a sidecar beside its file, and the phone is its transport and
+ * The STAC File Item of a synced device file, in the canonical form of the stac-opensensor v0.2
+ * profile, with the schema and profile of the version the footer of that file states. The board writes this Item as a sidecar beside its file, and the phone is its transport and
  * validator. An Item built here must equal the board's Item as JSON values. Once upload exists, the
  * phone uploads the board's sidecar `.json` together with its `.parquet`. The [FileItemResult.NoItem]
  * reasons follow `scripts/canonical.mjs` at the commit the test fixtures come from.
@@ -127,18 +130,23 @@ object FileItems {
     /** Where every stac-opensensor schema and profile URL starts, of any version. */
     const val OPENSENSOR_BASE = "https://walkthru-earth.github.io/stac-opensensor/"
 
-    /** The v0.2.0 extension schema and profile, the only stac-opensensor URLs a File Item lists. */
-    const val OPENSENSOR_SCHEMA = "${OPENSENSOR_BASE}v0.2.0/schema.json"
-    const val OPENSENSOR_PROFILE = "${OPENSENSOR_BASE}v0.2.0/profile.json"
+    /** The extension schema of footer [version], such as `0.2.1`. With [profileUrl], the only stac-opensensor URLs a document lists. */
+    fun schemaUrl(version: String): String = "${OPENSENSOR_BASE}v$version/schema.json"
 
-    /** Every extension a File Item can list, in the profile's order. A moving Item leaves out [GRID_EXTENSION]. */
-    val EXTENSIONS = listOf(
+    /** The profile of footer [version]. */
+    fun profileUrl(version: String): String = "${OPENSENSOR_BASE}v$version/profile.json"
+
+    /**
+     * Every extension the File Item of a file with footer [version] can list, in the profile's order. A
+     * moving Item leaves out [GRID_EXTENSION].
+     */
+    fun extensions(version: String): List<String> = listOf(
         "https://stac-extensions.github.io/table/v1.3.0/schema.json",
         "https://stac-extensions.github.io/file/v2.1.0/schema.json",
         GRID_EXTENSION,
         "https://stac-extensions.github.io/anonymized-location/v1.0.0/schema.json",
-        OPENSENSOR_SCHEMA,
-        OPENSENSOR_PROFILE,
+        schemaUrl(version),
+        profileUrl(version),
     )
 
     /** The links of every Item. `parent` is the month Catalog. */
@@ -155,6 +163,9 @@ object FileItems {
      * 2 × 0.5314 km ÷ 111.32 km = 0.00955, rounded up as the profile says.
      */
     const val ANON_SIZE = 0.01
+
+    /** Where a fixed Thing stands, as its file says it, in an Item and in a Collection. Left out without an answer. */
+    const val PLACEMENT = "opensensor:placement"
 
     const val H3_CELL_COLUMN = "h3_cell_id"
     const val SEQUENCE_COLUMN = "sequence"
@@ -198,6 +209,7 @@ object FileItems {
         if (footer == null) return FileItemResult.NoThingId
         val thing = footer.thingId?.takeIf { UUID.matches(it) } ?: return FileItemResult.NoThingId
         val mobility = footer.mobility ?: return FileItemResult.NoMobility
+        val version = footer.version ?: return FileItemResult.NoVersion
         // Right after the Thing and mobility, before the rows, as `scripts/canonical.mjs` checks it.
         if (footer.rotationIntervalS != DataFileName.SLOT_S) return FileItemResult.NoRotationWindow
         if (footer.purpose != TELEMETRY) return FileItemResult.NotTelemetry(footer.purpose)
@@ -239,7 +251,7 @@ object FileItems {
         val json = buildJsonObject {
             put("type", "Feature")
             put("stac_version", STAC_VERSION)
-            putJsonArray("stac_extensions") { EXTENSIONS.filter { fixed || it != GRID_EXTENSION }.forEach { add(it) } }
+            putJsonArray("stac_extensions") { extensions(version).filter { fixed || it != GRID_EXTENSION }.forEach { add(it) } }
             put("id", id)
             put("collection", thing)
             put("geometry", geometry?.geoJson() ?: JsonNull)
@@ -249,6 +261,7 @@ object FileItems {
                 put("start_datetime", rfc3339(startNs))
                 put("end_datetime", rfc3339(endNs))
                 put("opensensor:mobility", mobility.wire)
+                if (fixed) footer.placement?.let { put(PLACEMENT, it.wire) }
                 footer.sampleIntervalMs?.let { put("opensensor:sample_interval_s", jsonNumber(it / 1000.0)) }
                 put(BOOT_ID, bootId)
                 putJsonArray(SEQUENCE_RANGE) {
@@ -281,7 +294,7 @@ object FileItems {
                 }
             }
         }
-        return FileItemResult.Item(id, sidecarPath(thing, windowS, stem), json.toString())
+        return FileItemResult.Item(id, sidecarPath(thing, windowS, stem), json.toString(), version)
     }
 
     /**

@@ -28,11 +28,15 @@ data class CollectionFooter private constructor(
     val mobility: OpenSensorFooter.Mobility,
     val templateHref: String,
     val templateSha256: String,
+    /** The footer version, which picks the schema and profile the Collection lists. */
+    val version: String,
+    /** Where a fixed Thing stands, null without an answer. */
+    val placement: OpenSensorFooter.Placement?,
 ) {
     companion object {
         /**
          * The Collection fields of a parsed [footer], or null where firmware `check_all` refuses them
-         * (`BadThing`, `BadTemplateLink`). That is no mobility, a Thing id that is not a lowercase UUID, a
+         * (`BadThing`, `BadTemplateLink`). That is no mobility, no version, a Thing id that is not a lowercase UUID, a
          * `template.href` that is not absolute (a scheme, a colon, more, all printable ASCII), or a
          * template hash that is not lowercase SHA-256 hex. The href is the footer's own
          * [OpenSensorFooter.templateHref], so the Collection links the template the files name.
@@ -42,6 +46,8 @@ data class CollectionFooter private constructor(
             mobility = footer.mobility ?: return null,
             templateHref = footer.templateHref?.takeIf(ABSOLUTE_HREF::matches) ?: return null,
             templateSha256 = footer.templateSha256?.takeIf(FileChecksum::isSha256Hex) ?: return null,
+            version = footer.version ?: return null,
+            placement = footer.placement,
         )
 
         /** Firmware `uuid`, 8-4-4-4-12 lowercase hex. */
@@ -180,7 +186,7 @@ data class UploadedFile(val name: String, val windowUs: Long, val startUs: Long,
  * The Thing Collection, `thing=<uuid>/collection.json`, in the canonical form of the
  * stac-opensensor commit the test fixtures come from, as `buildCollection` in its `scripts/canonical.mjs` writes it
  * and as the board writes it (firmware `firmware/common/stac/src/os_stac_collection.cpp`, #145). The
- * extension and profile URLs stay `/v0.2.0/`. The writer of a Thing's files writes its Collection, so
+ * stac-opensensor schema and profile are those of the version the footer of the newest file states. The writer of a Thing's files writes its Collection, so
  * the board writes a board Thing's Collection and the phone checks it, and the phone writes one only for
  * a Thing it records itself. A Collection built here must equal the writer's as JSON values
  * ([CanonicalJson.difference]). Pure. It never uploads, writes or logs, and names H3 derived boxes
@@ -199,10 +205,10 @@ object ThingCollections {
     const val PRIMARY = "opensensor:primary"
 
     /**
-     * Every extension a Collection can list, in the profile's order. Without a storage scheme it leaves
+     * Every extension a Collection whose newest file has footer [version] can list, in the profile's order. Without a storage scheme it leaves
      * out [CollectionStorage.EXTENSION], and without contacts [CONTACTS_EXTENSION].
      */
-    val EXTENSIONS = listOf(
+    fun extensions(version: String): List<String> = listOf(
         "https://stac-extensions.github.io/table/v1.3.0/schema.json",
         "https://stac-extensions.github.io/cf/v1.0.0/schema.json",
         "https://stac-extensions.github.io/classification/v2.0.0/schema.json",
@@ -211,8 +217,8 @@ object ThingCollections {
         CollectionStorage.EXTENSION,
         CONTACTS_EXTENSION,
         PORTOLAN_EXTENSION,
-        FileItems.OPENSENSOR_SCHEMA,
-        FileItems.OPENSENSOR_PROFILE,
+        FileItems.schemaUrl(version),
+        FileItems.profileUrl(version),
     )
 
     /** The Hive keys of `thing=<uuid>/year=YYYY/month=MM/day=DD/`, in path order. */
@@ -335,7 +341,7 @@ object ThingCollections {
             put("type", "Collection")
             put("stac_version", STAC_VERSION)
             putJsonArray("stac_extensions") {
-                EXTENSIONS.filter {
+                extensions(footer.version).filter {
                     (it != CollectionStorage.EXTENSION || storage.upload != null) && (it != CONTACTS_EXTENSION || owner.contacts != null)
                 }.forEach { add(JsonPrimitive(it)) }
             }
@@ -364,6 +370,7 @@ object ThingCollections {
             }
             put("opensensor:sample_interval_s", interval)
             put("opensensor:mobility", footer.mobility.wire)
+            if (footer.mobility == OpenSensorFooter.Mobility.FIXED) footer.placement?.let { put(FileItems.PLACEMENT, it.wire) }
             primary?.let { put(PRIMARY, it) }
             put("partition:scheme", "hive")
             put("partition:strategy", "temporal")

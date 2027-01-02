@@ -38,6 +38,7 @@ val OSU_CELL: Long get() = h3.latLngToCell(5.6018, -0.1881, 8)
 
 fun footer(mobility: OpenSensorFooter.Mobility?, thing: String? = THING) =
     OpenSensorFooter(
+        version = "0.2.0",
         sampleIntervalMs = 10_000,
         thingId = thing,
         mobility = mobility,

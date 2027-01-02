@@ -81,8 +81,9 @@ sealed interface PublishCheck {
 
     /**
      * The board's sidecar lists [url] in `stac_extensions`, a stac-opensensor schema or profile other
-     * than the v0.2.0 ones ([FileItems.OPENSENSOR_SCHEMA], [FileItems.OPENSENSOR_PROFILE]). The phone
-     * checks only v0.2.0 Items, so it does not carry one of another version.
+     * than those of the version the footer of its file states ([FileItems.schemaUrl],
+     * [FileItems.profileUrl]). An Item follows its own file, so the phone does not carry one that
+     * names another version.
      */
     data class UnknownProfileVersion(val url: String) : PublishCheck
 
@@ -135,7 +136,7 @@ class PublishGate(
      * for byte. The Item the phone built here is thrown away.
      *
      * A [PublishCheck.NoItem] reason comes first whatever the sidecar holds. Then a missing or unreadable
-     * sidecar, then a stac-opensensor URL of another version ([PublishCheck.UnknownProfileVersion]). Any
+     * sidecar, then a stac-opensensor URL of another version than the footer ([PublishCheck.UnknownProfileVersion]). Any
      * other difference gives [PublishCheck.SidecarDiffers].
      */
     fun boardFile(
@@ -156,7 +157,7 @@ class PublishGate(
         }
         if (sidecar == null) return PublishCheck.NoSidecar
         if (board == null) return PublishCheck.SidecarUnreadable
-        otherProfileVersion(board)?.let { return PublishCheck.UnknownProfileVersion(it) }
+        otherProfileVersion(board, built.version)?.let { return PublishCheck.UnknownProfileVersion(it) }
         CanonicalJson.difference(Json.parseToJsonElement(built.json), board)?.let { return PublishCheck.SidecarDiffers(it) }
         return PublishCheck.Cleared(Publication(ticket.thing, fileName, built.sidecarPath, sidecar, ItemWriter.BOARD))
     }
@@ -196,14 +197,15 @@ class PublishGate(
 
     /**
      * The first stac-opensensor `schema.json` or `profile.json` URL in the `stac_extensions` of [item]
-     * that is not the v0.2.0 one, or null. Any other stac-opensensor URL, such as a stray
+     * that is not the one of [version], or null. Any other stac-opensensor URL, such as a stray
      * `template.json`, is no version of the profile, so the comparison refuses it as a difference.
      */
-    private fun otherProfileVersion(item: JsonObject): String? {
+    private fun otherProfileVersion(item: JsonObject, version: String): String? {
+        val own = setOf(FileItems.schemaUrl(version), FileItems.profileUrl(version))
         val extensions = item["stac_extensions"] as? JsonArray ?: return null
         return extensions.asSequence()
             .mapNotNull { (it as? JsonPrimitive)?.takeIf { url -> url.isString }?.content }
-            .firstOrNull { PROFILE_URL.matches(it) && it != FileItems.OPENSENSOR_SCHEMA && it != FileItems.OPENSENSOR_PROFILE }
+            .firstOrNull { PROFILE_URL.matches(it) && it !in own }
     }
 
     /** The refusal every path shares, consent withdrawn after the ticket or a footer of another Thing. */
