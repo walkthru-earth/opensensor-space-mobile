@@ -372,6 +372,8 @@ const checks = {
     missing = (name) => name.endsWith('/start.js');
     await withPage('en', async (page) => {
       await page.open('');
+      // The words are in the page itself, so they can be there before Chrome asks for the file.
+      await page.until('start.js is not asked for', async () => refused > 0);
       await page.until('no words are to be seen', () => page.run("document.getElementById('start-text')?.checkVisibility({ visibilityProperty: true }) && document.body.innerText.includes('try again')"));
     });
   },
