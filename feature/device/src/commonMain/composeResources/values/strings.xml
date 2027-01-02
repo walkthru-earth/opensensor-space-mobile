@@ -452,6 +452,9 @@
     <string name="publish_copy">Copy the summary file</string>
     <string name="publish_copied">Copied</string>
     <string name="publish_partial">The sensor adds the dates, the area and the columns.</string>
+    <string name="registry_hint">To put this sensor on the public list of the network, send it to the registry. Somebody checks each sensor before it is added. The form opens in your browser and asks for this address. Everybody must be able to open the address, so try it in your browser first.</string>
+    <string name="registry_copy">Copy the address</string>
+    <string name="registry_open">Open the form</string>
     <string name="publish_no_provider">The sensor will not publish a summary yet. Add the Organisation in the Site card.</string>
     <string name="publish_no_host_url">The sensor will not publish a summary yet. Add a Link to your website or page in the Site card, or the Data host link in the storage settings.</string>
     <string name="publish_no_source_url">The sensor will not publish a summary yet. This storage copies another source. Add the Original data link in the storage settings.</string>

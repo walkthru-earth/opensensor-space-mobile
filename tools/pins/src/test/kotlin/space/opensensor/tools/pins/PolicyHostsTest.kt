@@ -114,7 +114,14 @@ class PolicyHostsTest {
         val WEB_REQUESTED = setOf("data.source.coop", "protomaps.github.io")
 
         /** Links that open in the browser when tapped. */
-        val OPENED_IN_BROWSER = setOf("docs.openaq.org", "doi.org", "github.com", "www.who.int")
+        val OPENED_IN_BROWSER = setOf(
+            "docs.openaq.org",
+            "doi.org",
+            "github.com",
+            // Also the page that the sensor writes in the Collection of a hosted Thing whose owner has none.
+            "registry.opensensor.space",
+            "www.who.int",
+        )
 
         /** Identifiers written into metadata, never fetched. */
         val NAMES_ONLY = setOf(
@@ -122,8 +129,6 @@ class PolicyHostsTest {
             // The template link in the files of the debug demo sensor. Only the firmware template host is fetched.
             "example.invalid",
             "proj.org",
-            // The page that the sensor writes in the Collection of a hosted Thing whose owner has none.
-            "registry.opensensor.space",
             "schemas.portolan-sdi.org",
             // The host link that the sensor writes in the Collection of a hosted Thing.
             "source.coop",
@@ -154,6 +159,8 @@ class PolicyHostsTest {
             "stand-in.invalid",
             "{account}.blob.core.windows.net",
             "{bucket}.s3.{region}.amazonaws.com",
+            // Where anybody reads a file of a public bucket there. The card shows that address to copy it.
+            "storage.googleapis.com",
         ) + GATEWAYS
 
         val SOURCE_ROOTS = listOf("app/src/main", "core", "family", "feature", "ios", "ui", "web")

@@ -1,6 +1,7 @@
 package space.opensensor.stac
 
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import space.opensensor.data.protocol.S3Flavor
@@ -56,6 +57,32 @@ data class CollectionStorage(val globScheme: String, val location: String, val u
                 }
             }
         }
+
+        /**
+         * The https address at which people read the `collection.json` of [thing] at [target], in the form the registry takes
+         * (`schema/entry.schema.json` of walkthru-earth/opensensor-registry). It follows from the stored target alone, so nobody
+         * has checked that it opens without a key. Null when the target names no such address. That is a store without TLS, one
+         * this app cannot describe ([of]), a bucket name with a dot as part of the host, which no certificate covers, and Cloudflare R2
+         * without a public address, whose upload address never answers without a key.
+         */
+        fun address(target: UploadTarget, thing: String): String? {
+            val storage = of(target) ?: return null
+            val files = storage.location
+            val upload = storage.upload ?: return "$GCS_PLATFORM/$files/${collectionOf(thing)}"
+            fun member(key: String) = (upload[key] as? JsonPrimitive)?.content.orEmpty()
+            val platform = member("platform")
+            if (!platform.startsWith("https://") || platform.endsWith(R2_HOST)) return null
+            val bucket = member("bucket")
+            val base = if ("{bucket}" in platform) {
+                if ('.' in bucket) return null
+                platform.replace("{bucket}", bucket).replace("{region}", member("region")) + files.removePrefix(bucket)
+            } else {
+                platform.replace("{account}", member("account")) + "/$files"
+            }
+            return "$base/${collectionOf(thing)}"
+        }
+
+        private fun collectionOf(thing: String) = "thing=$thing/collection.json"
 
         private fun s3Target(target: UploadTarget, prefix: String): CollectionStorage? {
             val s3 = target.s3 ?: return null
@@ -130,6 +157,8 @@ data class CollectionStorage(val globScheme: String, val location: String, val u
 
         private const val AWS_DEFAULT_REGION = "us-east-1"
         private const val AWS_PLATFORM = "https://{bucket}.s3.{region}.amazonaws.com"
+        private const val GCS_PLATFORM = "https://storage.googleapis.com"
+        private const val R2_HOST = ".r2.cloudflarestorage.com"
         private const val SOURCE_COOP_REGION = "us-west-2"
         private const val AZURE_PLATFORM = "https://{account}.blob.core.windows.net"
     }

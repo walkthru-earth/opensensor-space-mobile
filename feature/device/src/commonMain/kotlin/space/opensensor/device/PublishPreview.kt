@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -28,6 +30,8 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.history.OpenSensorFooter
+import space.opensensor.data.protocol.CollectionState
+import space.opensensor.data.protocol.ThingMobility
 import space.opensensor.designsystem.BrandCard
 import space.opensensor.designsystem.CardHeader
 import space.opensensor.designsystem.CardTone
@@ -55,8 +59,12 @@ import space.opensensor.device.resources.publish_partial
 import space.opensensor.device.resources.publish_show
 import space.opensensor.device.resources.publish_title
 import space.opensensor.device.resources.publish_where
+import space.opensensor.device.resources.registry_copy
+import space.opensensor.device.resources.registry_hint
+import space.opensensor.device.resources.registry_open
 import space.opensensor.device.resources.site_name
 import space.opensensor.stac.CollectionPreview
+import space.opensensor.stac.CollectionStorage
 import space.opensensor.stac.ThingCollections
 import space.opensensor.stac.ThingOwner
 
@@ -77,6 +85,22 @@ val DeviceConfigUiState.publishPreview: CollectionPreview?
         val owner = ThingOwner.of(site.stored, target) ?: return null
         val mobility = location.mobility?.let { OpenSensorFooter.Mobility.of(it.wire) }
         return CollectionPreview.of(owner, snapshot.info?.thing, mobility)
+    }
+
+/** The form of the registry, which adds a Thing to the public list and its map. It opens in the browser. */
+internal const val REGISTRY_FORM = "https://registry.opensensor.space/admin/"
+
+/**
+ * The address the form of the registry asks for, once the sensor has uploaded to a storage of its owner and publishes a
+ * Collection. Null at a place of Walkthru.Earth, which has its own way to the list. Null too unless the sensor is set to Fixed,
+ * since an entry for a moving one leads everybody to its trips, and the app does not propose that. It reads nothing and sends nothing.
+ */
+val DeviceConfigUiState.registryAddress: String?
+    get() {
+        val target = upload.stored?.takeIf { upload.hasTarget && !upload.stale && !UploadPreset.atWalkthru(it) } ?: return null
+        val status = upload.status
+        if (status?.lastOk == null || status.collection != CollectionState.OK || location.mobility != ThingMobility.FIXED) return null
+        return snapshot.info?.thing?.let { CollectionStorage.address(target, it) }
     }
 
 /**
@@ -114,7 +138,7 @@ internal fun CollectionPreview.Refused.words(): StringResource = CollectionGap.o
  * instead. The file holds no key, the target the card read has none.
  */
 @Composable
-internal fun PublishPreviewPanel(preview: CollectionPreview, modifier: Modifier = Modifier) {
+internal fun PublishPreviewPanel(preview: CollectionPreview, modifier: Modifier = Modifier, registryAddress: String? = null) {
     BrandCard(modifier = modifier.testTag("publish-preview"), tone = CardTone.SOFT, contentPadding = PaddingValues(14.dp)) {
         val title = stringResource(Res.string.publish_title)
         CardHeader(title, info = InfoContent(title, stringResource(Res.string.publish_info), stringResource(Res.string.publish_info_more)))
@@ -122,7 +146,10 @@ internal fun PublishPreviewPanel(preview: CollectionPreview, modifier: Modifier 
         when (preview) {
             is CollectionPreview.Refused -> WarningNote(stringResource(preview.words()), Modifier.testTag("publish-refused"))
             CollectionPreview.NotWritten -> WarningNote(stringResource(Res.string.publish_not_written), Modifier.testTag("publish-refused"))
-            is CollectionPreview.Ready -> ReadyPreview(preview)
+            is CollectionPreview.Ready -> {
+                ReadyPreview(preview)
+                registryAddress?.let { RegistryHint(it) }
+            }
         }
     }
 }
@@ -172,6 +199,38 @@ private fun ReadyPreview(preview: CollectionPreview.Ready) {
         Spacer(Modifier.height(6.dp))
         SelectionContainer {
             LeftToRight { Text(preview.text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().testTag("publish-json")) }
+        }
+    }
+}
+
+/** How a sensor with a storage of its owner comes on the public list of the network. The two buttons copy an address and open a page, no more. */
+@Composable
+private fun RegistryHint(address: String) {
+    var copied by remember(address) { mutableStateOf(false) }
+    val clipboard = LocalClipboard.current
+    val uriHandler = LocalUriHandler.current
+    val scope = rememberCoroutineScope()
+    Column(Modifier.padding(top = 14.dp).testTag("registry-hint"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(Res.string.registry_hint), style = MaterialTheme.typography.bodyMedium)
+        SelectionContainer { LeftToRight { Text(address, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth()) } }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinePillButton(
+                stringResource(Res.string.registry_copy),
+                onClick = {
+                    scope.launch {
+                        clipboard.setClipEntry(plainTextClip(address))
+                        copied = true
+                    }
+                },
+            )
+            OutlinePillButton(stringResource(Res.string.registry_open), onClick = { runCatching { uriHandler.openUri(REGISTRY_FORM) } })
+        }
+        if (copied) {
+            Text(
+                stringResource(Res.string.publish_copied),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
         }
     }
 }
