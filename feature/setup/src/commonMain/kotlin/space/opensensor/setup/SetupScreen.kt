@@ -415,6 +415,7 @@ private fun WifiForm(state: DeviceConfigUiState, onAction: (DeviceConfigAction) 
             onScan = { onAction(DeviceConfigAction.ScanWifi) },
             onClearScan = { onAction(DeviceConfigAction.ClearWifiScan) },
             onJoin = { onAction(DeviceConfigAction.JoinWifi(it)) },
+            onTyping = { onAction(DeviceConfigAction.WifiTyping(it)) },
             findsByItself = true,
         )
         ReconnectOverBluetooth(state, onReconnectBle = { onAction(DeviceConfigAction.ReconnectOverBluetooth) })

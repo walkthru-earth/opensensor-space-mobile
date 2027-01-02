@@ -283,10 +283,10 @@ class DeviceConfigController(
         },
         refusedConfirmed,
         sights,
-        combine(placeState, tripsState, wifi.joining, ::Triple),
+        combine(placeState, tripsState, wifi.shown, ::Triple),
         stores.state,
-    ) { drawn, confirmed, seen, (place, trips, joining), _ ->
-        drawn.copy(joiningWifi = joining, place = place, trips = trips, stores = stores.of(drawn.snapshot.info?.thing), refusedConfirmed = confirmed?.at(drawn.upload.stored?.gen), gps = drawn.snapshot.info?.thing?.let(seen::get))
+    ) { drawn, confirmed, seen, (place, trips, wifiShown), _ ->
+        drawn.copy(wifiShown = wifiShown, place = place, trips = trips, stores = stores.of(drawn.snapshot.info?.thing), refusedConfirmed = confirmed?.at(drawn.upload.stored?.gen), gps = drawn.snapshot.info?.thing?.let(seen::get))
     }.stateIn(scope, SharingStarted.Eagerly, DeviceConfigUiState(source.snapshot.value))
 
     /** Keeps the GPS line up to date, and the cell the area map offers from the same read. */
@@ -1056,6 +1056,9 @@ class DeviceConfigController(
 
     /** The Wi-Fi page of setup is on the screen, see [WifiFollower]. */
     internal fun watchWifi(on: Boolean) = wifi.watch(on)
+
+    /** The sheet for a Wi-Fi password is open. */
+    internal fun typeWifi(on: Boolean) = wifi.typing(on)
 
     fun setLanOn(on: Boolean) {
         if (now.canEdit && now.snapshot.config?.config?.lan != null) {

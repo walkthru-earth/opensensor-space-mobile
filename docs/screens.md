@@ -378,7 +378,9 @@ The other Android hosts are `DebugScreen.kt`, `HistoryScreen.kt`, `SettingsScree
 wake when nearby, is in `ui/device/cards/`. Previews in
 `ui/device/ScreenPreviews.kt` render light and dark at Simple and Developer from fake state.
 The board answers a join with the Wi-Fi state from before it, so `WifiFollower` of the shared `DeviceConfigController`
-always reads again after one, and goes on reading on the Wi-Fi page of setup until the sensor is connected. The reads that
+always reads again after one, and goes on reading on the Wi-Fi page of setup until the sensor is connected, except while
+the sheet for the password is open. After a failed join the board tries again each 30 s by itself, and the page keeps
+*Could not join* until the sensor is connected or the person tries again. The reads that
 follow an upload live in its `DeviceUploadController`. Capability questions (sensor sticker,
 LIVE, configurable) come from `DeviceCapabilities.from(info)` in
 `:core:history` `commonMain`, never from schema strings in the UI. The 1 Hz clock is read only
