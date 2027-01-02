@@ -263,7 +263,10 @@ class DeviceConfigController(
 
     private val pointer = MutableStateFlow<DeviceConfigPointer?>(null)
 
-    private val placeState = MutableStateFlow(HostedPlaceState())
+    /** With no desk to ask, sharing is closed. */
+    private val placeState = MutableStateFlow(HostedPlaceState(shut = DeskState.CLOSED.takeIf { place == null }))
+
+    private val uploadPage = MutableStateFlow<UploadPage?>(null)
 
     private val tripsState = MutableStateFlow(TripsState())
 
@@ -299,8 +302,8 @@ class DeviceConfigController(
         },
         refusedConfirmed,
         sights,
-        combine(placeState, tripsState, giveAway.state, wifi.shown) { place, trips, given, wifiShown ->
-            { drawn: DeviceConfigUiState -> drawn.copy(place = place, trips = trips, giveAway = given, wifiShown = wifiShown) }
+        combine(placeState, tripsState, uploadPage, giveAway.state, wifi.shown) { place, trips, page, given, wifiShown ->
+            { drawn: DeviceConfigUiState -> drawn.copy(place = place, trips = trips, uploadPage = page, giveAway = given, wifiShown = wifiShown) }
         },
         stores.state,
     ) { drawn, confirmed, seen, pages, _ ->
@@ -428,13 +431,17 @@ class DeviceConfigController(
         stores.pick(place)
     }
 
+    // A storage form that is still open keeps every key away ([DeviceUploadController.givePlace]), so a tap that goes on with a place closes it.
+
     /** Opens the page of the desk in the browser of the phone ([HostedPlaceController.openPage]). */
     fun openPlacePage(language: PlaceLanguage, open: (link: String) -> Boolean) {
+        upload.close()
         hosted?.openPage(language, open)
     }
 
     /** Asks the desk for the key, or sends the key that is here to the board. */
     fun goOnWithPlace() {
+        upload.close()
         hosted?.goOn()
     }
 
@@ -446,16 +453,19 @@ class DeviceConfigController(
 
     /** Opens the page with the notice for a sensor that moves ([TripsController.openPage]). */
     fun openTripsPage(language: PlaceLanguage, open: (link: String) -> Boolean) {
+        upload.close()
         trips?.openPage(language, open)
     }
 
     /** Asks from when on trips count, and gives the sensor its place first when it has none. */
     fun goOnWithTrips() {
+        upload.close()
         trips?.goOn()
     }
 
     /** Sets the sensor to Moving, once its trips count. */
     fun startTrips() {
+        upload.close()
         trips?.move()
     }
 
@@ -537,16 +547,21 @@ class DeviceConfigController(
         startSiteSave()
     }
 
+    /** Saves the name that people see and no other draft of the site, as nobody sees those on the page where the name is typed. */
+    fun savePublicName() {
+        startSiteSave(SiteField.PROVIDER)
+    }
+
     /**
      * [saveSite] for the setup wizard's Next, which moves on only when this save ends [DeviceSiteResult.SAVED].
      * Null when nothing was sent, because the link, a sync or the draft does not allow a save now.
      */
     suspend fun saveSiteAndWait(): DeviceSiteResult? = startSiteSave()?.await()
 
-    private fun startSiteSave(): Deferred<DeviceSiteResult>? {
+    private fun startSiteSave(only: SiteField? = null): Deferred<DeviceSiteResult>? {
         val current = site.value
-        if (!now.canEdit || now.snapshot.syncRunning || !current.canSave) return null
-        val changes = current.changes
+        if (!now.canEdit || now.snapshot.syncRunning || !(if (only == null) current.canSave else current.canSave(only))) return null
+        val changes = if (only == null) current.changes else current.changes.filterKeys { it == only }
         val patch = try {
             ConfigPatch.build { site(changes) }
         } catch (_: ConfigValidationException) {
@@ -564,7 +579,7 @@ class DeviceConfigController(
                 if (epoch == linkEpoch) {
                     site.value = when {
                         confirmed == null -> current.copy(working = false, result = DeviceSiteResult.NOT_CONFIRMED, stale = true)
-                        matches -> DeviceSiteState(supported = true, stored = confirmed, draft = confirmed, result = DeviceSiteResult.SAVED)
+                        matches -> DeviceSiteState(supported = true, stored = confirmed, draft = (current.changes - changes.keys).entries.fold(confirmed) { draft, (field, value) -> draft.with(field, value) }, result = DeviceSiteResult.SAVED)
                         else -> current.copy(working = false, stored = confirmed, result = DeviceSiteResult.NOT_CONFIRMED, stale = false)
                     }
                 }
@@ -1167,6 +1182,11 @@ class DeviceConfigController(
         trips?.show(shown)
     }
 
+    /** Opens one of the two pages behind the Cloud upload card, or goes back to the settings with null. */
+    fun openUploadPage(page: UploadPage?) {
+        uploadPage.value = page
+    }
+
     /** The GPS line came on the screen or left it. Only while it shows is page 1 read again. */
     fun showGps(shown: Boolean) = gps.show(shown)
 
@@ -1220,6 +1240,8 @@ class DeviceConfigController(
     fun fixCollection(gap: CollectionGap) {
         val field = gap.siteField
         if (field != null) {
+            // The field is on the settings page below.
+            uploadPage.value = null
             pointer.value = DeviceConfigPointer.Site(field)
             return
         }

@@ -157,9 +157,10 @@ enum class PlaceStep {
  * What the card shows of [step]. [end] are the characters that the page shows too. [open] says that this sensor could have a
  * place, also while there is no step. [visitAt] is when the page was last opened, in Unix seconds, and [often] says that it was opened
  * often with no file yet. [endsTrips] says that there is or can be a yes to public trips, which ends with the key of this way, and
- * [leadsBack] that the person came from there by a tap and can go back. It holds no receipt, link or key.
+ * [leadsBack] that the person came from there by a tap and can go back. [shut] is why the desk offers nothing now, no answer or closed,
+ * and null before it was asked. [allowed] is the switch for the internet. It holds no receipt, link or key.
  */
-data class HostedPlaceState(val step: PlaceStep? = null, val end: String = "", val open: Boolean = false, val visitAt: Long? = null, val often: Boolean = false, val endsTrips: Boolean = false, val leadsBack: Boolean = false) {
+data class HostedPlaceState(val step: PlaceStep? = null, val end: String = "", val open: Boolean = false, val visitAt: Long? = null, val often: Boolean = false, val endsTrips: Boolean = false, val leadsBack: Boolean = false, val shut: DeskState? = null, val allowed: Boolean = true) {
     /** [step] as it is at [nowS]. The same page is offered for an hour only. */
     fun stepAt(nowS: Long): PlaceStep? = step?.shownAt(nowS, visitAt)
 
@@ -293,7 +294,12 @@ internal class HostedPlaceController(
                 }
         }
         scope.launch { drawn.map(::given).distinctUntilChanged().collect { if (it) leave() } }
-        scope.launch { ports.allowed.distinctUntilChanged().collect { if (!it) stop() } }
+        scope.launch {
+            ports.allowed.distinctUntilChanged().collect {
+                state.value = state.value.copy(allowed = it)
+                if (!it) stop()
+            }
+        }
         scope.launch {
             drawn.map { it.snapshot.info?.thing to it.upload }.distinctUntilChanged().collect { (thing, upload) -> if (thing != null) settle(thing, upload) }
         }
@@ -302,7 +308,10 @@ internal class HostedPlaceController(
     /** The upload card came on the screen or left it. */
     fun show(shown: Boolean) {
         // Also at the start, as a question that was under way can end after the card closed.
-        if (shown != this.shown.value) said = null
+        if (shown != this.shown.value) {
+            said = null
+            state.value = state.value.copy(shut = null)
+        }
         this.shown.value = shown
         if (!shown && state.value.step in ENDS) step(null)
     }
@@ -315,7 +324,7 @@ internal class HostedPlaceController(
         pageLeft = false
         said = null
         of = thing
-        state.value = HostedPlaceState(end = HostedPlace.endOf(thing), open = state.value.open)
+        state.value = HostedPlaceState(end = HostedPlace.endOf(thing), open = state.value.open, allowed = state.value.allowed)
     }
 
     /** The person chose the other store. What was under way at the last one is over, and the card asks the desk of the new one. */
@@ -324,7 +333,7 @@ internal class HostedPlaceController(
         job = null
         held = null
         pageLeft = false
-        state.value = state.value.copy(step = null, endsTrips = false, leadsBack = false)
+        state.value = state.value.copy(step = null, endsTrips = false, leadsBack = false, shut = null)
     }
 
     /** The person turned the requests to the internet off. A key that is here and [Held.checked] needs none. */
@@ -377,9 +386,9 @@ internal class HostedPlaceController(
         val (thing, place) = want
         at = place
         // Without its receipt a try cannot go on, and a new receipt gets no key for a day.
-        val kept = (ports.receipts.find(thing, place) ?: return).kept
+        val kept = (ports.receipts.find(thing, place) ?: return shut(DeskState.UNKNOWN)).kept
         // The same receipt is for the way to trips there, and that one goes on by itself, but for a person who wants this one instead.
-        val trips = if (tripsAt(place)) ports.receipts.trips(thing) ?: return else null
+        val trips = if (tripsAt(place)) ports.receipts.trips(thing) ?: return shut(DeskState.UNKNOWN) else null
         val note = trips?.note
         // After Not now there can be a yes whose time nobody heard.
         val ends = (note?.fixed == true || trips?.left == true) && kept?.done != true
@@ -393,11 +402,16 @@ internal class HostedPlaceController(
 
     private fun ended(): Boolean = ended(upload.state.value.status)
 
+    /** What the page says while the desk offers nothing, as it has no step then. */
+    private fun shut(why: DeskState?) {
+        state.value = state.value.copy(shut = why)
+    }
+
     /** The desk of [place] has a yes to trips too, and its key for a fixed sensor ends that one. */
     private fun tripsAt(place: HostedPlace): Boolean = ports.trips && place.takesTrips
 
     private suspend fun stateOf(place: HostedPlace, visits: PlaceVisits): DeskState =
-        (said?.takeIf { it.holds(place, visits.at, nowEpochS()) } ?: DeskSaid(place, look.of(place).state, nowEpochS()).also { said = it }).state
+        (said?.takeIf { it.holds(place, visits.at, nowEpochS()) } ?: DeskSaid(place, look.of(place).state, nowEpochS()).also { said = it }).state.also { says -> shut(says.takeIf { it == DeskState.CLOSED || it == DeskState.UNKNOWN }) }
 
     /**
      * What the card says while the board needs a key. Somebody who said yes already gets it whatever the desk says about itself, so the desk is

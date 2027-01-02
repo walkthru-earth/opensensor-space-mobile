@@ -178,13 +178,12 @@ private const val TICK_MS = 10_000L
 
 /**
  * The way to a place at the store of Walkthru.Earth with nothing typed ([HostedPlaceController]). Nothing while it has
- * no step, as with the switch in the code off, and nothing while the form for a store of one's own is open. It never
+ * no step, as with the switch in the code off, and it stays while a form for a store of one's own is open on the other page. It never
  * shows the key, the receipt or the link. At the Developer level the store can be chosen also while there is no step, as
  * the store for tests may take a sensor when the public network does not.
  */
 @Composable
 internal fun PlaceBlock(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -> Unit, modifier: Modifier = Modifier) {
-    if (state.upload.form != null) return
     val nowS = rememberNowMillis(periodMs = TICK_MS) / 1000
     val step = state.place.stepAt(nowS)
     if (step == null) {
@@ -219,7 +218,7 @@ internal fun TripsBlock(state: DeviceConfigUiState, onAction: (DeviceConfigActio
     val trips = state.trips
     val nowS = rememberNowMillis(periodMs = TICK_MS) / 1000
     val step = trips.stepAt(nowS) ?: return
-    if (state.upload.form != null || state.place.step?.underWay == true) return
+    if (state.place.step?.underWay == true) return
     // The other block has said it already.
     if (step == state.place.step && step in SAID_ONCE && !trips.asks) return
     val uriHandler = LocalUriHandler.current

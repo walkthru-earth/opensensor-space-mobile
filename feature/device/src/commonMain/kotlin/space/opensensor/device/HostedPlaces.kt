@@ -71,6 +71,9 @@ enum class HostedPlace(
     /** The page of the store. */
     val storeUrl: String get() = "https://source.coop/$ACCOUNT/$product"
 
+    /** The public list of sensors in the browser, at [thing] once that is there. Only the public network has one. */
+    internal fun inList(thing: String): String = sourceUrl(thing)
+
     /** What the board gets for [thing], a UUID in small letters, without the key. */
     fun draft(thing: String): UploadDraft = UploadDraft(
         UploadKind.S3,

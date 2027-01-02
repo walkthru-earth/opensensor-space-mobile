@@ -415,7 +415,7 @@ Other checks owed, with no open issue of their own.
   by a decision of the owner of 2027-01-02, so no merge waits for this. Three things are still needed, this list, a lawyer who reads the privacy policy and the
   [store answers](store-compliance.md), and a native reader of the Arabic. Not run on any phone. Tests on a computer against a stand in for the desk only
   (`HostedPlaceControllerTest`, `PlaceBlockTest`, `EncryptedPlaceVaultTest`), and the Keychain store of the iPhone was only compiled.
-  Set the level to Developer and choose the store for tests on the card, and the desk and the gateway for tests are open since 2027-01-01. A debug build asks the same desks as a release. Run the whole list once on an Android phone and
+  Set the level to Developer and choose the store for tests on the page Share with everybody, and the desk and the gateway for tests are open since 2027-01-01. A debug build asks the same desks as a release. Run the whole list once on an Android phone and
   once on an iPhone. The board is paired over Bluetooth, set to Fixed, with a location and no storage. Use a board whose files may
   all be public, as the older ones on its card go up too. After a file its ID belongs to the store for tests, until a factory reset.
 

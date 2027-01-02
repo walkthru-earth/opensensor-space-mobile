@@ -34,7 +34,7 @@ kotlin {
             // Shared action words such as Cancel.
             implementation(project(":ui:strings"))
             implementation(libs.jetbrains.lifecycle.runtime.compose)
-            // The system Back of the page Give away.
+            // The system Back of the pages Share with everybody and Give away.
             implementation(libs.jetbrains.navigationevent.compose)
         }
         androidMain.dependencies {

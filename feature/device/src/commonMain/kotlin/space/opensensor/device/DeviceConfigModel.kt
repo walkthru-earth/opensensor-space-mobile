@@ -138,6 +138,8 @@ data class DeviceConfigUiState(
     val trips: TripsState = TripsState(),
     /** What the phone knows of the two stores of Walkthru.Earth for this sensor. */
     val stores: StoreChoice = StoreChoice(),
+    /** The open page behind the Cloud upload card. Null shows the settings. */
+    val uploadPage: UploadPage? = null,
     /** What [WifiFollower] tells of the Wi-Fi, null before it knows more than the sensor said. */
     val wifiShown: WifiState? = null,
     /** The page *Give away*, which covers the cards while it is open. */
@@ -195,6 +197,17 @@ data class DeviceConfigUiState(
 
     /** The same with no GNSS receiver. Files with no location are not for that place, so the app starts no upload there. */
     val unplacedAtGateway: Boolean get() = movingAtGateway && location.movingWithoutGnss
+
+    /**
+     * The storages that the form lists. The place that Walkthru.Earth runs is on the page *Share with everybody*, where nothing is
+     * typed. So here only the Developer level has it, and a sensor whose key a person has to type, as it has a place or had one.
+     */
+    val offeredPresets: List<UploadPreset> get() {
+        val typed = level.developer || UploadPreset.atWalkthru(upload.stored) || upload.form?.preset == UploadPreset.HOSTED
+        // With a step the desk gives the key itself. These two need one from a maintainer.
+        val byDesk = place.step != null && place.step != PlaceStep.ENDED && place.step != PlaceStep.NEEDS_NEW_KEY
+        return UploadPreset.offered(upload.thing).filter { it != UploadPreset.HOSTED || typed || !byDesk }
+    }
 
     /** Why the form does not offer the place that Walkthru.Earth runs at source.coop, null when it does. */
     val hostedRefusal: HostedRefusal? get() = HostedRefusal.of(upload.stored, location)

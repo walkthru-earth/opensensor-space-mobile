@@ -274,7 +274,7 @@ class CollectionGapLayoutTest {
         }
     }
 
-    /** The Cloud upload card is the last item of the page, below the Site card. */
+    /** The Cloud upload card is the last item of the page, below the Site card. Its button opens the page with the storage. */
     private fun ComposeUiTest.scrollToCard() {
         val list = SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex)
         waitUntil("the two cards are listed", WAIT_MS) {
@@ -282,6 +282,7 @@ class CollectionGapLayoutTest {
         }
         onNode(list).performSemanticsAction(SemanticsActions.ScrollToIndex) { it(1) }
         waitForIdle()
+        tap("My own storage")
     }
 
     @Composable

@@ -53,7 +53,7 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
   from when on trips of a moving sensor count, with the same two values.
 - The phone uploads nothing itself. The board uploads (firmware pages 8 to 12), to the owner's own object
   storage or to a place that Walkthru.Earth runs at source.coop, which hosts the files, for an owner who has none. What is there is
-  public under CC BY 4.0. The target is set and changed only from the Cloud upload card of that device's
+  public under CC BY 4.0. The target is set and changed only from the two pages behind the Cloud upload card of that device's
   settings (`:feature:device`). It is off by default and turned on per device only after a confirmation that
   states CC BY 4.0, and for a hosted place also that it is public, that source.coop hosts it and that Walkthru.Earth runs it. The app sends
   nothing that starts an upload or a test at a hosted place before the owner said yes to that place. Every save there turns

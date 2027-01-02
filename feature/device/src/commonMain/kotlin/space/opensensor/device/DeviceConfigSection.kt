@@ -136,6 +136,9 @@ sealed interface DeviceConfigAction {
     /** Sends the changed site values in their own `SET_CONFIG`, then reads pages 5 and 6 back. */
     data object SaveSite : DeviceConfigAction
 
+    /** Sends the drafted name that people see, and no other site value. */
+    data object SavePublicName : DeviceConfigAction
+
     /** Reads the owner site again after a failed read. */
     data object RetrySite : DeviceConfigAction
     data object Refresh : DeviceConfigAction
@@ -183,7 +186,10 @@ sealed interface DeviceConfigAction {
     /** Reads the upload pages again after a failed read. */
     data object UploadRetryRead : DeviceConfigAction
 
-    /** The Cloud upload card came on the screen or left it ([FollowUpload]). */
+    /** Opens a page behind the Cloud upload card, null goes back to the settings. */
+    data class OpenUploadPage(val page: UploadPage?) : DeviceConfigAction
+
+    /** A page behind the Cloud upload card came on the screen or left it ([FollowUpload]). */
     data class UploadShown(val shown: Boolean) : DeviceConfigAction
 
     /** Opens the page where the person says yes to a hosted place. [open] hands the link to the browser and keeps it nowhere. */
@@ -278,6 +284,8 @@ fun DeviceConfigController.onAction(action: DeviceConfigAction): Boolean {
         is DeviceConfigAction.SetMobility -> saveMobility(action.mobility)
         is DeviceConfigAction.SiteValue -> editSite(action.field, action.value)
         DeviceConfigAction.SaveSite -> saveSite()
+        DeviceConfigAction.SavePublicName -> savePublicName()
+        is DeviceConfigAction.OpenUploadPage -> openUploadPage(action.page)
         DeviceConfigAction.RetrySite -> retrySite()
         DeviceConfigAction.Refresh -> refresh()
         is DeviceConfigAction.SavePairing -> savePairing(action.choice)
@@ -391,10 +399,7 @@ fun LazyListScope.deviceSettingsItems(
                     )
                 }
                 is DeviceSection.Board -> BoardSettingsCard(state, section, onAction)
-                DeviceSection.Upload -> {
-                    FollowUpload(onAction)
-                    CloudUploadCard(state, onAction)
-                }
+                DeviceSection.Upload -> UploadEntryCard(state, onAction)
             }
         }
     }
@@ -422,7 +427,7 @@ private val DeviceSection.key: String
         DeviceSection.Upload -> UPLOAD_CARD_KEY
     }
 
-/** Keeps the Cloud upload card up to date while it is on the screen. Scrolled away or in the background nothing is read. */
+/** Keeps a page behind the Cloud upload card up to date while it is on the screen. In the background nothing is read. */
 @Composable
 internal fun FollowUpload(onAction: (DeviceConfigAction) -> Unit) {
     val latestOnAction by rememberUpdatedState(onAction)
@@ -618,12 +623,13 @@ fun DeviceConfigScreen(
     }
     // Before the page that covers this one, so the list stands where it was after it.
     val listState = rememberLazyListState()
-    FollowPointer(state, listState, onAction)
-    if (atUpload) OpenAtUpload(state, listState)
+    if (atUpload) OpenAtUpload(state, listState, onAction)
     if (state.giveAway.open) {
         GiveAwayPage(state, called?.saved ?: state.snapshot.name, onAction, onReconnect = taps::reconnect, onForget = onForget, modifier = modifier, snackbar = snackbar)
         return
     }
+    if (state.uploadPage != null) return UploadPageScreen(state, onAction, onReconnect = taps::reconnect, modifier, snackbar)
+    FollowPointer(state, listState, onAction)
     Scaffold(
         // The page ends above the keyboard, so the field in use scrolls into sight.
         modifier = modifier.imePadding(),

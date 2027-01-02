@@ -28,10 +28,8 @@ import space.opensensor.designsystem.OpenSensorTheme
 import space.opensensor.uitest.Phone
 import space.opensensor.uitest.PhonePage
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
-/** The notice that an upload stopped opens Device settings at the card it talks about, once the sensor was read. */
+/** The notice that an upload stopped opens the page it talks about, once the sensor was read. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -44,17 +42,16 @@ class OpenAtUploadTest {
         DeviceConfigUiState(DeviceConfigSnapshot(address = "AA", connection = ConnectionState.Ready(247), transport = TransportKind.BLE, info = DeviceInfo(proto = 3, thing = "t"))),
     )
     private val list = LazyListState()
+    private val opened = mutableListOf<DeviceConfigAction>()
 
     /** A page like Device settings, two cards of its own and then one tall card for each of the cards of the sensor. */
     private fun show(check: PhonePage.() -> Unit) = PhonePage(Phone(width = 360, height = 640)) {
-        OpenAtUpload(state, list)
+        OpenAtUpload(state, list) { opened += it }
         LazyColumn(Modifier.fillMaxSize(), state = list) {
             items(listOf("info", "autosync"), key = { it }) { Spacer(Modifier.height(400.dp)) }
             items(deviceSettingsKeys(state), key = { it }) { Spacer(Modifier.height(400.dp)) }
         }
     }.use { it.check() }
-
-    private val atUpload get() = list.layoutInfo.visibleItemsInfo.any { it.key == UPLOAD_CARD_KEY }
 
     private fun PhonePage.read() {
         state = state.copy(upload = DeviceUploadState(supported = true))
@@ -62,11 +59,11 @@ class OpenAtUploadTest {
     }
 
     @Test
-    fun thePageOpensAtTheCardOnceTheSensorWasRead() = show {
-        assertFalse(atUpload)
-        assertEquals(0, list.firstVisibleItemIndex, "it stays at the top while the card is not there")
+    fun thePageOpensOnceTheSensorWasRead() = show {
+        assertEquals(emptyList(), opened, "nothing opens before the sensor was read")
         read()
-        assertTrue(atUpload)
+        read()
+        assertEquals(listOf<DeviceConfigAction>(DeviceConfigAction.OpenUploadPage(UploadPage.SHARE)), opened, "once")
     }
 
     /** The real cards of Device settings, so a card that comes after Cloud upload one day is counted. */
@@ -93,7 +90,7 @@ class OpenAtUploadTest {
         scope.cancel()
         settle()
         read()
-        assertFalse(atUpload)
+        assertEquals(emptyList(), opened)
     }
 
     private suspend fun awaitCancelledScroll(): Nothing = kotlinx.coroutines.awaitCancellation()

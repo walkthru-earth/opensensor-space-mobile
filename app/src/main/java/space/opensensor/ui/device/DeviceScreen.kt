@@ -36,6 +36,7 @@ import space.opensensor.device.OpenAtUpload
 import space.opensensor.device.SensorNameCard
 import space.opensensor.device.SensorNameState
 import space.opensensor.device.StickerScan
+import space.opensensor.device.UploadPageScreen
 import space.opensensor.device.deviceSettingsItems
 import space.opensensor.strings.resources.action_back
 import space.opensensor.strings.resources.action_reconnect
@@ -93,8 +94,11 @@ fun DeviceScreen(
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     val listState = rememberLazyListState()
+    if (extras.atUpload) OpenAtUpload(config, listState) { onAction(DeviceAction.Config(it)) }
+    if (config.uploadPage != null) {
+        return UploadPageScreen(config, { onAction(DeviceAction.Config(it)) }, onReconnect = { onAction(DeviceAction.Reconnect) }, modifier, snackbar)
+    }
     FollowPointer(config, listState) { onAction(DeviceAction.Config(it)) }
-    if (extras.atUpload) OpenAtUpload(config, listState)
     Scaffold(
         // The page ends above the keyboard, so the field in use scrolls into sight.
         modifier = modifier.imePadding(),

@@ -237,7 +237,7 @@ private fun RegistryHint(address: String) {
 
 /** A label over its value, read as one element, so a long link wraps under its label at any text size. */
 @Composable
-private fun Fact(label: String, value: String) {
+internal fun Fact(label: String, value: String) {
     Column(Modifier.fillMaxWidth().cardSemantics()) {
         FitText(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.bodyLarge)

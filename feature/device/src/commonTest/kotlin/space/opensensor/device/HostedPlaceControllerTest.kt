@@ -43,6 +43,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -181,8 +182,24 @@ class HostedPlaceControllerTest {
         c.goOnWithPlace()
         advanceTimeBy(60_000)
         assertNull(c.step)
+        assertEquals(DeskState.CLOSED, c.state.value.place.shut)
         assertEquals(emptyList(), desk.asked)
         assertEquals(emptyMap(), tries)
+    }
+
+    /** An open storage form keeps every key away, so the tap that goes on closes it. */
+    @Test
+    fun aStorageFormLeftOpenDoesNotStopTheWay() = runTest {
+        val source = source()
+        val c = opened(source)
+        c.openUploadForm()
+        assertNotNull(c.state.value.upload.form)
+        assertEquals(PlaceStep.OFFER, c.step)
+        c.page()
+        c.placeInFront(true)
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.ON, c.step)
+        assertNull(c.state.value.upload.form)
     }
 
     @Test
@@ -269,6 +286,7 @@ class HostedPlaceControllerTest {
         c.showUpload(true)
         advanceTimeBy(60_000)
         assertEquals(emptyList(), desk.asked, "the requests to the internet are off")
+        assertFalse(c.state.value.place.allowed, "the page names the switch")
         allowed.value = true
         assertEquals(PlaceStep.OFFER, c.step)
         allowed.value = false
@@ -283,6 +301,7 @@ class HostedPlaceControllerTest {
             assertEquals(step, c.step, state)
             advanceTimeBy(600_000)
             assertEquals(1, desk.asked.size, "$state is asked once")
+            assertEquals(mapOf("closed" to DeskState.CLOSED, "other" to DeskState.UNKNOWN)[state], c.state.value.place.shut, "the page says why it offers nothing")
             desk.asked.clear()
         }
         desk.offline = true
