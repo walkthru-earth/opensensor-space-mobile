@@ -570,6 +570,20 @@ class DeviceConfigControllerTest {
         assertEquals(1, source.calls.count { it == "refresh" })
     }
 
+    @Test
+    fun aSheetThatStaysOpenDoesNotUseUpTheReadsOfAJoin() = runTest {
+        // In Device settings, where nobody watches the join after these reads.
+        val source = joined("connecting", "connected")
+        val c = controller(source)
+        runCurrent()
+        c.onAction(DeviceConfigAction.WifiTyping(true))
+        advanceTimeBy(WifiFollower.QUICK_MS * (WifiFollower.QUICK_READS + 5))
+        assertEquals(0, source.calls.count { it == "refresh" })
+        c.onAction(DeviceConfigAction.WifiTyping(false))
+        advanceTimeBy(WifiFollower.QUICK_MS)
+        assertEquals(WifiState.CONNECTED, c.state.value.wifiState)
+    }
+
     private fun joined(before: String, vararg reads: String) = FakeSource().apply {
         snapshot.value = snapshot.value.copy(config = config(before))
         wifiOnSave = before
