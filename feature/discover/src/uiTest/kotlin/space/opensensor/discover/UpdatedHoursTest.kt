@@ -32,6 +32,6 @@ class UpdatedHoursTest {
     @Test
     fun arabicKeepsTheAgeTogether() = assertHours(
         "ar",
-        *listOf("1\u00A0ساعة", "2\u00A0ساعتين", "3\u00A0ساعات", "23\u00A0ساعة", "100\u00A0ساعة").map { "حُدّثت قبل\u00A0$it" }.toTypedArray(),
+        *listOf("1\u00A0ساعة", "2\u00A0ساعتين", "3\u00A0ساعات", "23\u00A0ساعة", "100\u00A0ساعة").map { "اتحدّثت من\u00A0$it" }.toTypedArray(),
     )
 }

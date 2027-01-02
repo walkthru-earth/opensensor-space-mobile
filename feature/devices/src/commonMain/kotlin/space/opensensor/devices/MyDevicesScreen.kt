@@ -83,7 +83,6 @@ import space.opensensor.devices.resources.scan_known
 import space.opensensor.devices.resources.scan_local_network_denied
 import space.opensensor.devices.resources.scan_nearby
 import space.opensensor.devices.resources.scan_new_sensors
-import space.opensensor.devices.resources.scan_unnamed
 import space.opensensor.permissions.RuntimeAccess
 import space.opensensor.settings.DetailLevel
 import space.opensensor.strings.resources.perm_open_settings

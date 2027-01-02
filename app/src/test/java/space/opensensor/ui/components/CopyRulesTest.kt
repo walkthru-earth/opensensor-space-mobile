@@ -96,6 +96,6 @@ class CopyRulesTest {
         val arabic = sharedStrings("values-ar").getValue("today")
         assertEquals(english.getValue("pms_warming_hint"), state.hint)
         assertEquals("Sensor SEN63C", english.getValue("now_sensor_name").format(sensor))
-        assertEquals("المستشعر SEN63C", arabic.getValue("now_sensor_name").format(sensor))
+        assertEquals("الحساس SEN63C", arabic.getValue("now_sensor_name").format(sensor))
     }
 }

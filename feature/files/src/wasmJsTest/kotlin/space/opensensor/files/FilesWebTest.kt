@@ -52,11 +52,11 @@ class FilesWebTest {
     fun inEnglish() = saysNothingOfThePhone("en", listOf("phone", "sync", "share", "zip", "More"))
 
     @Test
-    fun inArabic() = saysNothingOfThePhone("ar", listOf("هاتف", "مزامنة", "مشاركة", "المزيد"))
+    fun inArabic() = saysNothingOfThePhone("ar", listOf("موبايل", "مزامنة", "مشاركة", "المزيد"))
 
     @Test
     fun noFilesYetSaysWhereTheyComeFrom() = renderTests {
-        for ((language, words) in listOf("en" to "Open files exported from the phone app.", "ar" to "افتح الملفات المصدّرة من تطبيق الهاتف.")) {
+        for ((language, words) in listOf("en" to "Open files exported from the phone app.", "ar" to "افتح الملفات اللي اتصدّرت من تطبيق الموبايل.")) {
             inLanguage(language) {
                 render {
                     val controller = archiveOf(scope, emptyList())

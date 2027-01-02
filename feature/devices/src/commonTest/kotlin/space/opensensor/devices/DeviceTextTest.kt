@@ -7,7 +7,7 @@ class DeviceTextTest {
     @Test
     fun fillsPositionalSlots() {
         assertEquals("seen 5 min ago", DeviceText.fill("seen %1\$s", "5 min ago"))
-        assertEquals("قبل 4 د", DeviceText.fill("قبل %1\$d د", 4L))
+        assertEquals("من 4 د", DeviceText.fill("من %1\$d د", 4L))
         assertEquals("b a", DeviceText.fill("%2\$s %1\$s", "a", "b"))
     }
 

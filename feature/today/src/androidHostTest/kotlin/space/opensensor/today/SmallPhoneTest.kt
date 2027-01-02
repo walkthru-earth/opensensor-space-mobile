@@ -42,7 +42,7 @@ class SmallPhoneTest {
     fun theWordsForTheMoodHaveRoom() {
         for (phone in SmallPhones) {
             page(phone).use { page ->
-                val start = if (phone.arabic) "مثل غرفة" else "Like a room"
+                val start = if (phone.arabic) "زي أوضة" else "Like a room"
                 var lines: Int? = null
                 do {
                     lines = page.nodes().firstNotNullOfOrNull { node ->

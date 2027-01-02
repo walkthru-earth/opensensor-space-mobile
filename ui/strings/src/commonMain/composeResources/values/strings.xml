@@ -13,7 +13,7 @@
     <string name="action_reconnect">Reconnect</string>
     <string name="device_screen_title">Sensor settings</string>
     <string name="device_refresh">Refresh settings</string>
-    <string name="device_unnamed">Unnamed device</string>
+    <string name="device_unnamed">Unnamed sensor</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_save">Save</string>
     <string name="conn_ready">Connected</string>
@@ -56,7 +56,7 @@
 
     <!-- My devices on iOS, Bluetooth. -->
     <string name="companion_connecting_pin">Connecting… If asked, enter the pairing PIN shown by your sensor.</string>
-    <string name="companion_info_invalid">This sensor has invalid or unsupported device information.</string>
+    <string name="companion_info_invalid">This sensor sends information that is not valid or not supported.</string>
     <string name="companion_live">Connected · live readings</string>
     <string name="companion_status_unreadable">The sensor sent an unreadable status.</string>
     <string name="companion_live_unreadable">The sensor sent an unreadable reading.</string>
@@ -239,7 +239,7 @@
     <string name="msg_sync_end_wifi_access">Sync stopped. Connect over Bluetooth once, then sync again.</string>
     <string name="msg_thing_changed">The sensor was reset. Earlier history is kept.</string>
     <string name="msg_token_needs_ble">The token comes over Bluetooth only. Reconnect over Bluetooth first.</string>
-    <string name="msg_token_rotated_fetch">Token changed. Use Fetch token to store the new one.</string>
+    <string name="msg_token_rotated_fetch">Token changed. Use Get Wi-Fi token to store the new one.</string>
     <string name="msg_token_rotated_lan">Token changed. This Wi-Fi session ends. Reconnect over Bluetooth to get the new token.</string>
     <string name="msg_token_rotated_stored">Token changed and the new one stored on this phone.</string>
     <string name="msg_wifi_off">Wi-Fi off</string>

@@ -32,5 +32,5 @@ class AgoDaysTest {
     fun englishKeepsOneForm() = assertDays("en", "1 d ago", "2 d ago", "3 d ago", "26 d ago", "100 d ago")
 
     @Test
-    fun arabicTakesTheFormOfTheCount() = assertDays("ar", "قبل 1 يوم", "قبل يومين", "قبل 3 أيام", "قبل 26 يومًا", "قبل 100 يوم")
+    fun arabicTakesTheFormOfTheCount() = assertDays("ar", "من 1 يوم", "من يومين", "من 3 أيام", "من 26 يوم", "من 100 يوم")
 }

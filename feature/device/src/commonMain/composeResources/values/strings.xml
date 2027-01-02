@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="bonds_confirm">The sensor forgets every phone, including this one. You will enter the code again.</string>
-    <string name="bonds_count">phones paired with the device</string>
+    <string name="bonds_count">phones paired with the sensor</string>
     <string name="bonds_explain">The sensor remembers up to 3 phones and forgets the oldest. Clearing them also forgets this phone, so the next Bluetooth connection asks for the code again.</string>
     <string name="bonds_forget">Clear paired phones</string>
     <string name="bonds_forget_button">Clear</string>
@@ -59,13 +59,13 @@
     <string name="pairing_unknown">Mode unknown</string>
     <string name="reboot_button">Restart</string>
     <string name="reboot_confirm">The sensor restarts and reconnects. Pending pairing changes apply.</string>
-    <string name="reboot_title">Restart device</string>
+    <string name="reboot_title">Restart sensor</string>
     <string name="rotate_button">Replace</string>
     <string name="rotate_confirm">Every phone must get the new token over Bluetooth. Use this if a phone was lost.</string>
     <string name="rotate_title">Replace Wi-Fi token</string>
     <string name="sensor_batch">recognized batch</string>
     <string name="sensor_check_model">This firmware reads Plantower PMS5003T sensors. Check the model printed on the fitted module before saving.</string>
-    <string name="sensor_device_sticker">device sticker</string>
+    <string name="sensor_device_sticker">sticker on the sensor</string>
     <string name="sensor_installed">Installed particle module</string>
     <string name="sensor_mismatch">The sticker on the sensor differs from this phone’s record. Save it again.</string>
     <string name="sensor_model">Model</string>
@@ -74,7 +74,6 @@
     <string name="sensor_or_enter">or type the sticker</string>
     <string name="sensor_phone_record">phone installation record</string>
     <string name="sensor_records">records on phone</string>
-    <string name="sensor_save">Save to device</string>
     <string name="sensor_scan">Scan barcode</string>
     <string name="sensor_sticker">Sensor sticker</string>
     <string name="sensor_sticker_other_model">Only %1$s stickers can be saved on this sensor.</string>
@@ -91,8 +90,8 @@
     <string name="wifi_ap_detail">%1$s, channel %2$d</string>
     <string name="wifi_connected">Connected to %1$s</string>
     <string name="wifi_connecting">Connecting to %1$s…</string>
-    <string name="wifi_failed">Could not join %1$s. Check the passphrase.</string>
-    <string name="wifi_hide_passphrase">Hide passphrase</string>
+    <string name="wifi_failed">Could not join %1$s. Check the password.</string>
+    <string name="wifi_hide_passphrase">Hide password</string>
     <string name="wifi_ip">IP address</string>
     <string name="wifi_join">Join %1$s</string>
     <string name="wifi_mac">MAC</string>
@@ -108,11 +107,11 @@
     <string name="wifi_off">Wi-Fi off</string>
     <string name="wifi_on_idle">Wi-Fi on, not connected</string>
     <string name="wifi_open">open</string>
-    <string name="wifi_open_network">Open network, no passphrase.</string>
+    <string name="wifi_open_network">Open network, no password.</string>
     <string name="wifi_other_network">Another network</string>
     <string name="wifi_over_lan">Changing Wi-Fi may drop this Wi-Fi link.</string>
-    <string name="wifi_passphrase">passphrase</string>
-    <string name="wifi_passphrase_label">Passphrase (up to 63 characters)</string>
+    <string name="wifi_passphrase">password</string>
+    <string name="wifi_passphrase_label">Password (up to 63 characters)</string>
     <string name="wifi_psk_if_any">Leave it empty for an open network</string>
     <string name="wifi_psk_open">none, open network</string>
     <string name="wifi_psk_storage">The passphrase travels over the encrypted Bluetooth link. The sensor stores it without encryption and never shows it again. Hidden networks are not listed.</string>
@@ -124,7 +123,7 @@
     <string name="wifi_scan_unavailable">The sensor Wi-Fi radio cannot scan right now.</string>
     <string name="wifi_scanning">Looking for networks…</string>
     <string name="wifi_secured">secured</string>
-    <string name="wifi_show_passphrase">Show passphrase</string>
+    <string name="wifi_show_passphrase">Show password</string>
     <string name="wifi_switch">Sensor Wi-Fi</string>
     <string name="wifi_title">Wi-Fi</string>
     <string name="wifi_unknown">Wi-Fi state unknown</string>
@@ -140,7 +139,7 @@
     <string name="device_back">Back</string>
     <string name="device_not_ready">Connect to the sensor to read and change its settings.</string>
     <string name="device_connect_first">Connect to change place, Wi-Fi and cloud.</string>
-    <string name="location_title">Device location</string>
+    <string name="location_title">Sensor location</string>
     <string name="location_info">Pick the area where the sensor stands. Each area is about 0.74 km². Only that area is saved on the device. This does not turn on uploads.</string>
     <string name="location_set">Area set</string>
     <string name="location_unset">Not set</string>
@@ -148,9 +147,9 @@
     <string name="location_removed_unsaved">Removed here, still saved on the sensor</string>
     <string name="location_unsupported">This firmware does not support location setup</string>
     <string name="location_configure">Choose area</string>
-    <string name="location_saved">Location confirmed on device</string>
+    <string name="location_saved">Location confirmed on the sensor</string>
     <string name="location_failed">Location setup failed. Reconnect and refresh to retry.</string>
-    <string name="location_not_confirmed">Device location was not confirmed. Refresh before retrying.</string>
+    <string name="location_not_confirmed">The sensor did not confirm its location. Refresh before retrying.</string>
     <string name="location_permission">Use approximate phone location to move the map near this sensor</string>
     <string name="location_permission_settings">Allow approximate location in Settings to move the map near this sensor</string>
     <string name="location_placement">Tap the area where the sensor stands</string>
@@ -163,7 +162,7 @@
     <string name="location_country">Country code</string>
     <string name="location_country_info">Optional. Two letters, such as GH.</string>
     <string name="wifi_psk_control">No tabs, line breaks or other control characters</string>
-    <string name="wifi_psk_long">Too long. Use a shorter passphrase.</string>
+    <string name="wifi_psk_long">Too long. Use a shorter password.</string>
     <string name="wifi_psk_short">At least 8 characters</string>
     <string name="location_fresh_required">Pick the area again before saving</string>
     <string name="location_fix_failed">No fresh location available. Check location access and try again.</string>
@@ -171,7 +170,7 @@
     <string name="location_use_phone">Use phone location</string>
     <string name="location_clear">Clear location</string>
     <string name="location_upload_unread">The app could not read where this sensor uploads its files, so the change to Moving was not sent. Try again.</string>
-    <string name="location_save">Save on device</string>
+    <string name="location_save">Save on sensor</string>
     <string name="location_save_area">Save this area</string>
     <string name="config_problem_site">A site value is not valid. Check the site fields.</string>
     <string name="config_problem_field">This value is not allowed here.</string>
@@ -185,7 +184,7 @@
     <string name="site_description">Description</string>
     <string name="site_deployment">Deployment ID</string>
     <string name="site_save">Save site</string>
-    <string name="site_saved">Site confirmed on device</string>
+    <string name="site_saved">Site confirmed on the sensor</string>
     <string name="site_read_failed">Site details could not be read.</string>
     <string name="site_failed">Site was not saved.</string>
     <string name="site_not_confirmed">The sensor did not confirm the site.</string>
@@ -197,7 +196,7 @@
     <string name="site_error_url_charset">The link has a character that is not allowed, such as a space or a quote.</string>
     <string name="site_error_deployment_charset">Use lowercase letters, digits and dashes only.</string>
     <string name="site_error_deployment_reserved">Start and end with a letter or digit, and do not use unknown.</string>
-    <string name="location_mobility_title">Mobility</string>
+    <string name="location_mobility_title">Does it stay in one place?</string>
     <string name="location_mobility_fixed">Fixed</string>
     <string name="location_mobility_moving">Moving</string>
     <string name="location_carried">I carry this sensor with me</string>
@@ -215,7 +214,7 @@
     <string name="trips_others">Everyone who carries this sensor or travels with it must know and agree.</string>
     <string name="trips_ask_first">Ask Walkthru.Earth first. Set the sensor to Moving only when it tells you that its yes is active. Files made while Moving before that are never published there.</string>
     <string name="trips_old_software">Older sensor software, such as v0.1.0, stops all uploads at the first file without an active yes, and a change back to Fixed does not start them again. Update the sensor first. If the uploads have stopped already, update the sensor, or copy that file from its card and take it off the card.</string>
-    <string name="trips_upload_stays_on">Upload is on for this sensor and stays on when you close this, so new trips can still go up. To stop that, turn off Upload files on the Cloud upload card.</string>
+    <string name="trips_upload_stays_on">Upload is on for this sensor and stays on when you close this, so new trips can still go up. To stop that, open the Cloud upload card and turn upload off there.</string>
     <string name="trips_leave_on">Leave it as it is</string>
     <string name="trips_tick">I understand that this can show where I live and that it cannot be taken back</string>
     <string name="trips_keep_private">Keep private</string>
@@ -226,15 +225,15 @@
     <string name="location_use_gnss">Use sensor GPS</string>
     <string name="location_cell_change">New readings use the new area. Earlier files keep the old one, and a new file starts.</string>
     <string name="board_settings_title">More settings</string>
-    <string name="board_save">Save on device</string>
-    <string name="board_saved">Saved on the device</string>
-    <string name="board_not_confirmed">The device did not confirm every value</string>
+    <string name="board_save">Save on sensor</string>
+    <string name="board_saved">Saved on the sensor</string>
+    <string name="board_not_confirmed">The sensor did not confirm every value</string>
     <string name="board_failed">Could not save. Try again</string>
-    <string name="board_read_failed">Could not read the device settings</string>
+    <string name="board_read_failed">Could not read the sensor settings</string>
     <string name="board_range">%1$d to %2$d</string>
-    <string name="board_action_confirm">The device runs this now and may drop the connection for a moment.</string>
+    <string name="board_action_confirm">The sensor runs this now and may drop the connection for a moment.</string>
     <string name="board_action_button">Run</string>
-    <string name="msg_board_action_sent">The device took the action</string>
+    <string name="msg_board_action_sent">The sensor took the action</string>
     <string name="autosync_title">Sync by itself</string>
     <plurals name="autosync_on">
         <item quantity="one">On. Every %1$d minute, even with the app closed.</item>

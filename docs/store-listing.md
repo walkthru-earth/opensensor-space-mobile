@@ -363,35 +363,32 @@ The app has also not run on a Huawei phone yet ([store-compliance.md](store-comp
    the registered company.
 2. **Name.** `opensensor.space` is the name in the app. Huawei allows no special characters in a name and does not
    name the full stop in its examples ([rule 1.4][h-rules]). Whether the name is free in each store was not checked.
-3. **One word for the sensor.** The app says المستشعر in most places and الحساس in Device settings and in one text of Today. Both stay as they
-   are until the owner picks one. These texts say المستشعر. If الحساس wins, change these texts and the app together.
-4. **Formal or Egyptian Arabic.** The older texts of the app and this draft are formal. The newer texts of the app, about uploads, moving
-   sensors and the GPS, are Egyptian. The store text and the app should speak the same way in one release.
-5. **Two more word pairs in the app.** Pairing is both الإقران and الاقتران, and Bluetooth is both Bluetooth and بلوتوث. This draft
-   takes the more frequent one of each, الإقران and Bluetooth.
-6. **Category**, from the table above.
-7. **Medical notice.** With the lawyer. The app shows air values beside the limits of the World Health Organization with
+3. **The Arabic of these texts.** The app speaks simple Egyptian now, with one word for each thing, and the sensor is الحساس
+   ([screens.md](screens.md#arabic-words)). These texts are still formal and say المستشعر. The store text and the app should speak the
+   same way in one release, so they change before the first one.
+4. **Category**, from the table above.
+5. **Medical notice.** With the lawyer. The app shows air values beside the limits of the World Health Organization with
    short advice. The texts do not mention that, but screenshots 1 to 4 can show the mood, the advice or the guideline line,
    and pictures are part of the store page. The lawyer looks at those four too.
-8. **Source of the public readings.** The texts say public readings and name no source. The app credits OpenAQ on the map. Each data provider
+6. **Source of the public readings.** The texts say public readings and name no source. The app credits OpenAQ on the map. Each data provider
    keeps its own licence, as the app says in `discover_real_info`. Decide with the lawyer if the store text needs the credit too.
-9. **Age of the public readings.** On 2026-12-27 a phone still showed data to 8 October ([status.md](status.md), note 18). The
+7. **Age of the public readings.** On 2026-12-27 a phone still showed data to 8 October ([status.md](status.md), note 18). The
    texts promise no fresh data. Decide if the feed must be newer before a release.
-10. **Technical names.** Bluetooth, Wi-Fi, GPS, Parquet and CC BY stay, since the texts cannot say what the app needs without them.
-11. **Where to get a sensor.** The texts say that one is needed and not where to find it. A link needs a page first.
-12. **Marked parts.** Which of them wait for a phone run, and which go out anyway. The proposal is to take out every part whose run is still
+8. **Technical names.** Bluetooth, Wi-Fi, GPS, Parquet and CC BY stay, since the texts cannot say what the app needs without them.
+9. **Where to get a sensor.** The texts say that one is needed and not where to find it. A link needs a page first.
+10. **Marked parts.** Which of them wait for a phone run, and which go out anyway. The proposal is to take out every part whose run is still
     missing on the day of the release. The place of Walkthru.Earth (G) and moving sensors there (H) also wait for the lawyer.
-13. **Pictures.** A real sensor or the demo sensor, and which phones and iPad.
-14. **Addresses for the forms.** The App Store needs a support page with contact details, and each store needs the address of the
+11. **Pictures.** A real sensor or the demo sensor, and which phones and iPad.
+12. **Addresses for the forms.** The App Store needs a support page with contact details, and each store needs the address of the
     privacy policy. The app shows the policy in English only. [privacy-policy-ar.md](privacy-policy-ar.md) is a draft in Arabic for
     the lawyer and the native reader.
-15. **What must run on a phone first.** The proposal is that the App Store text waits for the setup (A) and a file sync over Bluetooth
+13. **What must run on a phone first.** The proposal is that the App Store text waits for the setup (A) and a file sync over Bluetooth
     (E) on an iPhone, and that all texts wait for one full Auto-sync cycle (D). If a text must go out earlier, print it without
     those letters.
-16. **Google's scanner on Android.** The sticker scan uses a Google library that can send usage data to Google
+14. **Google's scanner on Android.** The sticker scan uses a Google library that can send usage data to Google
     ([privacy-policy.md](privacy-policy.md#googles-scanner-on-android)). The texts do not mention it. Decide with the lawyer if the
     Google Play text should. That text then differs from the other two, since the iPhone app has no such library and the scan needs Google services.
-17. **Icon and feature graphic.** Take the drafts, or ask for others.
+15. **Icon and feature graphic.** Take the drafts, or ask for others.
 
 ## Check the counts
 

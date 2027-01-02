@@ -124,6 +124,6 @@ class SettingsGroupsTest {
     @Test
     fun theGroupsReadInArabic() = inOneLanguage("ar") {
         show("ar", "help@example.org", some + (AccessKind.NOTIFICATIONS to AccessStatus.GRANTED))
-        for (text in listOf("العرض", "البيانات", "الأذونات", "حول التطبيق والمساعدة", "الإشعارات", "المساعدة والملاحظات")) onNodeWithText(text).assertExists()
+        for (text in listOf("العرض", "البيانات", "الأذونات", "عن التطبيق والمساعدة", "الإشعارات", "المساعدة والملاحظات")) onNodeWithText(text).assertExists()
     }
 }

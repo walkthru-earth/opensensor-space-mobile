@@ -102,7 +102,7 @@ class DiscoverLabelsLocaleTest {
             assertTrue("%3\$d" in language.getValue("discover_day_month_year"))
         }
         assertEquals("OpenAQ, data to %1\$s, cached %2\$s", en["discover_real_cached"])
-        assertEquals("OpenAQ، بيانات حتى %1\$s، محفوظة %2\$s", ar["discover_real_cached"])
+        assertEquals("OpenAQ، بيانات لحد %1\$s، محفوظة %2\$s", ar["discover_real_cached"])
     }
 
     @Test
@@ -121,14 +121,14 @@ class DiscoverLabelsLocaleTest {
     @Test
     fun theArabicPublicOffLineIsTheTextTheFontScaleTestRenders() {
         // PeekFontScaleTest renders this text on the iOS simulator, which cannot pick the catalogue's locale.
-        assertEquals("المستشعرات العامة متوقفة، لذا لا تستخدم الخريطة الإنترنت", ar.getValue("discover_public_off"))
-        assertEquals("تشغيل المستشعرات العامة", ar.getValue("discover_public_turn_on"))
+        assertEquals("الحساسات العامة مقفولة، فالخريطة مش بتستخدم الإنترنت", ar.getValue("discover_public_off"))
+        assertEquals("تشغيل الحساسات العامة", ar.getValue("discover_public_turn_on"))
     }
 
     @Test
     fun theArabicChartTitleIsTheTextTheFontScaleTestRenders() {
         val words = listOf("pm25_raw", "discover_avg", "discover_window_latest_day", "discover_min", "discover_max").map { ar.getValue(it) }
-        assertEquals(listOf("PM2.5 خام", "متوسط", "آخر يوم", "أدنى", "أعلى"), words)
+        assertEquals(listOf("PM2.5 خام", "متوسط", "آخر يوم", "أقل", "أعلى"), words)
     }
 
     @Test

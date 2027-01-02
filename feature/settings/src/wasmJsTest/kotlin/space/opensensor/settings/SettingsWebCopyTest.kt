@@ -74,5 +74,5 @@ class SettingsWebCopyTest {
     fun inEnglish() = namesNothingOfThePhone("en", listOf("phone", "sync", "file", "debug", "your sensor", "developer"))
 
     @Test
-    fun inArabic() = namesNothingOfThePhone("ar", listOf("هاتف", "مزامنة", "ملف", "مستشعرك", "تصحيح الأخطاء", "للمطوّرين"))
+    fun inArabic() = namesNothingOfThePhone("ar", listOf("موبايل", "مزامنة", "ملف", "حساسك", "تصحيح الأخطاء", "للمطوّرين"))
 }

@@ -129,7 +129,7 @@ class AreaMapTest {
         map(state(stored = CELL, drafted = "")) { nodes ->
             assertTrue("Removed here, still saved on the sensor" in nodes.texts())
             assertNull(nodes.button("Save this area"))
-            assertTrue(checkNotNull(nodes.button("Save on device")).enabled)
+            assertTrue(checkNotNull(nodes.button("Save on sensor")).enabled)
         }
     }
 
@@ -148,7 +148,7 @@ class AreaMapTest {
 
     @Test
     @Config(qualifiers = "ar-rEG-w320dp-h568dp-xhdpi", fontScale = 2f)
-    fun norDoesItInArabic() = assertPhoneLocationIsWhole("استخدام موقع الهاتف")
+    fun norDoesItInArabic() = assertPhoneLocationIsWhole("استخدام موقع الموبايل")
 
     @Test
     @Config(qualifiers = "en-rUS-w320dp-h568dp-xhdpi", fontScale = 2f)

@@ -155,9 +155,9 @@ class SetupKeyboardTest {
     /** Whether the last page says that the sensor saves. Its title and its sentence always agree. */
     private fun PhonePage.saysThatItSaves(): Boolean {
         val saves = says("Your sensor saves what it measures from now on.", "من دلوقتي الحساس بيحفظ اللي بيقيسه.")
-        assertEquals(saves, says("All set", "اكتمل الإعداد"), "the title")
+        assertEquals(saves, says("All set", "كل حاجة جاهزة"), "the title")
         assertEquals(!saves, says("Not saving yet", "لسه مش بيحفظ"), "the other title")
-        assertEquals(!saves, says("To go on, open the sensor and tap Finish setup.", "عشان الإعداد يكمل، افتح الحساس واضغط «أكمل الإعداد»."), "the way on")
+        assertEquals(!saves, says("To go on, open the sensor and tap Finish setup.", "عشان الإعداد يكمل، لازم فتح الحساس والضغط على «إكمال الإعداد»."), "the way on")
         assertEquals(emptyList(), cutTexts())
         return saves
     }
@@ -189,7 +189,7 @@ class SetupKeyboardTest {
      */
     @Test
     fun theBarOfTheWifiPageShowsEachWordWhole() = step(StepId("wifi")) {
-        for (words in listOf(setOf("Back", "رجوع"), setOf("Go on without Wi-Fi", "كمّل من غير Wi-Fi"), setOf("Next", "التالي"))) {
+        for (words in listOf(setOf("Back", "رجوع"), setOf("Go on without Wi-Fi", "نكمّل من غير Wi-Fi"), setOf("Next", "التالي"))) {
             val text = nodes().single { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text in words } }
             assertSeen(text)
             assertEquals(emptyList(), cutTexts().filter { cut -> words.any { "'$it'" in cut } })

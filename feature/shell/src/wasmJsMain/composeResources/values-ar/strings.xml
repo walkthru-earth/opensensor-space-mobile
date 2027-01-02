@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Shell copy of the web app, only where the words of the phone apps are wrong in a browser (DatabaseCopy.web.kt). -->
 <resources>
-    <string name="web_database_full_title">مساحة هذا الجهاز ممتلئة</string>
-    <string name="web_database_full_body">أفرغ بعض المساحة عليه، ثم حاول مجددًا.</string>
-    <string name="web_database_other_body">حاول مجددًا. إذا لم ينجح ذلك، فأغلق هذه الصفحة ثم افتحها من جديد.</string>
-    <string name="web_database_safe">لم يُحذف أي شيء. لا تمسح بيانات هذا الموقع، لأن ذلك يحذف ملفاتك أيضًا.</string>
+    <string name="web_database_full_title">مساحة الجهاز ده مليانة</string>
+    <string name="web_database_full_body">لازم تفضية مساحة عليه، وبعدين محاولة تانية.</string>
+    <string name="web_database_other_body">ممكن المحاولة تاني. لو ده ما نفعش، لازم قفل الصفحة دي وفتحها من جديد.</string>
+    <string name="web_database_safe">مفيش حاجة اتمسحت. بلاش مسح بيانات الموقع ده، لأن ده بيمسح ملفاتك كمان.</string>
 </resources>

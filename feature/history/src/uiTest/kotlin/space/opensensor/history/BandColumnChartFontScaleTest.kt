@@ -62,8 +62,8 @@ class BandColumnChartFontScaleTest {
     private val locales = listOf(
         Locale("en", LayoutDirection.Ltr) { if (it.detailed) listOf("WHO 24 h guideline", "24 h guideline", "24 h") else listOf("24 h guideline", "24 h") },
         Locale("ar", LayoutDirection.Rtl) {
-            val simple = listOf("الحد الإرشادي لمدة 24 ساعة", "24 ساعة")
-            if (it.detailed) listOf("إرشاد منظمة الصحة العالمية لمدة 24 ساعة") + simple else simple
+            val simple = listOf("الحد الإرشادي لـ 24 ساعة", "24 ساعة")
+            if (it.detailed) listOf("الحد الإرشادي لمنظمة الصحة العالمية لـ 24 ساعة") + simple else simple
         },
     )
 

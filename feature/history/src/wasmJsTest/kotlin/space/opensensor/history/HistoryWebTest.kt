@@ -105,13 +105,13 @@ class HistoryWebTest {
     fun theWholeScreenInEnglish() = theScreenNamesNoPhone("en", listOf("phone", "connect", "sync"))
 
     @Test
-    fun theWholeScreenInArabic() = theScreenNamesNoPhone("ar", listOf("هاتف", "اتصل", "مزامنة"))
+    fun theWholeScreenInArabic() = theScreenNamesNoPhone("ar", listOf("موبايل", "اتصال", "مزامنة"))
 
     @Test
     fun inEnglish() = namesNoPhone("en", listOf("phone", "connect", "sync"))
 
     @Test
-    fun inArabic() = namesNoPhone("ar", listOf("هاتف", "اتصل", "مزامنة"))
+    fun inArabic() = namesNoPhone("ar", listOf("موبايل", "اتصال", "مزامنة"))
 
     /** Accra keeps UTC, Cairo is two hours ahead in December and three in summer. */
     @Test

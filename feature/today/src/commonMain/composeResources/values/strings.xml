@@ -67,7 +67,7 @@
         <item quantity="other">%1$d readings since midnight</item>
     </plurals>
     <string name="clock_host">Clock is set and checked by a phone</string>
-    <string name="clock_rtc">Clock restored from the device battery</string>
+    <string name="clock_rtc">Clock restored from the sensor battery</string>
     <string name="clock_none">The sensor does not know the time</string>
     <string name="clock_set">Clock is set</string>
     <string name="clock_unknown">Clock state unknown</string>

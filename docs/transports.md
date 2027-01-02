@@ -46,7 +46,7 @@ firmware do not go back to LAN, as the page has to show them. On iOS Bluetooth o
 `IosDeviceConfigSource.reconnectOverBluetooth` watches it (`bluetoothOpen`) and says the same, and
 `LivePage.overBluetooth` opens Bluetooth again after a visit to another app, with the LAN session beside it, so the page goes on
 over LAN when Bluetooth is out of reach. `GET_TOKEN` works on a Bluetooth link only, so on a
-LAN link the Developer card shows Reconnect over Bluetooth in place of *Fetch token*. A LAN connection failure falls
+LAN link the Developer card shows Reconnect over Bluetooth in place of *Get Wi-Fi token*. A LAN connection failure falls
 back to BLE with no message, and the cause goes to the log. The one exception is firmware below
 protocol 3, which BLE would refuse too, so the connect ends there. After connection, INFO must pass
 `DeviceContinuityPolicy` before the identity is saved or a file is collected. A mismatch closes the
@@ -231,7 +231,7 @@ only. The other two run once per connection, over Bluetooth or Wi-Fi. Android ru
 - **No prompts.** None of this browses mDNS. The Local Network prompt comes only from the Scan
   tap on My devices or the Developer Allow button. A background run never asks for it. On iOS a phone updated with Wi-Fi sync access already in the
   Keychain counts as having asked once, so on-screen browsing keeps working after the update.
-- **Developer.** The Sync over Wi-Fi card, the no-token tag on My devices, Fetch token and
+- **Developer.** The Sync over Wi-Fi card, the no-token tag on My devices, Get Wi-Fi token and
   Rotate token stay on the Device page.
 
 ## LAN token lifecycle

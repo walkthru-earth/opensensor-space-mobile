@@ -49,7 +49,7 @@ class TodayFormatTest {
     @Test
     fun fillReplacesEitherPlaceholder() {
         assertEquals("12 s ago", fill("%1\$s s ago", "12"))
-        assertEquals("قبل 12 ث", fill("قبل %1\$d ث", "12"))
+        assertEquals("من 12 ث", fill("من %1\$d ث", "12"))
     }
 
     @Test

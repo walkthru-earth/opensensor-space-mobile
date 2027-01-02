@@ -161,7 +161,7 @@ class SeveralSensorsChipsTest {
         val twoOfEach = boards.indices.flatMap { listOf("${it}aaaaaaa1111", "${it}bbbbbbb2222") }
         val named = listOf("aaaaaaaa1111", "bbbbbbbb2222")
         val things = twoOfEach + named
-        val names = named.associateWith { SensorName("مستشعر غرفة المعيشة", earlier = true) }
+        val names = named.associateWith { SensorName("حساس أوضة المعيشة", earlier = true) }
         val state = HistoryUiState(metric = MetricCatalog.shared.union.value.first(), thing = things.last(), things = things, boards = twoOfEach.associateWith { boards[it.take(1).toInt()] }, sensorNames = names)
         for (direction in LayoutDirection.entries) {
             for (scale in listOf(1f, 2f, 3.1f)) {

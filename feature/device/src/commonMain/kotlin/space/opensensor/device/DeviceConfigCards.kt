@@ -116,6 +116,7 @@ import space.opensensor.device.resources.lan_title
 import space.opensensor.device.resources.lan_token_explain
 import space.opensensor.device.resources.lan_token_held
 import space.opensensor.device.resources.lan_token_missing
+import space.opensensor.device.resources.location_save
 import space.opensensor.device.resources.pairing_default_pin
 import space.opensensor.device.resources.pairing_display
 import space.opensensor.device.resources.pairing_fixed
@@ -147,7 +148,6 @@ import space.opensensor.device.resources.sensor_model_unsupported
 import space.opensensor.device.resources.sensor_or_enter
 import space.opensensor.device.resources.sensor_phone_record
 import space.opensensor.device.resources.sensor_records
-import space.opensensor.device.resources.sensor_save
 import space.opensensor.device.resources.sensor_scan
 import space.opensensor.device.resources.sensor_sticker
 import space.opensensor.device.resources.sensor_sticker_invalid
@@ -798,7 +798,7 @@ fun SensorIdentityCard(
         if (label != null) StatLine(stringResource(Res.string.sensor_batch), drawnValue(label.batch))
         Spacer(Modifier.height(8.dp))
         PillButton(
-            stringResource(Res.string.sensor_save),
+            stringResource(Res.string.location_save),
             onClick = { onSave(serial, source) },
             enabled = editable && matchesInstalledModel,
         )

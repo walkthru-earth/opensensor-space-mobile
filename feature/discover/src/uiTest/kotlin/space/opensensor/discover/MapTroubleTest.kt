@@ -36,7 +36,7 @@ class MapTroubleTest {
     fun aBrowserOffersToReload() = renderTests {
         val said = mapOf(
             "en" to listOf("Could not load the map", "The map is still loading", "Reload", "Loading"),
-            "ar" to listOf("تعذّر تحميل الخريطة", "ما زالت الخريطة قيد التحميل", "أعد التحميل", "جارٍ التحميل"),
+            "ar" to listOf("الخريطة ما اتحمّلتش", "الخريطة لسه بتتحمّل", "إعادة التحميل", "جاري التحميل"),
         )
         for ((language, words) in said) {
             inLanguage(language) {

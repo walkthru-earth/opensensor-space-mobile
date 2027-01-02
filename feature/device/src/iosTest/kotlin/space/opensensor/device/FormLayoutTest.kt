@@ -70,7 +70,7 @@ class FormLayoutTest {
         onNodeWithText("home").performSemanticsAction(SemanticsActions.OnClick)
         waitForIdle()
         onNode(hasSetTextAction()).performTextInput("a".repeat(64))
-        onNodeWithText("Too long. Use a shorter passphrase.").assertExists()
+        onNodeWithText("Too long. Use a shorter password.").assertExists()
         onNodeWithText("Save and connect").assertIsNotEnabled()
     }
 }

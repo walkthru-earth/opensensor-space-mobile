@@ -18,40 +18,40 @@
     <!-- Sensor states -->
 
     <!-- Auto-sync card -->
-    <string name="autosync_unreachable">اتصل مرة واحدة عبر Bluetooth أولًا.</string>
+    <string name="autosync_unreachable">لازم اتصال مرة واحدة بالبلوتوث الأول.</string>
     <string name="autosync_wifi">Wi-Fi</string>
-    <string name="autosync_wifi_token">رمز الوصول محفوظ، ويُجرَّب أولًا على هذه الشبكة</string>
-    <string name="autosync_wifi_no_token">لا يوجد رمز وصول بعد</string>
-    <string name="autosync_bluetooth">Bluetooth</string>
-    <string name="autosync_bonded">مقترن، يتصل مباشرة</string>
-    <string name="autosync_not_bonded">غير مقترن، اتصل مرة واحدة للإقران</string>
-    <string name="autosync_wake">التنبيه عند الاقتراب</string>
-    <string name="autosync_wake_unavailable">غير متاح على هذا الهاتف</string>
-    <string name="autosync_wake_on">مفعّل</string>
-    <string name="autosync_wake_off">متوقف</string>
-    <string name="autosync_wake_setup">إعداد التنبيه عند الاقتراب</string>
-    <string name="autosync_wake_waiting">بانتظار Android…</string>
-    <string name="autosync_wake_turn_off">إيقاف التنبيه عند الاقتراب</string>
-    <string name="autosync_wake_explain">نافذة نظام واحدة. بعدها يراقب Android هذا المستشعر بنفسه، وينبّه التطبيق حين يكون في النطاق، ويتيح له المزامنة في الخلفية ما دام قريبًا.</string>
-    <string name="autosync_wake_ble_drop">ينقطع اتصال Bluetooth أثناء النافذة ثم يعود بعدها.</string>
-    <string name="autosync_explain">مهمة في الخلفية تنسخ الملفات الجديدة مع إشعار بالتقدّم. يختار Android الوقت المناسب بالضبط ويتخطاها عند انخفاض البطارية. الانضمام إلى شبكة Wi-Fi يبدأ فحصًا أيضًا. تُفحص الملفات تمامًا كما في مزامنة الكل، ولا يُطلب من المستشعر حذف أي شيء أبدًا.</string>
+    <string name="autosync_wifi_token">رمز الوصول محفوظ، وبيتجرّب الأول على الشبكة دي</string>
+    <string name="autosync_wifi_no_token">لسه مفيش رمز وصول</string>
+    <string name="autosync_bluetooth">البلوتوث</string>
+    <string name="autosync_bonded">مقترن، بيتصل على طول</string>
+    <string name="autosync_not_bonded">مش مقترن، لازم اتصال مرة واحدة للإقران</string>
+    <string name="autosync_wake">التنبيه عند القرب</string>
+    <string name="autosync_wake_unavailable">مش متاح على الموبايل ده</string>
+    <string name="autosync_wake_on">شغّال</string>
+    <string name="autosync_wake_off">مقفول</string>
+    <string name="autosync_wake_setup">إعداد التنبيه عند القرب</string>
+    <string name="autosync_wake_waiting">في انتظار Android…</string>
+    <string name="autosync_wake_turn_off">قفل التنبيه عند القرب</string>
+    <string name="autosync_wake_explain">شاشة واحدة من النظام. بعدها Android بيراقب الحساس ده لوحده، وبينبّه التطبيق لما الحساس يبقى قريب، وبيسيبه يعمل مزامنة في الخلفية طول ما هو قريب.</string>
+    <string name="autosync_wake_ble_drop">اتصال البلوتوث بيتقطع وقت الشاشة دي وبيرجع بعدها.</string>
+    <string name="autosync_explain">شغل في الخلفية بينسخ الملفات الجديدة مع إشعار فيه التقدّم. Android بيختار الوقت بالظبط وبيفوّتها لما البطارية تبقى ضعيفة. الدخول على شبكة Wi-Fi بيبدأ فحص كمان. الملفات بتتفحص زي مزامنة الكل بالظبط، وعمرنا ما بنطلب من الحساس يمسح حاجة.</string>
 
 
     <!-- Files -->
-    <string name="files_connect_to_list">اتصل لعرض الملفات على المستشعر.</string>
+    <string name="files_connect_to_list">لازم اتصال عشان الملفات اللي على الحساس تظهر.</string>
 
     <!-- Settings and the bottom bar tabs. Their copy lives in feature/settings and ui/strings composeResources, shared with iOS. -->
 
     <!-- On-demand permissions (permissions/RuntimeAccess.kt). Asked only from the action that needs them. -->
-    <string name="perm_nearby_title">السماح بالأجهزة القريبة</string>
-    <string name="perm_nearby_settings_title">إذن الأجهزة القريبة متوقف</string>
-    <string name="perm_nearby_settings_body">فعّل الأجهزة القريبة لتطبيق opensensor.space في الإعدادات للاتصال بمستشعراتك.</string>
+    <string name="perm_nearby_title">السماح بالأجهزة المجاورة</string>
+    <string name="perm_nearby_settings_title">إذن الأجهزة المجاورة مقفول</string>
+    <string name="perm_nearby_settings_body">شغّل الأجهزة المجاورة لتطبيق opensensor.space من الإعدادات عشان الاتصال بحساساتك.</string>
     <string name="perm_lan_title">السماح بالشبكة المحلية</string>
-    <string name="perm_lan_settings_title">الشبكة المحلية متوقفة</string>
-    <string name="perm_lan_settings_body">فعّل الوصول إلى الشبكة المحلية لتطبيق opensensor.space في الإعدادات. يظل Bluetooth يعمل.</string>
+    <string name="perm_lan_settings_title">الشبكة المحلية مقفولة</string>
+    <string name="perm_lan_settings_body">شغّل الشبكة المحلية لتطبيق opensensor.space من الإعدادات. البلوتوث بيفضل شغّال.</string>
 
     <!-- Info sheets -->
-    <string name="info_file_chart_body">عمود لكل ملف تمت مزامنته بترتيب الملفات. الأعمدة الباهتة فيها قراءات صالحة قليلة، مثلًا أثناء الإحماء. المس عمودًا لقراءة ملفه وصفوفه ومدته الزمنية ومتوسطه.</string>
+    <string name="info_file_chart_body">عمود لكل ملف اتزامن بترتيب الملفات. الأعمدة الباهتة فيها قراءات صالحة قليلة، زي وقت التسخين. المس عمود عشان تشوف ملفه وصفوفه ومدته ومتوسطه.</string>
 
     <!-- Bottom bar -->
 
@@ -59,88 +59,88 @@
     <!-- These two are for the sync notification. ui/strings/repeated-keys.txt says why they repeat. -->
     <string name="files_stop">إيقاف</string>
     <string name="files_bytes_of">%1$s من %2$s</string>
-    <string name="files_autosync_event_on">المزامنة التلقائية مفعّلة، كل %1$s دقيقة تقريبًا.</string>
-    <string name="files_autosync_event_off">المزامنة التلقائية متوقفة لهذا المستشعر.</string>
-    <string name="chart_by_file">رسم بياني حسب الملف</string>
+    <string name="files_autosync_event_on">المزامنة التلقائية شغّالة، كل %1$s دقيقة تقريبًا.</string>
+    <string name="files_autosync_event_off">المزامنة التلقائية مقفولة للحساس ده.</string>
+    <string name="chart_by_file">رسم بياني لكل ملف</string>
     <plurals name="chart_by_file_summary">
         <item quantity="zero">%1$s ملف، %2$s</item>
         <item quantity="one">ملف واحد (%1$s)، %2$s</item>
-        <item quantity="two">ملفان (%1$s)، %2$s</item>
+        <item quantity="two">ملفين (%1$s)، %2$s</item>
         <item quantity="few">%1$s ملفات، %2$s</item>
-        <item quantity="many">%1$s ملفًا، %2$s</item>
+        <item quantity="many">%1$s ملف، %2$s</item>
         <item quantity="other">%1$s ملف، %2$s</item>
     </plurals>
-    <string name="chart_reading_files">جارٍ قراءة الملفات…</string>
-    <string name="chart_no_files">لا توجد ملفات على هذا الهاتف بعد.</string>
+    <string name="chart_reading_files">جاري قراءة الملفات…</string>
+    <string name="chart_no_files">لسه مفيش ملفات على الموبايل ده.</string>
     <string name="chart_older">ملفات أقدم</string>
     <string name="chart_newer">ملفات أحدث</string>
-    <string name="chart_page">الملفات من %1$s إلى %2$s من أصل %3$s</string>
-    <string name="chart_no_time">بلا وقت</string>
+    <string name="chart_page">الملفات من %1$s إلى %2$s من %3$s</string>
+    <string name="chart_no_time">من غير وقت</string>
 
     <!-- History -->
     <!-- Device and Files messages (snackbars) -->
-    <string name="msg_wake_no_dialog">تعذّر فتح نافذة النظام.</string>
-    <string name="msg_wake_failed">لم يُضبط التنبيه عند الاقتراب. تعذّر على هذا الهاتف ربط المستشعر.</string>
-    <string name="msg_wake_cancelled">لم يُضبط التنبيه عند الاقتراب.</string>
-    <string name="msg_wake_no_link">لم يُضبط التنبيه عند الاقتراب. لم يسجّل Android أي ربط.</string>
-    <string name="msg_wake_on">التنبيه عند الاقتراب مفعّل. تبدأ المزامنة عندما يقترب هذا الهاتف من المستشعر.</string>
-    <string name="msg_wake_off">التنبيه عند الاقتراب متوقف.</string>
+    <string name="msg_wake_no_dialog">شاشة النظام ما فتحتش.</string>
+    <string name="msg_wake_failed">التنبيه عند القرب ما اتظبطش. الموبايل ده ما قدرش يربط الحساس.</string>
+    <string name="msg_wake_cancelled">التنبيه عند القرب ما اتظبطش.</string>
+    <string name="msg_wake_no_link">التنبيه عند القرب ما اتظبطش. Android ما سجّلش أي ربط.</string>
+    <string name="msg_wake_on">التنبيه عند القرب شغّال. المزامنة بتبدأ لما الموبايل ده يبقى قريب من الحساس.</string>
+    <string name="msg_wake_off">التنبيه عند القرب مقفول.</string>
 
     <!-- Sensor ID label in the scan list. The Files screen strings live in :feature:files. -->
 
     <!-- Scan archive line. Mood, metric, value, unit, day. -->
     <!-- Relative time -->
-    <string name="file_chart_estimated">%1$s، تقديري</string>
-    <string name="file_chart_unplaced">لا مكان له على الخط الزمني بعد. لا يملك هذا التشغيل وقتًا من الساعة.</string>
+    <string name="file_chart_estimated">%1$s، تقريبي</string>
+    <string name="file_chart_unplaced">لسه مالوش مكان على الخط الزمني. التشغيل ده مفيهوش وقت من الساعة.</string>
     <plurals name="file_chart_rows">
         <item quantity="zero">%1$s · %2$s قراءة %3$s صالحة · %4$s</item>
         <item quantity="one">%1$s · %2$s قراءة %3$s صالحة · %4$s</item>
-        <item quantity="two">%1$s · %2$s قراءتان %3$s صالحتان · %4$s</item>
+        <item quantity="two">%1$s · %2$s قراءتين %3$s صالحتين · %4$s</item>
         <item quantity="few">%1$s · %2$s قراءات %3$s صالحة · %4$s</item>
         <item quantity="many">%1$s · %2$s قراءة %3$s صالحة · %4$s</item>
         <item quantity="other">%1$s · %2$s قراءة %3$s صالحة · %4$s</item>
     </plurals>
-    <string name="file_chart_stats">المتوسط %1$s %2$s · الأدنى %3$s · الأعلى %4$s</string>
-    <string name="file_chart_no_valid">لا توجد قراءات %1$s صالحة في هذا الملف.</string>
+    <string name="file_chart_stats">المتوسط %1$s %2$s · أقل %3$s · أعلى %4$s</string>
+    <string name="file_chart_no_valid">مفيش قراءات %1$s صالحة في الملف ده.</string>
     <string name="notif_channel_progress">تقدّم المزامنة</string>
-    <string name="notif_channel_progress_desc">يظهر أثناء نسخ الملفات من مستشعر. يُبقي النقل مستمرًا عند إطفاء الشاشة.</string>
+    <string name="notif_channel_progress_desc">بيظهر والملفات بتتنسخ من حساس. وبيخلي النقل مستمر والشاشة مقفولة.</string>
     <string name="notif_channel_summary">نتائج المزامنة</string>
-    <string name="notif_channel_summary_desc">إشعار واحد عندما تنسخ مزامنة تلقائية ملفات جديدة.</string>
-    <string name="notif_device">مستشعر</string>
-    <string name="notif_reconnecting">%1$s · جارٍ إعادة الاتصال، %2$s من %3$s…</string>
+    <string name="notif_channel_summary_desc">إشعار واحد لما مزامنة تلقائية تنسخ ملفات جديدة.</string>
+    <string name="notif_device">حساس</string>
+    <string name="notif_reconnecting">%1$s · جاري الاتصال تاني، %2$s من %3$s…</string>
     <plurals name="notif_progress">
         <item quantity="zero">%1$s · %2$s/%3$s ملف · %4$s</item>
         <item quantity="one">%1$s · %2$s/%3$s ملف · %4$s</item>
-        <item quantity="two">%1$s · %2$s/%3$s ملفان · %4$s</item>
+        <item quantity="two">%1$s · %2$s/%3$s ملفين · %4$s</item>
         <item quantity="few">%1$s · %2$s/%3$s ملفات · %4$s</item>
-        <item quantity="many">%1$s · %2$s/%3$s ملفًا · %4$s</item>
+        <item quantity="many">%1$s · %2$s/%3$s ملف · %4$s</item>
         <item quantity="other">%1$s · %2$s/%3$s ملف · %4$s</item>
     </plurals>
-    <string name="notif_preparing">%1$s · جارٍ التحضير للمزامنة…</string>
-    <string name="notif_link_lost">انقطع الاتصال. تُستأنف المزامنة عند عودة المستشعر.</string>
-    <string name="notif_listing">جارٍ عرض الملفات على المستشعر…</string>
+    <string name="notif_preparing">%1$s · جاري تجهيز المزامنة…</string>
+    <string name="notif_link_lost">الاتصال اتقطع. المزامنة بتكمّل لما الحساس يرجع.</string>
+    <string name="notif_listing">جاري عرض الملفات اللي على الحساس…</string>
     <plurals name="notif_synced">
-        <item quantity="zero">تمت مزامنة %1$s ملف جديد من %2$s · %3$s</item>
-        <item quantity="one">تمت مزامنة %1$s ملف جديد من %2$s · %3$s</item>
-        <item quantity="two">تمت مزامنة %1$s ملفين جديدين من %2$s · %3$s</item>
-        <item quantity="few">تمت مزامنة %1$s ملفات جديدة من %2$s · %3$s</item>
-        <item quantity="many">تمت مزامنة %1$s ملفًا جديدًا من %2$s · %3$s</item>
-        <item quantity="other">تمت مزامنة %1$s ملف جديد من %2$s · %3$s</item>
+        <item quantity="zero">اتزامن %1$s ملف جديد من %2$s · %3$s</item>
+        <item quantity="one">اتزامن %1$s ملف جديد من %2$s · %3$s</item>
+        <item quantity="two">اتزامن %1$s ملفين جداد من %2$s · %3$s</item>
+        <item quantity="few">اتزامن %1$s ملفات جديدة من %2$s · %3$s</item>
+        <item quantity="many">اتزامن %1$s ملف جديد من %2$s · %3$s</item>
+        <item quantity="other">اتزامن %1$s ملف جديد من %2$s · %3$s</item>
     </plurals>
-    <string name="notif_problems">واجهت المزامنة من %1$s مشكلات</string>
+    <string name="notif_problems">المزامنة من %1$s كان فيها مشاكل</string>
     <plurals name="notif_failures">
-        <item quantity="zero">تعذّر التحقق من %1$s ملف. ستُعاد المحاولة في المرة القادمة.</item>
-        <item quantity="one">تعذّر التحقق من %1$s ملف. ستُعاد المحاولة في المرة القادمة.</item>
-        <item quantity="two">تعذّر التحقق من %1$s ملفين. ستُعاد المحاولة في المرة القادمة.</item>
-        <item quantity="few">تعذّر التحقق من %1$s ملفات. ستُعاد المحاولة في المرة القادمة.</item>
-        <item quantity="many">تعذّر التحقق من %1$s ملفًا. ستُعاد المحاولة في المرة القادمة.</item>
-        <item quantity="other">تعذّر التحقق من %1$s ملف. ستُعاد المحاولة في المرة القادمة.</item>
+        <item quantity="zero">%1$s ملف ما عدّاش الفحص. المحاولة بتتعاد المرة الجاية.</item>
+        <item quantity="one">%1$s ملف ما عدّاش الفحص. المحاولة بتتعاد المرة الجاية.</item>
+        <item quantity="two">%1$s ملفين ما عدّوش الفحص. المحاولة بتتعاد المرة الجاية.</item>
+        <item quantity="few">%1$s ملفات ما عدّوش الفحص. المحاولة بتتعاد المرة الجاية.</item>
+        <item quantity="many">%1$s ملف ما عدّوش الفحص. المحاولة بتتعاد المرة الجاية.</item>
+        <item quantity="other">%1$s ملف ما عدّوش الفحص. المحاولة بتتعاد المرة الجاية.</item>
     </plurals>
-    <string name="notif_verified">تم التحقق منها وحفظها في الأرشيف على هذا الهاتف.</string>
+    <string name="notif_verified">اتفحصت واتحفظت في الأرشيف على الموبايل ده.</string>
 
     <!-- Byte counts in steps of 1024, the same words as Files (core/units byteSize). -->
     <string name="unit_bytes">%1$s بايت</string>
     <string name="unit_kilobytes">%1$s كيلوبايت</string>
-    <string name="unit_megabytes">%1$s ميغابايت</string>
-    <string name="unit_gigabytes">%1$s غيغابايت</string>
+    <string name="unit_megabytes">%1$s ميجابايت</string>
+    <string name="unit_gigabytes">%1$s جيجابايت</string>
 </resources>
