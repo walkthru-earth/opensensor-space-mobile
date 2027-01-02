@@ -20,6 +20,7 @@ import space.opensensor.shell.SettingsKey
 import space.opensensor.shell.SetupKey
 import space.opensensor.shell.TabNavigator
 import space.opensensor.shell.TodayKey
+import space.opensensor.shell.rememberFirstTab
 import space.opensensor.storage.DatabaseState
 import space.opensensor.ui.debug.DebugScreen
 import space.opensensor.ui.device.DeviceRoute
@@ -45,7 +46,8 @@ fun MainNavigation(modifier: Modifier = Modifier, level: ShellLevelViewModel = h
     if (database == DatabaseState.Open) LanDiscoveryEffect()
     // Read at tap time, so a level changed in Settings applies without recomposing the entries.
     val developer = { level.developer.value == true }
-    AppShell(database = level.database, entries = { nav -> androidEntries(nav, developer) }, modifier = modifier)
+    val home = rememberFirstTab(level::hasSensor) ?: return
+    AppShell(database = level.database, entries = { nav -> androidEntries(nav, developer) }, modifier = modifier, home = home)
 }
 
 /** Every Android destination. Hilt stays at this edge, the shell never sees it. */

@@ -42,6 +42,18 @@ class TabNavigatorTest {
     }
 
     @Test
+    fun `with own sensors first Back ends on them and the map is a page over them`() {
+        tab = TopTab.MY_DEVICES
+        val own = TabNavigator(stacks, readTab = { tab }, writeTab = { tab = it }, home = TopTab.MY_DEVICES)
+        assertEquals(listOf(TopTab.MY_DEVICES), own.visibleTabs)
+        own.select(TopTab.DISCOVER)
+        assertEquals(listOf(TopTab.MY_DEVICES, TopTab.DISCOVER), own.visibleTabs)
+        assertTrue(own.pop())
+        assertEquals(TopTab.MY_DEVICES, own.tab)
+        assertFalse(own.pop(), "at the root of the own sensors the app closes")
+    }
+
+    @Test
     fun `each tab keeps its own stack across tab switches`() {
         nav.select(TopTab.MY_DEVICES)
         show(TodayKey("A"))

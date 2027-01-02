@@ -113,7 +113,7 @@ class DiscoverViewModel @Inject constructor(
 }
 
 /**
- * Discover, always the start tab. The map and its copy are shared Compose (`:feature:discover`).
+ * Discover. The map and its copy are shared Compose (`:feature:discover`).
  * This route supplies the app's info button. The shared screen takes Back first while a sheet is open. The bottom bar belongs to the shared shell
  * (`:feature:shell`).
  */

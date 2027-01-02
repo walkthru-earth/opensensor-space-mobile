@@ -19,7 +19,8 @@ layer. `components/` keeps only what still needs app types or `R.string`.
   Bluetooth only, so the shared `ReconnectOverBluetooth` shows on a ready link that is not BLE and
   the route answers it with `reconnectOverBluetooth()` behind Bluetooth access.
 - One bottom bar (Discover, My devices, Settings) lives in the shared `AppShell` (`:feature:shell`),
-  which `Navigation.kt` hosts with the Android entries, and Discover is always the start tab.
+  which `Navigation.kt` hosts with the Android entries. `rememberFirstTab` picks the start tab, My devices
+  when the phone has a sensor.
   Keys (`AppKey`) and per-tab back stack rules (`TabNavigator`) live in `:feature:shell`.
 - Navigation 3 entries own screen ViewModels. Load once when an entry opens, and
   collect observable Room/repository state with lifecycle awareness. Refresh
