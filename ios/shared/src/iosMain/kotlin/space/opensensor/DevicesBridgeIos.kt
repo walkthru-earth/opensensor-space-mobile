@@ -11,6 +11,7 @@ import platform.Foundation.NSData
 import platform.Foundation.NSDate
 import platform.Foundation.timeIntervalSince1970
 import space.opensensor.data.history.LatestDays
+import space.opensensor.data.history.LatestReadings
 import space.opensensor.data.history.MetricCatalog
 import space.opensensor.data.local.database.KnownDevice
 import space.opensensor.data.local.database.KnownDeviceDao
@@ -196,6 +197,7 @@ fun devicesBridge(
     forget = forget,
     collect = collect,
     latestDay = { LatestDays.observe(IosArchive.tiers, it, MetricCatalog.shared.observe(it, IosArchive.index)) },
+    newest = { LatestReadings.observe(IosArchive.tiers, it, MetricCatalog.shared.observe(it, IosArchive.index)) },
     forgetPlaces = IosArchive::forgetPlaces,
     thingGone = { HostedPlaceIos.receipts.forget(it) },
     forgetSettings = settingsRepository::forgetSensor,

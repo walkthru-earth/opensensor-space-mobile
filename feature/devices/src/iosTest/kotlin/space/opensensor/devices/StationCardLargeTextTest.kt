@@ -48,7 +48,7 @@ class StationCardLargeTextTest {
     // 2026-11-09 UTC, an unhealthy day so the mood word is one of the longest.
     private val day = LatestDay(startEpochS = 1_794_182_400, mean = 148.9f, coverage = 0.92f, metric = AirMetrics.PM25_CORRECTED)
     private val agoMs = nowEpochMillis() - 45 * 60_000L - 30_000L
-    private val glance = ArchiveGlance(files = 124, lastSyncedMs = agoMs, lastDataUtcNs = 1_794_200_000_000_000_000, lastDay = day)
+    private val glance = ArchiveGlance(files = 124, lastSyncedMs = agoMs, lastDataUtcNs = 1_794_200_000_000_000_000, lastDay = day, newestRead = true)
     private val row = DeviceRow(
         id = "AA:BB:CC:DD:EE:01",
         name = "Balcony sensor in Accra",
@@ -114,7 +114,7 @@ class StationCardLargeTextTest {
 
     @Test
     fun aKnownCardKeepsItsDayLineAndSetupChipWholeAtDoubleText() = runComposeUiTest {
-        show { KnownRow(row.copy(rssi = null, needsSetup = true), DetailLevel.DETAILED, onClick = {}) }
+        show { OwnSensorCard(row.copy(rssi = null, needsSetup = true), DetailLevel.DETAILED, onClick = {}) }
         // The status line with the seen age and the day line that ends with the synced age are both on the card.
         onAllNodes(hasTextMatching(Regex("\\d+\u00A0min\u00A0ago")), useUnmergedTree = true).assertCountEquals(2)
         assertEveryTextFits(minTexts = 4)
@@ -129,7 +129,7 @@ class StationCardLargeTextTest {
 
     @Test
     fun aKnownCardThatIsNearKeepsItsDayLineWholeAtDoubleText() = runComposeUiTest {
-        show { KnownRow(row, DetailLevel.DETAILED, onClick = {}) }
+        show { OwnSensorCard(row, DetailLevel.DETAILED, onClick = {}) }
         onAllNodes(hasTextMatching(Regex("synced \\d+\u00A0min\u00A0ago")), useUnmergedTree = true).assertCountEquals(1)
         assertEveryTextFits(minTexts = 3)
     }
@@ -138,7 +138,7 @@ class StationCardLargeTextTest {
     fun aFailedLinkKeepsItsErrorWordsWholeAtDoubleText() {
         for (nearby in listOf(true, false)) {
             runComposeUiTest {
-                show { if (nearby) NearbyRow(row.copy(failed = true), DetailLevel.DETAILED, onClick = {}) else KnownRow(row.copy(rssi = null, failed = true), DetailLevel.DETAILED, onClick = {}) }
+                show { if (nearby) NearbyRow(row.copy(known = false, needsSetup = true, failed = true), DetailLevel.DETAILED, onClick = {}) else OwnSensorCard(row.copy(rssi = null, failed = true), DetailLevel.DETAILED, onClick = {}) }
                 onAllNodes(hasTextMatching(Regex("^Could not connect")), useUnmergedTree = true).assertCountEquals(1)
                 assertEveryTextFits(minTexts = 3)
             }

@@ -55,7 +55,7 @@ class GivenNameRowTest {
 
     private fun names(nickname: String?): List<String> {
         val row = DeviceRow("AA:BB:CC:DD:EE:01", "OS-1a2b", null, rssi = null, bonded = true, known = true, wifi = null, lastSeenMs = null, archive = null, nickname = nickname)
-        return layouts { KnownRow(row, DetailLevel.SIMPLE, onClick = {}) }.filter { it.text == "OS-1a2b" || it.text == nickname }
+        return layouts { OwnSensorCard(row, DetailLevel.SIMPLE, onClick = {}) }.filter { it.text == "OS-1a2b" || it.text == nickname }
             .onEach { assertFalse(it.didOverflowHeight, it.text) }.map { it.text }
     }
 

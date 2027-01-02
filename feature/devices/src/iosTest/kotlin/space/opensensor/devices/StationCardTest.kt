@@ -85,7 +85,7 @@ class StationCardTest {
 
     @Test
     fun aNearbyCardHasOneTapAndItsTagsWrapAtLargeText() = runComposeUiTest {
-        show(2f) { NearbyRow(row, DetailLevel.SIMPLE, onClick = {}) }
+        show(2f) { NearbyRow(row.copy(known = false, needsSetup = true), DetailLevel.SIMPLE, onClick = {}) }
         assertOneTapAndNoForget()
         assertTextStaysInside()
     }
@@ -98,7 +98,7 @@ class StationCardTest {
         var result: Pair<String, String>? = null
         runComposeUiTest {
             mainClock.autoAdvance = false
-            show(1f) { KnownRow(row.copy(rssi = null, archive = glance), DetailLevel.SIMPLE, onClick = {}) }
+            show(1f) { OwnSensorCard(row.copy(rssi = null, archive = glance), DetailLevel.DETAILED, onClick = {}) }
             val config = onNode(hasText("$value µg", substring = true), useUnmergedTree = true).fetchSemanticsNode().config
             result = config[SemanticsProperties.Text].joinToString() to config[SemanticsProperties.ContentDescription].joinToString()
         }
@@ -127,7 +127,7 @@ class StationCardTest {
 
     @Test
     fun aKnownCardHasOneTapAndItsTagWrapsAtLargeText() = runComposeUiTest {
-        show(2f) { KnownRow(row.copy(rssi = null), DetailLevel.SIMPLE, onClick = {}) }
+        show(2f) { OwnSensorCard(row.copy(rssi = null), DetailLevel.DETAILED, onClick = {}) }
         assertOneTapAndNoForget()
         assertTextStaysInside()
     }

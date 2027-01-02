@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import space.opensensor.data.DeviceMessage
 import space.opensensor.data.history.LatestDay
 import space.opensensor.data.history.LatestDays
+import space.opensensor.data.history.LatestReading
 import space.opensensor.data.readsFileList
 
 /**
@@ -73,7 +74,9 @@ data class ActiveLink(
 /**
  * What the archive on this phone says about one thing, never a live link. [lastDay] is the last UTC
  * day with valid readings of its main metric, from the day tiers ([LatestDays]). For air that metric
- * is the EPA corrected PM2.5 or the raw sensor value, so the line labels which.
+ * is the EPA corrected PM2.5 or the raw sensor value, so the line labels which. [newest] is the last 15 minutes
+ * with a reading, the number of the card, the same one the map shows. [newestRead] is false until the
+ * archive was asked for it, so nobody is told that there is none too early.
  */
 @Immutable
 data class ArchiveGlance(
@@ -81,6 +84,8 @@ data class ArchiveGlance(
     val lastSyncedMs: Long?,
     val lastDataUtcNs: Long?,
     val lastDay: LatestDay? = null,
+    val newest: LatestReading? = null,
+    val newestRead: Boolean = false,
 )
 
 /** Why the last scan stopped early. */
