@@ -69,5 +69,6 @@ class ArabicStationCardTest {
         assertTrue(line.count { it == '،' } >= 3, line)
         assertFalse(',' in line, line)
         assertEquals(1, line.split("7").size - 1, line)
+        assertTrue("متوسط 2 يناير" in line, "the number of a day says that it is an average: $line")
     }
 }

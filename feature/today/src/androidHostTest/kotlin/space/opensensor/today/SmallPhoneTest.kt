@@ -12,6 +12,7 @@ import space.opensensor.designsystem.OpenSensorTheme
 import space.opensensor.settings.DetailLevel
 import space.opensensor.uitest.Phone
 import space.opensensor.uitest.PhonePage
+import space.opensensor.uitest.SidePhones
 import space.opensensor.uitest.SmallPhones
 import space.opensensor.units.UnitFormatter
 import kotlin.test.assertEquals
@@ -33,7 +34,7 @@ class SmallPhoneTest {
     /** The sensor name too, which has to share its bar with the way to connect again. */
     @Test
     fun noTextRunsOverAnEdge() {
-        for (phone in SmallPhones) page(phone).use { assertEquals(emptySet(), it.cutTextsOfThePage(), "$phone") }
+        for (phone in SmallPhones + SidePhones) page(phone).use { assertEquals(emptySet(), it.cutTextsOfThePage(), "$phone") }
     }
 
     /** Seven words in English and six in Arabic, which stood one under the other beside the mood. */

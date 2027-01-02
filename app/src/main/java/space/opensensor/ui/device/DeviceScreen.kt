@@ -25,9 +25,9 @@ import space.opensensor.data.ble.BleConnectionFailure
 import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.CardGap
 import space.opensensor.designsystem.ReconnectAction
-import space.opensensor.designsystem.ScreenPadding
 import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.headingSemantics
+import space.opensensor.designsystem.pageSides
 import space.opensensor.device.DeviceConfigAction
 import space.opensensor.device.DeviceConfigUiState
 import space.opensensor.device.FollowPointer
@@ -126,14 +126,14 @@ fun DeviceScreen(
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
             if (state.thing.showsBanner) {
-                Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                Box(Modifier.pageSides().padding(vertical = 4.dp)) {
                     ConnectionBanner(state.connection, technical = state.detailLevel.developer, heldInBackground = state.heldInBackground)
                 }
             }
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, top = 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
+                contentPadding = PaddingValues(start = pageSides(), end = pageSides(), top = 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(CardGap),
             ) {
                 // It needs no link, so it is there when the sensor is away.

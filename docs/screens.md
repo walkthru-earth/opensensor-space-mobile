@@ -306,7 +306,8 @@ palette `sensing`. `BrandTokensTest` pins every value and checks text contrast o
 - **Shape and components.** One content card radius, 32 dp (`CardShape`, used by `BrandCard`,
   tones Plain, Soft, Hero and Alert). Every content card on every screen is a `BrandCard` or
   wraps one (`SectionCard` adds an eyebrow title), list rows included. Screen lists pad their
-  sides by `ScreenPadding` (16 dp) and space their cards by `CardGap` (12 dp). File names,
+  sides by `pageSides()`, 16 dp on an upright phone. On a tablet, in a wide browser and on a phone on its side it keeps
+  the cards in the middle, at most 720 dp wide with that padding (`PageWidth`). Only Debug uses the whole width, for its raw lines. They space their cards by `CardGap` (12 dp). File names,
   endpoints and logs use the theme's `mono()` style. `ThemeLintTest` in `:ui:strings` fails on a
   raw card radius, `RoundedCornerShape`, `FontFamily`, `sp` size or `Color(0x` literal in a
   screen, and on a screen list without the two tokens, with a short allowlist for map swatches,
@@ -482,7 +483,7 @@ The Station page of one sensor, shared by both apps.
 - **Today so far** is the weighted average of the local day with its coverage, from the hourly tier. It
   takes corrected PM2.5, then raw, then the raw PM2.5 of another sensor. A thing that is not air averages
   its first primary column. The card names the metric it averages. Without a set clock it says that no timed readings are there yet and that the
-  phone sets the clock. Detailed adds the readings since midnight.
+  phone sets the clock. The average is the largest text. Below it, small, stands how much of the day so far has readings. Detailed adds the readings since midnight.
 - **Smart Sync** checks clock quality, synchronizes UTC by itself, downloads and verifies missing files.
   When readings cannot be placed in time, Simple says "Some readings have no time yet" and Detailed gives
   their count. When all have a place, Detailed gives the count of those placed by an estimate, if any.
@@ -570,6 +571,7 @@ needs no link.
 - A day whose recording is missing on the phone keeps its averages. It waits until the recording is back or
   the sensor no longer lists it ([When a day is rebuilt](history-pipeline.md#when-a-day-is-rebuilt)).
 - The page says it is loading until the metric it opens on is there.
+- A day says how much of it has readings once, below its ring. Week, Month and Year say it in the head of the chart and in the figures below.
 - The header names the sensor. In the History of the whole phone the chips do that.
 - Earlier authenticated things of the sensor can be chosen when there is more than one.
 - Day and Week add a **Track** card when the rows reported a fix or name more than one cell. It is a still

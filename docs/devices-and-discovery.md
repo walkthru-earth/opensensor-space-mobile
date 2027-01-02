@@ -235,7 +235,8 @@ an info button.
   hazy" under "76 days ago", with no line of advice, and the other sheets start with "Data to 8 Oct, 76 days ago". "Latest day" and
   "7 days" become the days themselves, "8 Oct" and "7 days to 8 Oct", on the charts, under the mood blocks and in what the time pill
   says to a screen reader. An area that stopped earlier than the feed goes by its own day. The colours of the map, the legend and the
-  names of the moods in lists stay, as they name a colour and not a day.
+  names of the moods in lists stay, as they name a colour and not a day. The OpenAQ data lags by about 72 hours, so it is
+  told in the past also while the feed runs well. That is meant so, as air of 3 days ago is not the air of now.
 - **Cell styles.** Filled with the scale colour, the fixed step colour of the cell mean
   (`StepScale.colorOf`) for a property with a step scale, the percentile ramp for the rest. A stale cell is
   drawn at 40 percent opacity. In a daily feed that is a cell whose newest day is older than the day
