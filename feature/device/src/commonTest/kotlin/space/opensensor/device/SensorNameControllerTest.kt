@@ -90,6 +90,20 @@ class SensorNameControllerTest {
         assertEquals(listOf<String?>("Bedroom"), stored)
     }
 
+    /** Somebody clears the field to type another name, changes their mind and goes back. Only *Save name* takes a name away. */
+    @Test
+    fun anEmptiedFieldTakesNoNameAwayWhenThePageIsLeft() = runTest(UnconfinedTestDispatcher()) {
+        saved.value = "Kitchen"
+        left(typed = "")
+        left(typed = "  ")
+        assertEquals(emptyList(), stored)
+        assertEquals("Kitchen", saved.value)
+        val naming = naming()
+        naming.edit("  ")
+        naming.save()
+        assertEquals(listOf<String?>(null), stored)
+    }
+
     @Test
     fun aSensorThatLeavesThePhoneTakesItsTypedNameAlong() = runTest(UnconfinedTestDispatcher()) {
         left(typed = "Bedroom", drop = true)

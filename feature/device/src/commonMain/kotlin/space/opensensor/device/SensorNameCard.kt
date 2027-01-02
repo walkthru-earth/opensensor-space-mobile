@@ -66,9 +66,11 @@ class SensorNameController(private val scope: CoroutineScope, saved: Flow<String
 
     /**
      * The page is gone, and [scope] outlives it. A name that was typed and not saved is kept, as on the last page of setup.
-     * One that is too long is not.
+     * One that is too long is not. An emptied field changes nothing, since only a tap on save takes a name away.
      */
-    fun leave(scope: CoroutineScope) = save(scope)
+    fun leave(scope: CoroutineScope) {
+        if (state.value.draft.isNotBlank()) save(scope)
+    }
 
     /** Lets go of what was typed, for a sensor that leaves this phone. */
     fun drop() {
