@@ -201,8 +201,10 @@ data class DeviceConfigUiState(
      * typed. So here only the Developer level has it, and a sensor whose key a person has to type, as it has a place or had one.
      */
     val offeredPresets: List<UploadPreset> get() {
-        val typed = level.developer || UploadPreset.atWalkthru(upload.stored) || upload.form?.preset == UploadPreset.HOSTED || place.step == PlaceStep.ENDED || place.step == PlaceStep.NEEDS_NEW_KEY
-        return UploadPreset.offered(upload.thing).filter { it != UploadPreset.HOSTED || typed }
+        val typed = level.developer || UploadPreset.atWalkthru(upload.stored) || upload.form?.preset == UploadPreset.HOSTED
+        // With a step the desk gives the key itself. These two need one from a maintainer.
+        val byDesk = place.step != null && place.step != PlaceStep.ENDED && place.step != PlaceStep.NEEDS_NEW_KEY
+        return UploadPreset.offered(upload.thing).filter { it != UploadPreset.HOSTED || typed || !byDesk }
     }
 
     /** Why the form does not offer the place that Walkthru.Earth runs at source.coop, null when it does. */

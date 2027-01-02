@@ -249,11 +249,11 @@ class PlaceBlockTest {
 
     @Test
     @Config(qualifiers = "en-rUS-w411dp-h1400dp-xhdpi")
-    fun theFormOfOnesOwnStoreHidesItAndALostLinkDoesNot() {
+    fun neitherAFormOnTheOtherPageNorALostLinkHidesIt() {
         val title = "A place for your sensor"
         val open = state(PlaceStep.OFFER)
         drawn(open) { assertTrue(title in it.words()) }
-        drawn(open.copy(upload = open.upload.copy(form = UploadForm(null, null)))) { assertFalse(title in it.words()) }
+        drawn(open.copy(upload = open.upload.copy(form = UploadForm(null, null)))) { assertTrue(title in it.words()) }
         drawn(state(PlaceStep.NEEDS_BLUETOOTH, upload = DeviceUploadState())) { assertTrue(title in it.words()) }
         assertTrue(DeviceSection.Upload in state(PlaceStep.NEEDS_BLUETOOTH, upload = DeviceUploadState()).sections)
         assertFalse(DeviceSection.Upload in state(null, upload = DeviceUploadState()).sections)

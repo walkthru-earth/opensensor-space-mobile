@@ -265,7 +265,7 @@
     <string name="upload_store_used">This sensor already sent files to the store “%1$s”. One sensor id is never in both stores, so for the other one it needs a new id. Only a factory reset over the USB port gives it one. That also deletes its settings, Wi-Fi and pairing. The files on its card stay.</string>
     <string name="upload_store_new_id">How to reset the sensor</string>
     <string name="upload_store_other">These values lead to the other store, so they cannot be saved on this sensor.</string>
-    <string name="upload_store_stored_other">The sensor is set up for the store “%1$s” now, and it belongs to the other one. This phone starts no upload and no test there. If Upload files is on, turn it off. Change storage brings it back to its own store.</string>
+    <string name="upload_store_stored_other">The sensor is set up for the store “%1$s” now, and it belongs to the other one. This phone starts no upload and no test there. If upload is on, turn it off. Change storage in Details of the upload brings it back to its own store.</string>
     <string name="upload_hosted_needs_update">This sensor needs a software update first</string>
     <string name="upload_hosted_mobility_unknown">The app could not read whether this sensor is set to Fixed or Moving</string>
     <string name="upload_hosted_no_receiver">This sensor is set to Moving and has no GPS, so its files would carry no location. This place is for it only when it is set to Fixed.</string>
@@ -474,6 +474,7 @@
     <string name="share_name_ask">Which name may people see?</string>
     <string name="share_name_field">Public name</string>
     <string name="share_name_advice">It can be made up, and that is best. It stays public for good.</string>
+    <string name="share_name_same">The card %1$s calls it %2$s.</string>
     <string name="share_name_change">Change the name</string>
     <string name="share_name_failed">The name was not saved. Try again.</string>
     <string name="share_also">People see this too</string>
@@ -486,6 +487,8 @@
     <string name="share_on_title">Sharing is on</string>
     <string name="share_public_title">Your sensor is public</string>
     <string name="share_off_title">Sharing is off</string>
+    <string name="share_off_note">Nothing new goes up. What is public already stays public.</string>
+    <string name="share_look">See how it goes</string>
     <string name="share_list_note">The public list is made once a day, so it can take until tomorrow before this sensor is there. At first it is called New sensor %1$s there. The details behind it show your name.</string>
     <string name="share_list_open">See the public list</string>
     <string name="share_stop">Stop sharing</string>
@@ -540,8 +543,8 @@
     <string name="trips_agreed">Trips count from %2$s. Nobody should carry the sensor before %3$s, as its files still say where it stood. Until then you can close the app. After that, set it to Moving here. Files made while Moving before %2$s never go up, but the phone can copy them.</string>
     <string name="trips_move">Set to Moving now</string>
     <string name="trips_setting">Setting the sensor to Moving. Stay near it.</string>
-    <string name="trips_on">The sensor is set to Moving and upload is on. Each file goes up 24 to 48 hours after it was made, or later. To stop, turn off Upload files above. Setting it to Fixed is not enough, as trips that wait on the card still go up. To end your yes, write to %1$s.</string>
-    <string name="trips_fixed">The sensor is set to Fixed again and upload is on. Trips that wait on its card still go up. To stop that, turn off Upload files above. Your yes still counts until you write to %1$s.</string>
+    <string name="trips_on">The sensor is set to Moving and upload is on. Each file goes up 24 to 48 hours after it was made, or later. To stop, tap Stop sharing above. Setting it to Fixed is not enough, as trips that wait on the card still go up. To end your yes, write to %1$s.</string>
+    <string name="trips_fixed">The sensor is set to Fixed again and upload is on. Trips that wait on its card still go up. To stop that, tap Stop sharing above. Your yes still counts until you write to %1$s.</string>
     <string name="trips_fixed_off">The sensor is set to Fixed again and upload is off, so no trip goes up. Your yes still counts until you write to %1$s.</string>
     <string name="trips_off">The sensor is set to Moving and upload is off, so no trip goes up. Trips count from %2$s. Files made while Moving before that never go up, but the phone can copy them. You can turn upload on here from %3$s.</string>
     <string name="trips_off_ready">The sensor is set to Moving and upload is off, so no trip goes up. Trips count since %2$s. Files made while Moving before that never go up, but the phone can copy them. Turn upload on here when you want the others to go up.</string>

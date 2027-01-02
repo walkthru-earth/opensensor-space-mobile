@@ -12,6 +12,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowChoreographer
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.history.Metrics
 import space.opensensor.data.protocol.DeviceInfo
@@ -31,8 +32,11 @@ class FollowUploadTest {
         val state = DeviceConfigUiState(
             DeviceConfigSnapshot(connection = ConnectionState.Ready(247), info = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5")),
             upload = DeviceUploadState(supported = true),
-            uploadPage = UploadPage.SHARE,
+            uploadPage = UploadPage.STORAGE,
         )
+        // Frames come with the time that [settle] lets pass. Else a page with a bar that moves never rests.
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         activity.get().setContent {
             OpenSensorTheme {

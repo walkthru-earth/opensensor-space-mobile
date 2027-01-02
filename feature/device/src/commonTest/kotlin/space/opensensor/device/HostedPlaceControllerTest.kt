@@ -43,6 +43,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -184,6 +185,21 @@ class HostedPlaceControllerTest {
         assertEquals(DeskState.CLOSED, c.state.value.place.shut)
         assertEquals(emptyList(), desk.asked)
         assertEquals(emptyMap(), tries)
+    }
+
+    /** An open storage form keeps every key away, so the tap that goes on closes it. */
+    @Test
+    fun aStorageFormLeftOpenDoesNotStopTheWay() = runTest {
+        val source = source()
+        val c = opened(source)
+        c.openUploadForm()
+        assertNotNull(c.state.value.upload.form)
+        assertEquals(PlaceStep.OFFER, c.step)
+        c.page()
+        c.placeInFront(true)
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.ON, c.step)
+        assertNull(c.state.value.upload.form)
     }
 
     @Test

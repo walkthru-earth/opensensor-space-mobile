@@ -415,13 +415,17 @@ class DeviceConfigController(
         stores.pick(place)
     }
 
+    // A storage form that is still open keeps every key away ([DeviceUploadController.givePlace]), so a tap that goes on with a place closes it.
+
     /** Opens the page of the desk in the browser of the phone ([HostedPlaceController.openPage]). */
     fun openPlacePage(language: PlaceLanguage, open: (link: String) -> Boolean) {
+        upload.close()
         hosted?.openPage(language, open)
     }
 
     /** Asks the desk for the key, or sends the key that is here to the board. */
     fun goOnWithPlace() {
+        upload.close()
         hosted?.goOn()
     }
 
@@ -433,16 +437,19 @@ class DeviceConfigController(
 
     /** Opens the page with the notice for a sensor that moves ([TripsController.openPage]). */
     fun openTripsPage(language: PlaceLanguage, open: (link: String) -> Boolean) {
+        upload.close()
         trips?.openPage(language, open)
     }
 
     /** Asks from when on trips count, and gives the sensor its place first when it has none. */
     fun goOnWithTrips() {
+        upload.close()
         trips?.goOn()
     }
 
     /** Sets the sensor to Moving, once its trips count. */
     fun startTrips() {
+        upload.close()
         trips?.move()
     }
 

@@ -65,14 +65,17 @@ import space.opensensor.device.resources.share_details
 import space.opensensor.device.resources.share_internet_off
 import space.opensensor.device.resources.share_list_note
 import space.opensensor.device.resources.share_list_open
+import space.opensensor.device.resources.share_look
 import space.opensensor.device.resources.share_looking
 import space.opensensor.device.resources.share_name_advice
 import space.opensensor.device.resources.share_name_ask
 import space.opensensor.device.resources.share_name_change
 import space.opensensor.device.resources.share_name_failed
 import space.opensensor.device.resources.share_name_field
+import space.opensensor.device.resources.share_name_same
 import space.opensensor.device.resources.share_needs_name
 import space.opensensor.device.resources.share_no_answer
+import space.opensensor.device.resources.share_off_note
 import space.opensensor.device.resources.share_off_title
 import space.opensensor.device.resources.share_on_title
 import space.opensensor.device.resources.share_own_page
@@ -82,8 +85,10 @@ import space.opensensor.device.resources.share_stop
 import space.opensensor.device.resources.share_title
 import space.opensensor.device.resources.share_waiting_title
 import space.opensensor.device.resources.site_not_confirmed
+import space.opensensor.device.resources.site_title
 import space.opensensor.device.resources.upload_explain
 import space.opensensor.device.resources.upload_gap_effect
+import space.opensensor.device.resources.upload_hosted_guide
 import space.opensensor.device.resources.upload_hosted_mobility_unknown
 import space.opensensor.device.resources.upload_hosted_needs_update
 import space.opensensor.device.resources.upload_key_advice
@@ -91,6 +96,7 @@ import space.opensensor.device.resources.upload_keys_on_ble
 import space.opensensor.device.resources.upload_moving_note
 import space.opensensor.device.resources.upload_read_failed
 import space.opensensor.device.resources.upload_result_on
+import space.opensensor.device.resources.upload_retry
 import space.opensensor.device.resources.upload_stale
 import space.opensensor.device.resources.upload_state_off
 import space.opensensor.device.resources.upload_state_stopped
@@ -209,8 +215,9 @@ internal fun UploadEntryCard(state: DeviceConfigUiState, onAction: (DeviceConfig
             !read && upload.shown -> WarningNote(stringResource(Res.string.upload_read_failed))
             upload.stored?.hasTarget == true -> {
                 val words = when {
-                    !upload.switchOn -> Res.string.upload_state_off
+                    !upload.switchOn -> if (state.sharesHere) Res.string.share_off_title else Res.string.upload_state_off
                     upload.status?.state == UploadState.STOPPED -> Res.string.upload_state_stopped
+                    state.sharesHere -> Res.string.share_on_title
                     else -> Res.string.upload_result_on
                 }
                 BodyText(stringResource(words))
@@ -225,7 +232,7 @@ internal fun UploadEntryCard(state: DeviceConfigUiState, onAction: (DeviceConfig
                 !read && state.place.step == null && state.trips.step == null -> OutlinePillButton(stringResource(Res.string.share_details), storage)
                 state.hasOwnStorage -> OutlinePillButton(stringResource(Res.string.share_own_page), storage)
                 else -> {
-                    PillButton(stringResource(Res.string.share_title), onClick = { onAction(DeviceConfigAction.OpenUploadPage(UploadPage.SHARE)) }, arrow = false)
+                    PillButton(stringResource(if (state.sharesHere) Res.string.share_look else Res.string.share_title), onClick = { onAction(DeviceConfigAction.OpenUploadPage(UploadPage.SHARE)) }, arrow = false)
                     if (!state.sharesHere) OutlinePillButton(stringResource(Res.string.share_own_storage), storage)
                 }
             }
@@ -311,7 +318,12 @@ internal fun ShareCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction
                 ShareView.NOT_FOR_THIS -> Said(Res.string.place_not_for_this)
                 ShareView.INTERNET_OFF -> Said(Res.string.share_internet_off)
                 ShareView.NO_ANSWER -> Said(Res.string.share_no_answer)
-                ShareView.CLOSED -> Said(Res.string.share_closed)
+                ShareView.CLOSED -> {
+                    Said(Res.string.share_closed)
+                    // A maintainer can still give a key, which the owner enters on the page of the storage.
+                    val uriHandler = LocalUriHandler.current
+                    TextButton(onClick = { runCatching { uriHandler.openUri(state.store.guide) } }) { Text(stringResource(Res.string.upload_hosted_guide)) }
+                }
                 ShareView.NAME -> NameForm(state, onAction)
                 ShareView.NAME_NOT_READ -> SiteReadFailed(state, onAction)
                 ShareView.WAY -> if (state.place.step == PlaceStep.OFFER && name != null) NameLines(state, name, renames, { renames = true }, onAction)
@@ -351,6 +363,7 @@ private fun NameForm(state: DeviceConfigUiState, onAction: (DeviceConfigAction) 
     BodyText(stringResource(Res.string.share_name_ask), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
     SiteTextField(SiteField.PROVIDER, typed, site.problems[SiteField.PROVIDER], enabled = state.canEdit && !site.working, pointed = false, onAction, label = Res.string.share_name_field)
     InfoNote(stringResource(Res.string.share_name_advice))
+    InfoNote(stringResource(Res.string.share_name_same, stringResource(Res.string.site_title), stringResource(labelOf(SiteField.PROVIDER))))
     if (site.working) LinearProgressIndicator()
     PillButton(
         stringResource(Res.string.place_go_on),
@@ -397,8 +410,11 @@ private fun SharedLines(state: DeviceConfigUiState, onAction: (DeviceConfigActio
         WarningNote(stringResource(Res.string.upload_stale))
         OutlinePillButton(stringResource(SharedRes.string.action_try_again), onClick = { onAction(DeviceConfigAction.UploadRetryRead) }, enabled = state.ready && !busy)
     }
-    if (shared != Shared.OFF) {
+    if (shared == Shared.OFF) {
+        BodyText(stringResource(Res.string.share_off_note))
+    } else {
         UploadStatusLine(upload)
+        upload.status?.let { UploadProblemLines(it, UploadPreset.atGateway(upload.stored), HostedPlace.of(upload.stored) == HostedPlace.DEVELOPMENT, state.level.developer) }
         upload.status?.lastOk?.takeIf { shared != Shared.WAITING }?.let { LastUploadLine(it) }
     }
     MovingNote(state)
@@ -418,6 +434,13 @@ private fun SharedLines(state: DeviceConfigUiState, onAction: (DeviceConfigActio
                 enabled = state.canEdit && !busy && !upload.stale && !state.unplacedAtGateway && state.storedAtOtherStore == null,
             )
         } else {
+            if (upload.status?.state == UploadState.STOPPED) {
+                OutlinePillButton(
+                    stringResource(Res.string.upload_retry),
+                    onClick = { onAction(DeviceConfigAction.UploadRetry) },
+                    enabled = state.canEdit && !busy && !upload.stale && !state.unplacedAtGateway && state.storedAtOtherStore == null,
+                )
+            }
             // It goes out in any case, also while a test runs or the card is stale.
             OutlinePillButton(stringResource(Res.string.share_stop), onClick = { onAction(DeviceConfigAction.UploadOn(false)) }, enabled = state.canEdit && !upload.working)
         }

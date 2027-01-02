@@ -731,7 +731,7 @@ a board and keep its settings.
 
 The **Cloud upload** card of the settings says whether upload is on and has two buttons, *Share with everybody* and *I have my own
 storage* (`UploadEntryCard`). Each opens a page over the settings, with the same controller, so a key on its way is never lost
-(`UploadPageScreen`, `DeviceConfigUiState.uploadPage`). A sensor with a storage of its owner has that button alone. For a sensor set to Moving
+(`UploadPageScreen`, `DeviceConfigUiState.uploadPage`). A sensor with a storage of its owner has that button alone. One that shares has *See how it goes*. For a sensor set to Moving
 the card also says what its files show.
 
 *Share with everybody* (`ShareCard`, `ShareView`) has one thing at a time.
@@ -740,9 +740,9 @@ the card also says what its files show.
    has to confirm it before the page in the browser is offered. A name that is there already shows, with everything else of the site that becomes public.
 2. **The way to a place**, with the steps and words of `PlaceBlock` and `TripsBlock` below.
 3. **The end.** *Waiting for the first data*, and *Your sensor is public* once this phone saw that a file went up. *Sharing is on* when it cannot tell. Then the last
-   upload, *See the public list* and *Stop sharing*. It says that the list is made once a day and that the sensor has a neutral name there at first. It promises no map.
+   upload, *See the public list* and *Stop sharing*. A stopped upload shows its last problem and *Try again now* here too. *Sharing is off* says that what is public stays public. It says that the list is made once a day and that the sensor has a neutral name there at first. It promises no map.
 
-While no place is given the page says why, that sharing is not open yet, that there is no answer, that *Show public sensors* is off, or what the sensor needs.
+While no place is given the page says why, that sharing is not open yet, with the link on how to ask for a key by hand, that there is no answer, that *Show public sensors* is off, or what the sensor needs.
 The storage of the owner stays one tap away. *Details of the upload* has the whole card below for a sensor that shares.
 
 ### Cloud upload card
@@ -765,8 +765,8 @@ This is the page behind *I have my own storage* and *Details of the upload* (`Cl
   reason, and a site save reads page 11 again.
 - **Storage.** *Set up storage* or *Change storage* starts with a provider (`UploadPreset`), which fills the store
   values and links its guide. Values are checked as typed (`UploadRules`) and never trimmed.
-- **Hosted by source.coop via Walkthru.Earth** (`UploadPreset.HOSTED`) is for an owner without a store who got a key by hand. The list has it at the Developer level, and at each level for a sensor
-  that has a place or needs a new key for one (`DeviceConfigUiState.offeredPresets`). Everybody else takes *Share with everybody*. The app fills in every value,
+- **Hosted by source.coop via Walkthru.Earth** (`UploadPreset.HOSTED`) is for an owner without a store who got a key by hand. The list leaves it out
+  only below Developer and while the desk offers its page for this sensor (`DeviceConfigUiState.offeredPresets`), as nobody needs to type a key then. The app fills in every value,
   so the form shows them and takes the secret access key only. At the Developer level a list above them chooses between the public network and the
   store for tests (`StorePicker`), and it is off with the reason for a sensor that already sent a file to one of them. Each level sees a note while it is the store for tests, also while the form is open for another provider, and below Developer one on how to leave it. For a sensor that another phone set up for the store it does not
   belong to, the card says so and turning on, *Test upload* and the retry are off. The question before upload
@@ -781,8 +781,8 @@ This is the page behind *I have my own storage* and *Details of the upload* (`Cl
 - **A place with nothing typed** (`PlaceBlock`). For a sensor set to Fixed with a location and no
   store, while the desk of Walkthru.Earth is open, *Share with everybody* has *Open the page* once there is a name. At the Developer level the list of the two stores shows there too, also while the desk is closed. After that it
   shows one sentence for each step and each problem, with the button that goes on from there, and a screen reader says each new one. It shows the last
-  four characters of the Thing UUID to compare with the page, and never the link, the receipt or the key. It is hidden
-  while the storage form is open and stays when the link is lost. Coming back to the app goes on by itself. At the end it
+  four characters of the Thing UUID to compare with the page, and never the link, the receipt or the key. It stays
+  while a storage form is open on the other page, and the tap that goes on closes that form, as no key goes out beside one. It also stays when the link is lost. Coming back to the app goes on by itself. At the end it
   says that upload is on, that files already on the sensor go up too, and that *Stop sharing* turns it off. [The steps and the
   rules](devices-and-discovery.md#a-place-with-nothing-typed).
 - **Public trips with nothing typed** (`TripsBlock`). For a sensor with a GNSS receiver, at the store for tests. It works as the block above, with

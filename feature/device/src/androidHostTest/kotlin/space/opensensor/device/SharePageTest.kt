@@ -22,6 +22,9 @@ import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.S3Target
 import space.opensensor.data.protocol.ThingMobility
 import space.opensensor.data.protocol.UploadDraft
+import space.opensensor.data.protocol.UploadError
+import space.opensensor.data.protocol.UploadKind
+import space.opensensor.data.protocol.UploadState
 import space.opensensor.data.protocol.UploadStatus
 import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.designsystem.OpenSensorTheme
@@ -191,11 +194,51 @@ class SharePageTest {
             assertTrue("Upload is on" in card.words())
             card.press("My own storage")
         }
-        entry(state(shares)).use { card -> assertTrue("Share with everybody" in card.words() && "I have my own storage" !in card.words()) }
+        entry(state(shares)).use { card ->
+            assertTrue("Sharing is on" in card.words() && "I have my own storage" !in card.words(), "${card.words()}")
+            assertFalse("Share with everybody" in card.words(), "it shares already")
+            card.press("See how it goes")
+            assertEquals(DeviceConfigAction.OpenUploadPage(UploadPage.SHARE), tapped)
+        }
         // A moving sensor that uploads says what its files show, also before the page is open.
         entry(state(own, mobility = ThingMobility.MOVING)).use { card -> assertTrue(card.words().any { "where a person was" in it }) }
         assertEquals(UploadPage.STORAGE, state(own).pageOfUpload)
         assertEquals(UploadPage.SHARE, state(shares).pageOfUpload)
+    }
+
+    /** Somebody who looked at the storage form and came back still has the way to share. */
+    @Test
+    fun aStorageFormThatIsStillOpenHidesNoStep() {
+        val name = ThingSite(provider = "Our street")
+        fun DeviceConfigUiState.withForm() = copy(upload = upload.copy(form = UploadForm(UploadPreset.AWS, UploadDraft(kind = UploadKind.S3))))
+        assertTrue("Open the page" in words(state(place = offer, site = name).withForm()))
+        val trips = state(shares, site = name, mobility = ThingMobility.MOVING).withForm().copy(trips = TripsState(PlaceStep.TRIPS_ON))
+        assertTrue(words(trips).any { "To stop, tap Stop sharing above." in it })
+    }
+
+    /** What is public stays public, and nobody may think that the button takes it back. */
+    @Test
+    fun stoppedSharingSaysThatPublicFilesStay() {
+        val note = "Nothing new goes up. What is public already stays public."
+        val name = ThingSite(provider = "Our street")
+        assertTrue(note in words(state(shares.copy(on = false), site = name, used = HostedPlace.PRODUCTION)))
+        assertFalse(note in words(state(shares, site = name, used = HostedPlace.PRODUCTION)))
+    }
+
+    @Test
+    fun aStoppedUploadSaysWhyAndCanGoOnHere() {
+        val stopped = UploadStatus(state = UploadState.STOPPED, err = UploadError.AUTH, code = "AccessDenied", collection = CollectionState.OK, lastOk = 1)
+        page(state(shares, site = ThingSite(provider = "Our street"), used = HostedPlace.PRODUCTION, status = stopped)).use { page ->
+            assertTrue("Last problem" in page.words(), "${page.words()}")
+            page.press("Try again now")
+        }
+        assertEquals(DeviceConfigAction.UploadRetry, tapped)
+    }
+
+    @Test
+    fun aKeyGivenByHandHasAWayWhileSharingIsClosed() {
+        val closed = words(state(place = HostedPlaceState(open = true, shut = DeskState.CLOSED)))
+        assertTrue("How to ask for a place and a key" in closed, "$closed")
     }
 
     /** Everything of the card of a sensor that shares is one tap away. */
@@ -208,10 +251,12 @@ class SharePageTest {
     }
 
     @Test
-    fun theProviderListHasTheHostedPlaceOnlyForWhoTypesItsKey() {
+    fun theProviderListLeavesOutTheHostedPlaceOnlyWhileThePageOffersOne() {
         fun hosted(state: DeviceConfigUiState) = UploadPreset.HOSTED in state.offeredPresets
-        assertFalse(hosted(state()))
-        assertTrue(hosted(state().copy(level = space.opensensor.settings.DetailLevel.DEVELOPER)))
+        assertFalse(hosted(state(place = offer)))
+        assertTrue(hosted(state()), "a key can come by mail")
+        assertTrue(hosted(state(place = HostedPlaceState(open = true, shut = DeskState.CLOSED))))
+        assertTrue(hosted(state(place = offer).copy(level = space.opensensor.settings.DetailLevel.DEVELOPER)))
         assertTrue(hosted(state(shares)), "a maintainer gives it a new key")
         assertTrue(hosted(state(place = HostedPlaceState(PlaceStep.NEEDS_NEW_KEY))))
     }
@@ -246,9 +291,12 @@ class SharePageTest {
             "offer" to state(place = offer, site = name),
             "waits" to state(shares, site = name),
             "public" to state(shares, site = name, used = HostedPlace.PRODUCTION),
+            "off" to state(shares.copy(on = false), site = name, used = HostedPlace.PRODUCTION),
+            "stopped" to state(shares, site = name, used = HostedPlace.PRODUCTION, status = UploadStatus(state = UploadState.STOPPED, err = UploadError.AUTH, code = "AccessDenied", collection = CollectionState.OK, lastOk = 1)),
         )
         for (phone in SmallPhones) {
             for ((what, state) in pages) page(state, phone).use { assertEquals(emptySet<String>(), it.cutTextsOfThePage(), "$what, $phone") }
+            entry(state(shares), phone).use { assertEquals(emptyList<String>(), it.cutTexts(), "$phone") }
             entry(state(), phone).use { assertEquals(emptyList<String>(), it.cutTexts(), "$phone") }
         }
     }

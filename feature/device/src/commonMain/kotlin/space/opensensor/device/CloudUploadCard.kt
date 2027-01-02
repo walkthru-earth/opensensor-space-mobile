@@ -258,10 +258,10 @@ import space.opensensor.strings.resources.Res as SharedRes
 
 /** Said for as long as it may upload, since the sensor does not record which consent text the owner read. */
 @Composable
-internal fun MovingNote(state: DeviceConfigUiState) {
+internal fun MovingNote(state: DeviceConfigUiState, inForm: Boolean = false) {
     when {
         // The open form gives this reason itself.
-        state.unplacedAtGateway -> if (state.upload.form == null) WarningNote(stringResource(refusalText(HostedRefusal.NO_RECEIVER)))
+        state.unplacedAtGateway -> if (!inForm) WarningNote(stringResource(refusalText(HostedRefusal.NO_RECEIVER)))
         // With a yes to public trips the card says below what it means, and nobody has to ask first.
         state.movingAtGateway && !state.trips.agreed -> WarningNote(stringResource(Res.string.upload_moving_hosted_note))
         state.mayUploadATrack -> WarningNote(stringResource(Res.string.upload_moving_note))
@@ -287,7 +287,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
         UploadCardHeader()
         if (upload.supported != true) {
             WarningNote(stringResource(Res.string.upload_read_failed))
-            MovingNote(state)
+            MovingNote(state, inForm = state.upload.form != null)
             Spacer(Modifier.height(8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinePillButton(stringResource(SharedRes.string.action_try_again), onClick = { onAction(DeviceConfigAction.UploadRetryRead) }, enabled = state.ready && !busy)
@@ -311,7 +311,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             Spacer(Modifier.height(8.dp))
             OutlinePillButton(stringResource(SharedRes.string.action_try_again), onClick = { onAction(DeviceConfigAction.UploadRetryRead) }, enabled = state.ready && !busy)
         }
-        MovingNote(state)
+        MovingNote(state, inForm = state.upload.form != null)
         val gap = upload.gapWhileOn
         gap?.let {
             CollectionGapNote(it, canFix = state.ready) { onAction(DeviceConfigAction.FixCollection(it)) }
@@ -343,15 +343,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             if (st.state == UploadState.UPLOADING) waitText(st)?.let { InfoNote(it) }
             if (state.level.detailed) st.done?.let { StatLine(stringResource(Res.string.upload_done), it.toString()) }
             st.lastOk?.let { LastUploadLine(it) }
-            st.err?.let { err ->
-                StatLine(stringResource(Res.string.upload_last_error), stringResource(errorText(err, st.code, gateway, st.http, tests)), valueColor = MaterialTheme.colorScheme.error)
-                if (state.level.developer) {
-                    listOfNotNull(st.code, st.http?.toString()).takeIf { it.isNotEmpty() }?.let { StatLine(stringResource(Res.string.upload_error_detail), it.joinToString(" ")) }
-                }
-            }
-            // `io` is an unreadable file or too little memory to start the upload. It says nothing about recording.
-            if (st.err == UploadError.IO && st.state == UploadState.BACKOFF) InfoNote(stringResource(Res.string.upload_err_io_note))
-            st.retrySeconds?.takeIf { st.state == UploadState.BACKOFF }?.let { InfoNote(stringResource(Res.string.upload_retry_in, it)) }
+            UploadProblemLines(st, gateway, tests, developer = state.level.developer)
             // The store has these names already. The sensor does not know whether with the same bytes, so the words claim neither.
             st.taken?.takeIf { it > 0 }?.let { taken ->
                 val count = taken.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
@@ -564,6 +556,20 @@ private fun TestOutcome(test: UploadTest, gateway: Boolean, tests: Boolean) {
         else -> Unit
     }
     if (test.overwrite == OverwriteOutcome.DENIED) InfoNote(stringResource(Res.string.upload_overwrite_denied_note))
+}
+
+/** The last problem of the upload, and when the board tries again. */
+@Composable
+internal fun UploadProblemLines(st: UploadStatus, gateway: Boolean, tests: Boolean, developer: Boolean) {
+    st.err?.let { err ->
+        StatLine(stringResource(Res.string.upload_last_error), stringResource(errorText(err, st.code, gateway, st.http, tests)), valueColor = MaterialTheme.colorScheme.error)
+        if (developer) {
+            listOfNotNull(st.code, st.http?.toString()).takeIf { it.isNotEmpty() }?.let { StatLine(stringResource(Res.string.upload_error_detail), it.joinToString(" ")) }
+        }
+    }
+    // `io` is an unreadable file or too little memory to start the upload. It says nothing about recording.
+    if (st.err == UploadError.IO && st.state == UploadState.BACKOFF) InfoNote(stringResource(Res.string.upload_err_io_note))
+    st.retrySeconds?.takeIf { st.state == UploadState.BACKOFF }?.let { InfoNote(stringResource(Res.string.upload_retry_in, it)) }
 }
 
 @Composable
