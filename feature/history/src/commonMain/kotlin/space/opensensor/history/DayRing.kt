@@ -41,6 +41,7 @@ import space.opensensor.data.history.HistoryRange
 import space.opensensor.data.history.MetricSpec
 import space.opensensor.data.history.localDateOf
 import space.opensensor.designsystem.AirQualityPeacock
+import space.opensensor.designsystem.BodyText
 import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.drawnNumbers
 import space.opensensor.designsystem.drawnUnit
@@ -54,6 +55,7 @@ import space.opensensor.history.resources.Res
 import space.opensensor.history.resources.chart_average_value
 import space.opensensor.history.resources.chart_ring_title
 import space.opensensor.history.resources.history_day_coverage
+import space.opensensor.history.resources.history_day_coverage_so_far
 import space.opensensor.history.resources.history_estimated_time
 import space.opensensor.history.resources.history_no_readings_short
 import space.opensensor.history.resources.history_no_value
@@ -73,7 +75,7 @@ import kotlin.math.sin
  * keeps 3 to 1 against the card and the track ([markColors]), drawn under the track so the step colour
  * reads true. Hour labels get the room their measured size needs, and at a font
  * scale of [STACKED_FONT_SCALE] or more the value text moves below the ring, so nothing clips at
- * 200 percent.
+ * 200 percent. The share of the day with readings is a sentence and always stands below the ring.
  *
  * Screen readers get the day summary first, then one node per hour with a reading, in time order,
  * naming the hour, the value with its unit, its step in words ([stepWords], a WHO step only when
@@ -108,6 +110,7 @@ internal fun DayRing(
     val marginPx = tickPx + labelExtentPx + with(density) { 2.dp.toPx() }
     val borderPx = with(density) { RING_BORDER.toPx() }
     val mood = mean?.let { metric.scaleMoodOf(it.decimal()) }
+    val running = nowS != null && nowS >= dayStartS && nowS < dayEndS
     // The summary for the ring and its centre: the day's average with its step in words
     // (a WHO step only when `showStep`, Simple never names WHO), the coverage, then the highest hour.
     val say = spokenValues()
@@ -119,7 +122,7 @@ internal fun DayRing(
             stringResource(Res.string.chart_ring_title, metricLabel(metric)),
             average ?: stringResource(Res.string.history_no_readings_short),
         ) + mean?.let { words(it.decimal()) }.orEmpty() + listOfNotNull(
-            if (mean != null) stringResource(Res.string.history_day_coverage, (coverage * 100).toInt()) else null,
+            if (mean != null) dayCoverage(coverage, running) else null,
             chartHighest(columns, metric, units, stepNamed = showStep) { c -> slotLabel(c, HistoryRange.DAY, zone) },
         ),
         separator,
@@ -186,7 +189,7 @@ internal fun DayRing(
                     drawLabel(layout, x, top + layout.firstBaseline)
                     drawLine(muted.copy(alpha = 0.5f), Offset(c.x + cos(a) * (outer + 2f), c.y + sin(a) * (outer + 2f)), Offset(c.x + cos(a) * (outer + tickPx), c.y + sin(a) * (outer + tickPx)), 1.5f)
                 }
-                if (nowS != null && nowS >= dayStartS && nowS < dayEndS) {
+                if (nowS != null && running) {
                     val a = angle(nowS) * PI.toFloat() / 180f
                     val r = inner + thickness / 2
                     drawLine(onSurface, Offset(c.x + cos(a) * (r - thickness * 0.8f), c.y + sin(a) * (r - thickness * 0.8f)), Offset(c.x + cos(a) * (r + thickness * 0.8f), c.y + sin(a) * (r + thickness * 0.8f)), 2.5f, cap = StrokeCap.Round)
@@ -198,7 +201,7 @@ internal fun DayRing(
                 verticalArrangement = Arrangement.Center,
             ) {
                 if (mood != null) AirQualityPeacock(mood, Modifier.size((size * 0.16f).coerceAtLeast(48.dp)), contentDescription = null)
-                if (!stacked) RingValue(mean, metric, coverage, units, showStep)
+                if (!stacked) RingValue(mean, metric, units, showStep)
             }
             // One node per hour with a reading, centred on its segment, each exactly its size (#141).
             ExactTouchBounds {
@@ -223,17 +226,22 @@ internal fun DayRing(
                 }
             }
         }
-        if (stacked) {
-            Column(Modifier.clearAndSetSemantics { }, horizontalAlignment = Alignment.CenterHorizontally) {
-                RingValue(mean, metric, coverage, units, showStep)
-            }
+        Column(Modifier.clearAndSetSemantics { }, horizontalAlignment = Alignment.CenterHorizontally) {
+            if (stacked) RingValue(mean, metric, units, showStep)
+            // A sentence is too long for the middle of the ring, so the share of the day stands below it at every text size.
+            if (mean != null) BodyText(dayCoverage(coverage, running), style = MaterialTheme.typography.labelSmall, color = muted, textAlign = TextAlign.Center)
         }
     }
 }
 
-/** The day's average, its unit, the step of a scale without moods, and the coverage, in the ring's centre or below it at large font scales. */
+/** How much of the day has readings. On the [running] day, which is not over, it is the share of the day so far. */
 @Composable
-private fun RingValue(mean: Float?, metric: MetricSpec, coverage: Float, units: UnitFormatter, showStep: Boolean) {
+private fun dayCoverage(coverage: Float, running: Boolean): String =
+    stringResource(if (running) Res.string.history_day_coverage_so_far else Res.string.history_day_coverage, (coverage * 100).toInt())
+
+/** The day's average, its unit, and the step of a scale without moods, in the ring's centre or below it at large font scales. */
+@Composable
+private fun RingValue(mean: Float?, metric: MetricSpec, units: UnitFormatter, showStep: Boolean) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val value = drawnNumbers(mean?.let { metric.valueText(it, units) } ?: stringResource(Res.string.history_no_value))
     Text(
@@ -249,7 +257,6 @@ private fun RingValue(mean: Float?, metric: MetricSpec, coverage: Float, units: 
     if (mean != null && metric.moodScale == null && metric.namesSteps(showStep)) {
         metric.stepName(mean.decimal(), preferredLanguage())?.let { FitText(it, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center) }
     }
-    if (mean != null) Text(stringResource(Res.string.history_day_coverage, (coverage * 100).toInt()), style = MaterialTheme.typography.labelSmall, color = muted)
 }
 
 /** At this font scale or more the ring's value text moves below the ring, where it has room. */

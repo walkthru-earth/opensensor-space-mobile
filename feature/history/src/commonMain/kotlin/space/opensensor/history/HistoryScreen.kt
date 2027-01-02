@@ -470,7 +470,8 @@ private fun ChartCard(state: HistoryUiState, units: UnitFormatter, nowS: Long, l
         ChartHeader(
             metricLabel(state.metric),
             units.unit(state.metric.unit),
-            if (s != null && !s.isEmpty) stringResource(Res.string.history_covered, (s.coverage * 100).toInt()) else null,
+            // A day says it once, at its ring.
+            if (s != null && !s.isEmpty && state.range != HistoryRange.DAY) stringResource(Res.string.history_covered, (s.coverage * 100).toInt()) else null,
         )
         Spacer(Modifier.height(8.dp))
         when {
@@ -599,6 +600,7 @@ internal fun SelectedColumn(c: HistoryColumn?, columns: List<HistoryColumn>, sta
     )
 }
 
+/** The figures of the span. They wrap at a large text. A day says how much of it has readings at its ring, so only the count stands here. */
 @Composable
 internal fun Summary(s: HistorySeries, units: UnitFormatter, stepNamed: Boolean) {
     // Moods and colours read the SI value. Only the printed number converts.
@@ -608,9 +610,9 @@ internal fun Summary(s: HistorySeries, units: UnitFormatter, stepNamed: Boolean)
     val comma = listSeparator()
     val meanState = s.mean?.let { words(it.decimal()) }?.takeIf { it.isNotEmpty() }?.let { spokenList(it, comma) }
     val peakState = s.max?.let { words(it.decimal()) }?.takeIf { it.isNotEmpty() }?.let { spokenList(it, comma) }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val mean = s.mean?.let { s.metric.valueText(it, units) } ?: noValue
-        Column(Modifier.figureSemantics(stringResource(Res.string.history_average), mean, meanState)) {
+        Column(Modifier.padding(end = 12.dp).figureSemantics(stringResource(Res.string.history_average), mean, meanState)) {
             Eyebrow(stringResource(Res.string.history_average))
             val drawn = drawnNumbers(mean)
             Text(
@@ -622,7 +624,7 @@ internal fun Summary(s: HistorySeries, units: UnitFormatter, stepNamed: Boolean)
             )
         }
         val peak = s.max?.let { s.metric.valueText(it, units) } ?: noValue
-        Column(Modifier.figureSemantics(stringResource(Res.string.history_peak), peak, peakState)) {
+        Column(Modifier.padding(end = 12.dp).figureSemantics(stringResource(Res.string.history_peak), peak, peakState)) {
             Eyebrow(stringResource(Res.string.history_peak))
             val drawn = drawnNumbers(peak)
             Text(
@@ -632,9 +634,11 @@ internal fun Summary(s: HistorySeries, units: UnitFormatter, stepNamed: Boolean)
                 color = s.metric.valueTextColor(s.max?.decimal()),
             )
         }
-        Column(Modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.End) {
-            Eyebrow(stringResource(Res.string.history_coverage))
-            Text("${(s.coverage * 100).toInt()} %", style = MaterialTheme.typography.headlineSmall)
+        Column(Modifier.semantics(mergeDescendants = true) {}) {
+            if (s.range != HistoryRange.DAY) {
+                Eyebrow(stringResource(Res.string.history_coverage))
+                Text("${(s.coverage * 100).toInt()} %", style = MaterialTheme.typography.headlineSmall)
+            }
             Text(pluralStringResource(Res.plurals.history_readings, s.validRows.toInt(), s.validRows), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

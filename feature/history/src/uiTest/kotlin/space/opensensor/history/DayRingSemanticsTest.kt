@@ -118,6 +118,25 @@ class DayRingSemanticsTest {
     }
 
     @Test
+    fun theDayThatRunsSaysThatItsShareIsOfTheDaySoFar() = renderTests {
+        suspend fun summary(nowS: Long?): String {
+            var said = ""
+            render {
+                setContent {
+                    MaterialTheme { DayRing(day, AirMetrics.PM25, 0, DAY, mean = 20f, coverage = 0.62f, nowS = nowS, selected = null, zone = TimeZone.UTC, units = UnitFormatter.Metric, showStep = false) }
+                }
+                awaitContent()
+                said = described(onRoot(useUnmergedTree = true).fetchSemanticsNode()).single { it.order == -1f }.text
+            }
+            return said
+        }
+        val running = summary(nowS = 13 * HOUR)
+        assertTrue("62 % of the day so far" in running, running)
+        val over = summary(nowS = DAY + HOUR)
+        assertTrue("62 % of the day" in over && "so far" !in over, over)
+    }
+
+    @Test
     fun hourNodesStayOnTheRingAtTwiceTheFontSize() = renderTests {
         rendered(showStep = false, fontScale = 2f)
     }

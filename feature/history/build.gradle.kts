@@ -26,7 +26,8 @@ kotlin {
             // Shared action words such as Back.
             implementation(project(":ui:strings"))
         }
-        // Robolectric draws the guideline label, whose paint keeps its style on Android only.
+        // Robolectric draws the guideline label, whose paint keeps its style on Android only, and small phones.
+        getByName("androidHostTest").kotlin.srcDir(rootProject.file("tools/ui-test/android"))
         getByName("androidHostTest").dependencies {
             implementation(project(":family:air"))
             implementation(libs.androidx.activity.compose)

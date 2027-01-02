@@ -61,15 +61,15 @@ class SelectedPeakTest {
             awaitContent()
             fun read() = onNode(hasText("covered", substring = true)).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString()
             assertEquals(listOf("220"), checkNotNull(frame).labels.filter { it.kind == LabelKind.CAP }.map { it.layout.layoutInput.text.text }, "the lower peak has no label")
-            assertTrue("peak 110" in read(), read())
+            assertTrue("highest reading 110" in read(), read())
 
             selected = week[63]
             awaitContent()
-            assertTrue("100 µg/m³" in read() && "peak" !in read(), "a peak that reads as the value: ${read()}")
+            assertTrue("100 µg/m³" in read() && "highest" !in read(), "a peak that reads as the value: ${read()}")
 
             selected = week[5]
             awaitContent()
-            assertTrue("peak" !in read(), "a column on the scale near its value: ${read()}")
+            assertTrue("highest" !in read(), "a column on the scale near its value: ${read()}")
         }
     }
 }
