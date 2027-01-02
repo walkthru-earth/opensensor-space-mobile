@@ -119,6 +119,8 @@ data class DiscoverUiState(
      * empty map says where the data is. From cells already in memory. Empty while not known.
      */
     val covered: List<String> = emptyList(),
+    /** The nearest area with public data while the view has none. Null while none is known. */
+    val dataAt: LatLng? = null,
     /** True when an area in view is within [DiscoverController.NEAR_KM] of where "Near me" last moved the map. */
     val nearYou: Boolean = false,
     val res: Int = ViewportCover.MIN_RES,
@@ -371,6 +373,7 @@ class DiscoverController(
             it.copy(
                 publicSensors = on,
                 covered = emptyList(),
+                dataAt = null,
                 nearYou = false,
                 dataDate = null,
                 cachedAtEpochMs = null,
@@ -494,6 +497,7 @@ class DiscoverController(
                 it.copy(
                     loading = false,
                     res = res,
+                    dataAt = null,
                     loadFailed = true,
                     dataDate = partitionDate(p),
                     ranked = emptyList(),
@@ -513,6 +517,7 @@ class DiscoverController(
         val here = nearMe
         val near = here != null && withContext(io) { catching { rows.any { distanceKm(h3.cellToLatLng(it.h3), here) <= NEAR_KM } }.getOrDefault(false) }
         val covered = if (rows.isEmpty()) coveredCountries(p, res) else emptyList()
+        val dataAt = if (rows.isEmpty()) nearestData(p, window, res, LatLng(r.lat, r.lng)) else null
         if (!publicSensors) return
         val dictionary = table.info.properties.ifEmpty { current.dictionary }
         val ranked = PropertyRanking.rank(rows, dictionary)
@@ -529,6 +534,7 @@ class DiscoverController(
                 dataDate = partitionDate(p),
                 nearYou = near,
                 covered = covered,
+                dataAt = dataAt,
                 dictionary = dictionary,
                 ranked = ranked,
                 rows = rows,
@@ -567,6 +573,14 @@ class DiscoverController(
                 .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
                 .map { it.key }
         }.getOrDefault(emptyList())
+    }
+
+    /**
+     * The centre of the area nearest to [from] that [p] has data for in [window]. Like [coveredCountries] it reads
+     * only the table in memory and makes no request.
+     */
+    private suspend fun nearestData(p: FeedPartition, window: FeedWindow, res: Int, from: LatLng): LatLng? = withContext(io) {
+        catching { feed.heldCells(p, window, res).orEmpty().map { h3.cellToLatLng(it.h3) }.minByOrNull { distanceKm(it, from) } }.getOrNull()
     }
 
     /**

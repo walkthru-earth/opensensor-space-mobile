@@ -44,6 +44,7 @@ import space.opensensor.discover.resources.discover_no_health_scale
 import space.opensensor.discover.resources.discover_not_measured
 import space.opensensor.discover.resources.discover_off_scale
 import space.opensensor.discover.resources.discover_own_heading
+import space.opensensor.discover.resources.discover_own_open
 import space.opensensor.discover.resources.discover_own_show
 import space.opensensor.discover.resources.discover_public_off
 import space.opensensor.discover.resources.discover_public_turn_on
@@ -53,7 +54,6 @@ import space.opensensor.discover.resources.discover_read_failed
 import space.opensensor.discover.resources.discover_real_cached
 import space.opensensor.discover.resources.discover_real_data_to
 import space.opensensor.discover.resources.discover_real_info
-import space.opensensor.discover.resources.discover_real_title
 import space.opensensor.discover.resources.discover_reload
 import space.opensensor.discover.resources.discover_retry
 import space.opensensor.discover.resources.discover_scale_info1
@@ -64,6 +64,7 @@ import space.opensensor.discover.resources.discover_scale_title
 import space.opensensor.discover.resources.discover_sensors
 import space.opensensor.discover.resources.discover_sheet_collapse
 import space.opensensor.discover.resources.discover_sheet_expand
+import space.opensensor.discover.resources.discover_show_data
 import space.opensensor.discover.resources.discover_sources_own
 import space.opensensor.discover.resources.discover_sources_own_none
 import space.opensensor.discover.resources.discover_sources_public
@@ -123,6 +124,8 @@ class DiscoverStrings internal constructor(
     val osm: String,
     val mapInfo: InfoText,
     val noAreas: String,
+    /** Moves the map from a view with no public data to the nearest area that has some. */
+    val showData: String,
     val notMeasured: String,
     val stale: String,
     val avg: String,
@@ -180,7 +183,9 @@ class DiscoverStrings internal constructor(
     val publicTurnOn: String,
     /** The data attribution, opening the OpenAQ licenses. */
     val dataOpenAq: String,
-    val realInfo: InfoText,
+
+    /** What the public data is and who it is from, in the info of the map data beside its credits. */
+    val realInfo: String,
     /** The map engine did not open, and with it no reading loads. [reload] beside it where the app can start again. */
     val mapFailed: String,
 
@@ -213,7 +218,7 @@ class DiscoverStrings internal constructor(
     /** The phone's current year. A date of another year is shown with its year. */
     val thisYear: Int,
 ) {
-    /** The feed label while the kept data is on screen, as in "OpenAQ, data to 8 Oct, cached 2 h ago". The data day comes first, the age is only the copy's. */
+    /** The data credit while the kept data is on screen, as in "OpenAQ, data to 8 Oct, cached 2 h ago". The data day comes first, the age is only the copy's. */
     @Composable
     fun realCached(date: LocalDate, age: String): String = stringResource(Res.string.discover_real_cached, dayMonth(date), age)
 
@@ -230,11 +235,15 @@ class DiscoverStrings internal constructor(
         stringResource(Res.string.discover_sources_public_cached, dayMonth(dataTo), cachedAge)
     }
 
-    /** Spoken on an own Thing row. A tap moves the map to it. */
+    /** Spoken on an own Thing row. A tap opens the sensor. */
+    @Composable
+    fun ownOpen(name: String): String = stringResource(Res.string.discover_own_open, name)
+
+    /** Spoken on the button that moves the map to an own Thing. */
     @Composable
     fun ownShow(name: String): String = stringResource(Res.string.discover_own_show, name)
 
-    /** The feed label, as in "OpenAQ, data to 8 Oct". */
+    /** The data credit with its day, as in "OpenAQ, data to 8 Oct". */
     @Composable
     fun realDataTo(date: LocalDate): String = stringResource(Res.string.discover_real_data_to, dayMonth(date))
 
@@ -313,7 +322,7 @@ fun discoverStrings(thisYear: Int = localDay(nowEpochMillis()).year): DiscoverSt
     publicOff = stringResource(Res.string.discover_public_off),
     publicTurnOn = stringResource(Res.string.discover_public_turn_on),
     dataOpenAq = stringResource(Res.string.discover_data_openaq),
-    realInfo = InfoText(stringResource(Res.string.discover_real_title), listOf(stringResource(Res.string.discover_real_info))),
+    realInfo = stringResource(Res.string.discover_real_info),
     mapFailed = stringResource(Res.string.discover_map_failed),
     mapSlow = stringResource(Res.string.discover_map_slow),
     reload = stringResource(Res.string.discover_reload),
@@ -344,6 +353,7 @@ fun discoverStrings(thisYear: Int = localDay(nowEpochMillis()).year): DiscoverSt
     osm = osmCredit(),
     mapInfo = InfoText(mapInfoTitle(), searchMapInfo().map { stringResource(it) }),
     noAreas = stringResource(Res.string.discover_no_areas),
+    showData = stringResource(Res.string.discover_show_data),
     notMeasured = stringResource(Res.string.discover_not_measured),
     stale = stringResource(Res.string.discover_stale),
     avg = stringResource(Res.string.discover_avg),

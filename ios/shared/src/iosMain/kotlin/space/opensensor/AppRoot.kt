@@ -244,7 +244,13 @@ internal fun AppRoot(
                 database = IosArchive.gate,
                 entries = { nav ->
                     entry<DiscoverKey> {
-                        DiscoverEntry(devices = devices, level = level, units = units, onAddSensor = { nav.openSetup(DiscoverKey) })
+                        DiscoverEntry(devices = devices, level = level, units = units, onAddSensor = { nav.openSetup(DiscoverKey) }) { thing ->
+                            val peripheral = devices.known.value.firstOrNull { it.thing == thing }?.peripheral
+                            // Connects like a tap on My devices. The map asks for no permission for it.
+                            if (peripheral != null && nav.openSensor(DiscoverKey, peripheral)) {
+                                if (devices.state.bluetoothReady) openSensor(peripheral) else openLanOnly(peripheral)
+                            }
+                        }
                     }
                     entry<ScanKey> {
                         MyDevicesEntry(
@@ -496,13 +502,14 @@ private fun MyDevicesEntry(
 
 /** Discover with its controller kept per entry. The shared screen takes Back, or the edge swipe, while a sheet is open. */
 @Composable
-private fun DiscoverEntry(devices: DevicesBridge, level: DetailLevel, units: UnitSystem, onAddSensor: () -> Unit) {
+private fun DiscoverEntry(devices: DevicesBridge, level: DetailLevel, units: UnitSystem, onAddSensor: () -> Unit, onOpenSensor: (thing: String) -> Unit) {
     val controller = viewModel { DiscoverHolder(devices.known, snapshotFlow { devices.state.linkedThings() }) }.controller
     DiscoverScreen(
         controller = controller,
         level = level,
         onAddSensor = onAddSensor,
         units = units,
+        onOpenSensor = onOpenSensor,
     )
 }
 

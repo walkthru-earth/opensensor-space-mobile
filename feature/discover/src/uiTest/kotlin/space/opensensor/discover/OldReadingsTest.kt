@@ -24,7 +24,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Readings of 8 Oct 2026 opened on 23 Dec 2026, as the live feed was that day. The map label, the
+ * Readings of 8 Oct 2026 opened on 23 Dec 2026, as the live feed was that day. The credit, the
  * map's spoken name, the area list and both cell sheets each carry the date, and none has a word that
  * makes them current. The screen is shared, so this holds for Android too.
  */
@@ -79,7 +79,7 @@ class OldReadingsTest {
         mainClock.autoAdvance = false
         show {
             val (at, strings) = datedStrings { time }
-            FeedLabel(inView, strings, at) { _, _ -> }
+            Text(dataCredits(inView, strings, at).first())
         }
         // With the clock held, words that arrive show with the next frame.
         suspend fun frames() = repeat(3) {
@@ -116,20 +116,20 @@ class OldReadingsTest {
     }
 
     @Test
-    fun theMapLabelNamesTheDataDay() = runComposeUiTest {
-        show { FeedLabel(inView, discoverStrings(thisYear = 2026), now) { _, _ -> } }
+    fun theCreditNamesTheDataDay() = runComposeUiTest {
+        show { Text(dataCredits(inView, discoverStrings(thisYear = 2026), now).first()) }
         assertDated("OpenAQ, data to 8 Oct")
     }
 
     @Test
-    fun theMapLabelOfAKeptCopyNamesTheDataDayBeforeTheCopysAge() = runComposeUiTest {
-        show { FeedLabel(inView.copy(cachedAtEpochMs = now - 2 * HOUR_MS), discoverStrings(thisYear = 2026), now) { _, _ -> } }
+    fun theCreditOfAKeptCopyNamesTheDataDayBeforeTheCopysAge() = runComposeUiTest {
+        show { Text(dataCredits(inView.copy(cachedAtEpochMs = now - 2 * HOUR_MS), discoverStrings(thisYear = 2026), now).first()) }
         assertDated("OpenAQ, data to 8 Oct, cached 2")
     }
 
     @Test
     fun aReadingOfAnotherYearShowsItsYear() = runComposeUiTest {
-        show { FeedLabel(inView, discoverStrings(thisYear = 2027), now) { _, _ -> } }
+        show { Text(dataCredits(inView, discoverStrings(thisYear = 2027), now).first()) }
         assertDated("OpenAQ, data to 8 Oct 2026")
     }
 

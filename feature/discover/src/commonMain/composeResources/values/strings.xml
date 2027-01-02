@@ -16,6 +16,7 @@
     <string name="discover_scale_info1">No health scale is published for this measurement. Colours stretch from low to high across the areas in view, leaving out the lowest and highest 5 percent.</string>
     <string name="discover_scale_info2">Each area shows hourly means from three or more sensors. A faded area has no new value for 3 hours. An outline only means the area does not measure this.</string>
     <string name="discover_no_areas">No public data in this area yet</string>
+    <string name="discover_show_data">Show where data is</string>
     <!-- Under it, the countries the feed has data in, as in "Data covers Ghana, Egypt". -->
     <string name="discover_covers">Data covers %1$s</string>
     <string name="discover_covers_more">Data covers %1$s and more</string>
@@ -110,7 +111,6 @@
     <string name="discover_public_turn_on">Turn on public sensors</string>
     <!-- The data attribution on the map, it opens the OpenAQ licenses. -->
     <string name="discover_data_openaq">Data OpenAQ</string>
-    <string name="discover_real_title">OpenAQ data</string>
     <string name="discover_real_info">Readings come from OpenAQ, as daily means from one or more public sensors per area, for the latest day of data. Each data provider keeps its own license.</string>
     <!-- The feed could not be read, with Retry beside it. -->
     <string name="discover_map_failed">Could not load the map</string>
@@ -128,6 +128,7 @@
     <string name="discover_sheet_collapse">Show less</string>
     <string name="discover_clear_filter">Clear filter</string>
     <string name="discover_own_heading">Your sensors</string>
+    <string name="discover_own_open">Open %1$s</string>
     <string name="discover_own_show">Show %1$s on the map</string>
     <!-- Own sensors on the map (#273). Their newest reading on this phone, Live while linked. -->
     <string name="discover_live">Live</string>

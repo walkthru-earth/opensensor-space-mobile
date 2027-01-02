@@ -51,7 +51,7 @@ fun MainNavigation(modifier: Modifier = Modifier, level: ShellLevelViewModel = h
 /** Every Android destination. Hilt stays at this edge, the shell never sees it. */
 private fun EntryProviderScope<NavKey>.androidEntries(nav: TabNavigator, developer: () -> Boolean) {
     entry<DiscoverKey> {
-        DiscoverRoute(onAddSensor = { nav.openSetup(DiscoverKey) })
+        DiscoverRoute(onAddSensor = { nav.openSetup(DiscoverKey) }, onOpenSensor = { address -> nav.openSensor(DiscoverKey, address) })
     }
     entry<ScanKey> {
         ScanScreen(

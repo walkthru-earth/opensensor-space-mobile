@@ -31,6 +31,7 @@ import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SheetValue
@@ -71,6 +72,7 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.maplibre.spatialk.geojson.Position
+import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.FloatingControl
 import space.opensensor.designsystem.FloatingSurface
@@ -115,6 +117,7 @@ import space.opensensor.publicfeed.CellRow
 import space.opensensor.publicfeed.CellScale
 import space.opensensor.publicfeed.FeedProperty
 import space.opensensor.publicfeed.H3Index
+import space.opensensor.publicfeed.LatLng
 import space.opensensor.publicfeed.SequentialRamp
 import space.opensensor.publicfeed.StepScale
 import space.opensensor.settings.DetailLevel
@@ -142,14 +145,16 @@ private const val OWN_CLUSTER_STEP = 2
 /**
  * The Discover map, first screen at the Simple level (docs/devices-and-discovery.md, "First screen
  * at the Simple level"). Zero taps shows the map, the metric and window chips, the legend, the
- * feed label and the sheet at peek height. Explanations sit behind info buttons.
+ * credit with the day of the data, and the sheet at peek height. Explanations sit behind info buttons.
  *
  * While the Settings switch ([LocalMapNetwork]) is off the basemap is a plain paper background and no
  * request leaves the phone. The copy comes from this module's Compose resources. [infoButton] lets the host reuse its own info affordance. [units] is
  * the host's resolved Settings choice (METRIC or IMPERIAL). It changes labels only, never the scale.
  * [level] is the host's Settings detail level. Simple speaks in moods, Detailed and Developer show the WHO scale.
  * The public readings follow the same switch through [followPhone], the one wiring both apps use.
- * [onAddSensor] is null where no sensor can be added, as in a browser, and nothing offers it then.
+ * [onAddSensor] is null where no sensor can be added, as in a browser. Nothing offers it then, and there is no first card.
+ * [onOpenSensor] opens the page of an own sensor by its Thing UUID. Null where there is no such page, and a tap on its
+ * row then shows it on the map.
  * [onReload] starts the app again when the map engine did not open or takes long, which only a browser can. It is
  * null on the phones, where the engine is part of the app, and the sheet then only says that the map failed.
  */
@@ -162,11 +167,12 @@ fun DiscoverScreen(
     infoButton: @Composable (InfoText, Modifier) -> Unit = { info, m -> DefaultInfoButton(info, m) },
     units: UnitSystem = UnitSystem.METRIC,
     onReload: (() -> Unit)? = null,
+    onOpenSensor: ((thing: String) -> Unit)? = null,
 ) {
     val (now, strings) = datedStrings()
     val formatter = remember(units) { UnitFormatter(units) }
     CompositionLocalProvider(LocalDiscoverUnits provides formatter) {
-        DiscoverContent(controller, strings, now, level == DetailLevel.SIMPLE, onAddSensor, onReload, modifier, infoButton)
+        DiscoverContent(controller, strings, now, level == DetailLevel.SIMPLE, onAddSensor, onOpenSensor, onReload, modifier, infoButton)
     }
 }
 
@@ -193,12 +199,13 @@ private fun DiscoverContent(
     now: Long,
     simple: Boolean,
     onAddSensor: (() -> Unit)?,
+    onOpenSensor: ((thing: String) -> Unit)?,
     onReload: (() -> Unit)?,
     modifier: Modifier,
     infoButton: @Composable (InfoText, Modifier) -> Unit,
 ) {
     val state by controller.state.collectAsState()
-    // Every info sheet of the feed label and the legend ends with where the map's data comes from (#273).
+    // The info sheets of the credit and the legend end with where the map's data comes from (#273).
     val sources = sourceLines(state, strings, now)
     val paper = MaterialTheme.colorScheme.surfaceContainerLow
     val ink = MaterialTheme.colorScheme.onSurface
@@ -212,9 +219,8 @@ private fun DiscoverContent(
     var highlight by remember { mutableStateOf<ValueBand?>(null) }
     // Bumped to let go of a pinned bar, when the map is tapped outside any area.
     var clearSignal by remember { mutableStateOf(0) }
-    // Where the map moves next for an own Thing, its pin from the list or a cluster badge tapped.
-    // Null zoom steps in from the current one.
-    var ownMove by remember { mutableStateOf<Pair<Position, Double?>?>(null) }
+    // Where the map moves next, to an own Thing from the list, a cluster badge tapped or the nearest public data.
+    var mapMove by remember { mutableStateOf<MapMove?>(null) }
     val mapDue = state.start != null && styleJson != null
     var mapSlow by remember { mutableStateOf(false) }
     val mapTrouble = when {
@@ -269,6 +275,11 @@ private fun DiscoverContent(
                     infoButton = infoButton,
                     onAddSensor = addSensor,
                     onExplore = { controller.dismissFirstRun() },
+                    onShowData = { at ->
+                        controller.dismissFirstRun()
+                        // The area is known at the zoom in use. Closer than a city it is shown with its surroundings.
+                        mapMove = MapMove(Position(longitude = at.lng, latitude = at.lat)) { minOf(it, PLACE_ZOOM) }
+                    },
                     onPickProperty = { id -> controller.selectProperty(id); showAll = false; peek() },
                     onShowProperty = controller::selectProperty,
                     onRetry = controller::retryWindows,
@@ -278,9 +289,10 @@ private fun DiscoverContent(
                     onReload = onReload,
                     onPickCell = { hex -> controller.selectCell(hex) },
                     onPickOwn = { pin ->
-                        ownMove = Position(longitude = pin.lng, latitude = pin.lat) to OWN_ZOOM
+                        mapMove = MapMove(Position(longitude = pin.lng, latitude = pin.lat)) { OWN_ZOOM }
                         peek()
                     },
+                    onOpenOwn = onOpenSensor?.let { open -> { pin -> open(pin.thing.key) } },
                     highlight = highlight,
                     clearSignal = clearSignal,
                     onHighlight = { highlight = it },
@@ -307,7 +319,7 @@ private fun DiscoverContent(
                         ownGeoJson = ownGeoJsonWithAges(state.own, state.ownGeoJson, now, strings),
                         ownTrackGeoJson = state.ownTrackGeoJson,
                         paper = paper,
-                        onOwnCluster = { centre -> ownMove = centre to null },
+                        onOwnCluster = { centre -> mapMove = MapMove(centre) { MapZoom.stepped(it, OWN_CLUSTER_STEP) } },
                     ) { hex ->
                         controller.selectCell(hex)
                         controller.dismissFirstRun()
@@ -316,10 +328,10 @@ private fun DiscoverContent(
                     }
                     val slow = rememberSlowToOpen(mapState)
                     LaunchedEffect(slow) { mapSlow = slow }
-                    LaunchedEffect(ownMove) {
-                        val (centre, zoom) = ownMove ?: return@LaunchedEffect
-                        catchingNonCancel { mapState.moveCamera(centre, zoom ?: MapZoom.stepped(mapState.cameraPosition.zoom, OWN_CLUSTER_STEP), reduceMotion) }
-                        ownMove = null
+                    LaunchedEffect(mapMove) {
+                        val (centre, zoom) = mapMove ?: return@LaunchedEffect
+                        catchingNonCancel { mapState.moveCamera(centre, zoom(mapState.cameraPosition.zoom), reduceMotion) }
+                        mapMove = null
                     }
                     var attributionOpen by remember { mutableStateOf(true) }
                     LaunchedEffect(Unit) {
@@ -374,6 +386,9 @@ private fun DiscoverContent(
     }
 }
 
+/** A move of the map to [centre]. [zoom] gives the zoom there from the one in use. */
+private data class MapMove(val centre: Position, val zoom: (Double) -> Double)
+
 /**
  * The sheet's top edge, a full width 48 dp strip. Dragging still works, a single tap opens the
  * sheet or returns it to peek. The chevron points where a tap moves it and the spoken name says so.
@@ -397,26 +412,15 @@ internal fun mapName(state: DiscoverUiState, strings: DiscoverStrings): String =
     spokenList(listOfNotNull(strings.mapLabel, state.property?.shownLabel(), state.dataDate?.let { strings.dataTo(it) }), listSeparator())
 
 /**
- * The feed on the map, OpenAQ, with the day its data runs to, or, while the network fails and the kept
- * copy is on screen, with that day and the age of the copy, so old data never reads as new. The info
- * button explains the feed and lists the sources.
+ * What the data credit may say, longest first. OpenAQ with the day its data runs to and, while the network
+ * fails and the kept copy is on screen, the age of that copy, so old data never reads as new. The credit
+ * alone is last, for a place too narrow for more and for a map with no day to name.
  */
 @Composable
-internal fun FeedLabel(state: DiscoverUiState, strings: DiscoverStrings, now: Long, infoButton: @Composable (InfoText, Modifier) -> Unit) {
-    val date = state.dataDate
-    val cachedAt = state.cachedAtEpochMs
-    val label = when {
-        date == null -> strings.realInfo.title
-        cachedAt != null -> strings.realCached(date, strings.ago(now - cachedAt))
-        else -> strings.realDataTo(date)
-    }
-    FloatingSurface(shape = FloatingControl.SmallShape) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp)) {
-            // On a narrow phone the label shrinks or ends in an ellipsis, the info button keeps its place.
-            FitText(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge)
-            infoButton(strings.realInfo, Modifier.touchTarget())
-        }
-    }
+internal fun dataCredits(state: DiscoverUiState, strings: DiscoverStrings, now: Long): List<String> {
+    val date = state.dataDate ?: return listOf(strings.dataOpenAq)
+    val cached = state.cachedAtEpochMs?.let { strings.realCached(date, strings.ago(now - it)) }
+    return listOfNotNull(cached, strings.realDataTo(date), strings.dataOpenAq)
 }
 
 /** A small swatch in step [i]'s colour and its name, so the step never rests on colour alone. */
@@ -454,9 +458,14 @@ internal fun SheetContent(
     now: Long,
     mapTrouble: MapTrouble? = null,
     onReload: (() -> Unit)? = null,
+    onOpenOwn: ((OwnPin) -> Unit)? = null,
+    onShowData: (LatLng) -> Unit = {},
 ) {
-    Column(Modifier.fillMaxWidth().heightIn(min = PEEK_HEIGHT - 24.dp).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
-        val body = state.sheetBody(showAll, simple, mapTrouble)
+    val body = state.sheetBody(showAll, simple, mapTrouble, firstCard = onAddSensor != null)
+    // With the own sensors on top the sheet scrolls as one. The other bodies scroll themselves.
+    val scroll = if (body.listsOwn) Modifier.verticalScroll(rememberScrollState()) else Modifier
+    Column(Modifier.fillMaxWidth().heightIn(min = PEEK_HEIGHT - 24.dp).then(scroll).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+        if (body.listsOwn) OwnList(state.own, state.ownStatus, now, strings, simple, onPickOwn, onOpenOwn)
         when (body) {
             SheetBody.UNAVAILABLE -> DiscoverStateMessage(strings.unavailable, PeacockExpression.CONCERNED)
             SheetBody.ALL_PROPERTIES -> AllProperties(state, strings, onPickProperty)
@@ -466,10 +475,9 @@ internal fun SheetContent(
             SheetBody.MAP_FAILED -> LoadFailed(strings.mapFailed, strings.reload, onReload)
             SheetBody.MAP_SLOW -> LoadFailed(strings.mapSlow, strings.reload, onReload, PeacockExpression.WORKING)
             SheetBody.LOAD_FAILED -> LoadFailed(strings.loadFailed, strings.retry, onRetryLoad)
-            SheetBody.FIRST_RUN -> FirstRunCard(state, strings, onAddSensor, onExplore)
-            SheetBody.IN_VIEW -> InView(state, strings, simple, now, highlight, clearSignal, onHighlight, onPickCell)
+            SheetBody.FIRST_RUN -> FirstRunCard(state, strings, onAddSensor, onExplore, onShowData)
+            SheetBody.IN_VIEW -> InView(state, strings, simple, now, highlight, clearSignal, onHighlight, onPickCell, onShowData)
         }
-        if (body.listsOwn) OwnList(state.own, state.ownStatus, now, strings, simple, onPickOwn)
     }
 }
 
@@ -479,7 +487,7 @@ internal enum class SheetBody { UNAVAILABLE, MAP_FAILED, MAP_SLOW, ALL_PROPERTIE
 internal enum class MapTrouble { FAILED, SLOW }
 
 /**
- * Whether the sheet lists the own Things under its body. The map draws their pins in every state,
+ * Whether the sheet lists the own Things over its body. The map draws their pins in every state,
  * so every body that is not a cell or the property list lists them for screen readers.
  */
 internal val SheetBody.listsOwn: Boolean
@@ -492,9 +500,10 @@ internal val SheetBody.listsOwn: Boolean
  * What the sheet shows. A map that failed comes first, since nothing else works without it. A slow one only takes
  * the place of the loading line. Public sensors off comes before a property list left open, which would be empty.
  * A failed load comes before the first run card, so a first open without a network still shows the error
- * and its Retry.
+ * and its Retry. [firstCard] is false where no sensor can be added. The card then has nothing to offer that the
+ * sheet under it does not show.
  */
-internal fun DiscoverUiState.sheetBody(showAll: Boolean, simple: Boolean, map: MapTrouble? = null): SheetBody = when {
+internal fun DiscoverUiState.sheetBody(showAll: Boolean, simple: Boolean, map: MapTrouble? = null, firstCard: Boolean = true): SheetBody = when {
     !available -> SheetBody.UNAVAILABLE
     map == MapTrouble.FAILED -> SheetBody.MAP_FAILED
     publicSensors == false -> SheetBody.PUBLIC_OFF
@@ -503,16 +512,15 @@ internal fun DiscoverUiState.sheetBody(showAll: Boolean, simple: Boolean, map: M
     selected != null -> SheetBody.CELL
     loadFailed -> SheetBody.LOAD_FAILED
     map == MapTrouble.SLOW && viewContent == ViewContent.LOADING -> SheetBody.MAP_SLOW
-    firstRun -> SheetBody.FIRST_RUN
+    firstRun && firstCard -> SheetBody.FIRST_RUN
     else -> SheetBody.IN_VIEW
 }
 
 /**
- * "Show public sensors" is off. Says so, with a button that turns it on. No request was made. It
- * scrolls, so the button stays in reach at a large font on a short screen.
+ * "Show public sensors" is off. Says so, with a button that turns it on. No request was made.
  */
 @Composable
-internal fun PublicOff(message: String, action: String, onTurnOn: () -> Unit) = Column(Modifier.verticalScroll(rememberScrollState())) {
+internal fun PublicOff(message: String, action: String, onTurnOn: () -> Unit) = Column {
     DiscoverStateMessage(message, PeacockExpression.SLEEPING, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     Spacer(Modifier.height(12.dp))
     Button(onClick = onTurnOn) { FitText(action) }
@@ -558,9 +566,10 @@ private const val COVERED_SHOWN = 3
 /**
  * The first run card. Its line says what the map has. Loading, no public data here with the countries
  * the data covers, or the areas on the map, "near you" only when one is ([DiscoverUiState.nearYou]).
+ * With nothing here to explore its second action goes to where data is, if that is known.
  */
 @Composable
-internal fun FirstRunCard(state: DiscoverUiState, strings: DiscoverStrings, onAddSensor: (() -> Unit)?, onExplore: () -> Unit) {
+internal fun FirstRunCard(state: DiscoverUiState, strings: DiscoverStrings, onAddSensor: (() -> Unit)?, onExplore: () -> Unit, onShowData: (LatLng) -> Unit = {}) {
     val content = state.viewContent
     val (line, expression) = when (content) {
         ViewContent.LOADING -> strings.loading to PeacockExpression.WORKING
@@ -579,7 +588,8 @@ internal fun FirstRunCard(state: DiscoverUiState, strings: DiscoverStrings, onAd
     // At a large font the second action takes its own line, so neither splits a word.
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(MinTouchSpacing)) {
         if (onAddSensor != null) Button(onClick = onAddSensor) { FitText(strings.addSensor) }
-        OutlinedButton(onClick = onExplore) { FitText(strings.explore) }
+        val dataAt = state.dataAt.takeIf { content == ViewContent.EMPTY }
+        if (dataAt != null) OutlinedButton(onClick = { onShowData(dataAt) }) { FitText(strings.showData) } else OutlinedButton(onClick = onExplore) { FitText(strings.explore) }
     }
 }
 
@@ -602,6 +612,7 @@ private fun InView(
     clearSignal: Int,
     onHighlight: (ValueBand?) -> Unit,
     onPickCell: (String) -> Unit,
+    onShowData: (LatLng) -> Unit,
 ) {
     val property = state.property
     val values = property?.let { p -> state.rows.mapNotNull { it.mean(p.id) } }.orEmpty()
@@ -615,6 +626,10 @@ private fun InView(
         Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
             DiscoverStateMessage(strings.noAreas, PeacockExpression.CONFUSED)
             CoverageText(state, strings)
+        }
+        state.dataAt?.let { at ->
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = { onShowData(at) }) { FitText(strings.showData) }
         }
         return
     }
@@ -693,22 +708,22 @@ internal fun rowColour(scale: CellScale?, value: Double, simple: Boolean): Int? 
 /**
  * The user's own fixed Things, the list alternative to their pins for TalkBack and VoiceOver (#226).
  * Each row names the Thing, its newest reading on this phone and Live or the reading's age (#273),
- * read as one item. A tap moves the map to its cell. Nothing shows without own Things. Above [simple] a
+ * read as one item. A tap opens the sensor ([onOpen]), and the button at the end of the row moves the map to its
+ * cell ([onPick]). Where no sensor can be opened the row itself moves the map. Nothing shows without own Things. Above [simple] a
  * reading with rows flagged by the stored checks gets one flag line with an info icon, and Simple shows
  * the mean of the rows that passed, no value when none did (#91).
  */
 @Composable
-private fun OwnList(own: List<OwnPin>, status: Map<String, OwnStatus>, now: Long, strings: DiscoverStrings, simple: Boolean, onPick: (OwnPin) -> Unit) {
+private fun OwnList(own: List<OwnPin>, status: Map<String, OwnStatus>, now: Long, strings: DiscoverStrings, simple: Boolean, onPick: (OwnPin) -> Unit, onOpen: ((OwnPin) -> Unit)?) {
     if (own.isEmpty()) return
     val ink = MaterialTheme.colorScheme.onSurface
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val units = LocalDiscoverUnits.current
     val say = spokenValues()
-    Spacer(Modifier.height(16.dp))
     Text(strings.ownHeading, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
     own.forEach { pin ->
         val name = pin.thing.name.ifBlank { strings.ownUnnamed }
-        val label = strings.ownShow(name)
+        val show = strings.ownShow(name)
         val thingStatus = status[pin.thing.key]
         val latest = thingStatus?.reading
         val mean = latest?.let { if (simple) it.passedMean else it.mean }
@@ -721,45 +736,53 @@ private fun OwnList(own: List<OwnPin>, status: Map<String, OwnStatus>, now: Long
         fun line(value: String, unit: String) = "$metricName $value $unit".trimEnd()
         val flags = if (simple) 0 else latest?.flags ?: 0
         val freshness = ownFreshness(thingStatus, now)
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .clickable(role = Role.Button, onClickLabel = label) { onPick(pin) }
-                .semantics(mergeDescendants = true) {}
-                .padding(vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // The pin as the map draws it, a light dot ringed in ink.
-            Box(Modifier.size(14.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerLow).border(3.dp, ink, CircleShape))
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.bodyLarge)
-                if (value != null) {
-                    val shown = line(drawnNumbers(value), drawnUnit(unit))
-                    Text(shown, style = MaterialTheme.typography.bodyMedium, color = muted, modifier = Modifier.spokenAs(shown, line(say(value), unit)))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f).heightIn(min = 48.dp)
+                    .clickable(role = Role.Button, onClickLabel = if (onOpen != null) strings.ownOpen(name) else show) { (onOpen ?: onPick)(pin) }
+                    .semantics(mergeDescendants = true) {}
+                    .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // The pin as the map draws it, a light dot ringed in ink.
+                Box(Modifier.size(14.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerLow).border(3.dp, ink, CircleShape))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(name, style = MaterialTheme.typography.bodyLarge)
+                    if (value != null) {
+                        val shown = line(drawnNumbers(value), drawnUnit(unit))
+                        Text(shown, style = MaterialTheme.typography.bodyMedium, color = muted, modifier = Modifier.spokenAs(shown, line(say(value), unit)))
+                    }
+                    if (flags != 0) QcFlagLine(flags, color = muted)
                 }
-                if (flags != 0) QcFlagLine(flags, color = muted)
+                when (freshness) {
+                    // Live in ink with a solid dot, never the brand blue, which marks a selection.
+                    OwnFreshness.Live -> Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(ink))
+                        Spacer(Modifier.width(6.dp))
+                        FitText(strings.live, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = ink)
+                    }
+                    is OwnFreshness.Ago -> FitText(
+                        strings.ago(freshness.ageMs),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = muted,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                    OwnFreshness.None -> Unit
+                }
             }
-            when (freshness) {
-                // Live in ink with a solid dot, never the brand blue, which marks a selection.
-                OwnFreshness.Live -> Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(ink))
-                    Spacer(Modifier.width(6.dp))
-                    FitText(strings.live, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = ink)
-                }
-                is OwnFreshness.Ago -> FitText(
-                    strings.ago(freshness.ageMs),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = muted,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
-                OwnFreshness.None -> Unit
+            if (onOpen != null) {
+                IconButton(onClick = { onPick(pin) }) { Icon(AppIcons.Outlined.Map, contentDescription = show) }
             }
         }
     }
+    Spacer(Modifier.height(4.dp))
+    HorizontalDivider()
+    Spacer(Modifier.height(12.dp))
 }
 
 /**
- * The sources lines the feed label and legend info sheets end with. The user's sensors, from this phone,
+ * The sources lines the info sheets of the credit and the legend end with. The user's sensors, from this phone,
  * while any own pin is on the map, then the public feed with its data day and the age of the
  * kept copy while the network fails.
  */
