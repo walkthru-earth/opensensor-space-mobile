@@ -511,6 +511,12 @@ class DevicesBridge internal constructor(
         openRequests.value = false
     }
 
+    /** Whether this phone has a sensor, once the saved ones were read or could not be. It decides where the app opens. */
+    internal suspend fun hasSensor(): Boolean {
+        read.await()
+        return knownNow().isNotEmpty()
+    }
+
     internal fun knownNow(): List<KnownSensor> = IosKnown.merge(records.value, credentials.value)
 
     internal fun wifiNow(): List<WifiSensor> = state.lanDevices.map { WifiSensor(it, state.lanThings[it]?.takeIf(String::isNotEmpty)) }

@@ -15,7 +15,7 @@ import kotlinx.serialization.modules.subclassesOfSealed
 @Serializable
 sealed interface AppKey : NavKey
 
-/** The public sensor map. Always the start tab (docs/devices-and-discovery.md). */
+/** The public sensor map. The phone opens on it while it has no sensor ([rememberFirstTab]). */
 @Serializable
 data object DiscoverKey : AppKey
 

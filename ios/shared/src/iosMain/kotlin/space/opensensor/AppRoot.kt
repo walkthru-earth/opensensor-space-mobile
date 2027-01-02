@@ -4,6 +4,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -99,6 +101,7 @@ import space.opensensor.shell.SettingsKey
 import space.opensensor.shell.SetupKey
 import space.opensensor.shell.ShellBottomBar
 import space.opensensor.shell.TodayKey
+import space.opensensor.shell.rememberFirstTab
 import space.opensensor.storage.DatabaseState
 import space.opensensor.today.TodayAction
 import space.opensensor.units.UnitFormatter
@@ -198,8 +201,8 @@ private class DeviceSettingsHolder(address: String, devices: DevicesBridge, link
 
 /**
  * The iOS root hosts the shared shell ([AppShell], `:feature:shell`), the same bottom bar, per-tab
- * back stacks and Back rules as Android. The start edge swipe is Back. Discover is always the start
- * tab (owner decision 2026-10-08). No other screen draws a bar. The My devices root is the shared
+ * back stacks and Back rules as Android. The start edge swipe is Back. It opens on My devices when this phone
+ * has a sensor, else on Discover ([rememberFirstTab]). No other screen draws a bar. The My devices root is the shared
  * [MyDevicesScreen] over [devices]. Opening a sensor calls [openSensor] (Bluetooth is allowed by
  * then) and pushes the shared Today over [today], with the display units (METRIC or IMPERIAL) and the
  * detail level from the shared Settings (`:feature:settings`, `:core:settings`). Today is the one
@@ -240,8 +243,14 @@ internal fun AppRoot(
         val theme = prefs?.theme
         LaunchedEffect(theme) { theme?.let(::applyTheme) }
         OpenSensorTheme(darkTheme = (theme ?: ThemeChoice.SYSTEM).isDark(isSystemInDarkTheme())) {
+            val home = rememberFirstTab(devices::hasSensor)
+            if (home == null) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {}
+                return@OpenSensorTheme
+            }
             AppShell(
                 database = IosArchive.gate,
+                home = home,
                 entries = { nav ->
                     entry<DiscoverKey> {
                         DiscoverEntry(devices = devices, level = level, units = units, onAddSensor = { nav.openSetup(DiscoverKey) }) { thing ->
