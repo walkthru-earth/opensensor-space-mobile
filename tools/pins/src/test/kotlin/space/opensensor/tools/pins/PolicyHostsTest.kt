@@ -31,8 +31,16 @@ class PolicyHostsTest {
         // The request about trips goes to a desk that the policy names already, so the host alone does not show it.
         val trips = Regex("""const val OFFERS_TRIPS: Boolean = (true|false)\n""").findAll(code).single().groupValues[1].toBoolean()
         val policy = Repo.text("docs/privacy-policy.md").replace(Regex("\\s+"), " ")
-        assertTrue(!trips || "**Public trips.**" in policy, "the same pull request adds a part with this title to the policy")
+        assertEquals(trips, "- **Public trips.**" in Repo.text("docs/privacy-policy.md"), "the same pull request adds a part with this title to the policy")
+        assertEquals(trips, "- **التنقلات العامة.**" in Repo.text("docs/privacy-policy-ar.md"), "and the same part to the Arabic one")
         assertEquals(!trips, "It does so only for a sensor that is set to Fixed" in policy, "that sentence changes with the switch")
+        // What the phone keeps of the visits to the two pages, and the request of a card that stays open, in the words that the owner agreed to.
+        val arabic = Repo.text("docs/privacy-policy-ar.md").replace(Regex("\\s+"), " ")
+        for (sentence in VISITS) assertEquals(trips, sentence in policy, sentence)
+        for (sentence in VISITS_ARABIC) assertEquals(trips, sentence in arabic, sentence)
+        // The list of the moments in which the app asks names both parts that have one.
+        assertEquals(trips, "and at the moments named under Getting a place in the app and Public trips." in policy)
+        assertEquals(trips, "وفي الأوقات المذكورة في «الحصول على مكان من التطبيق» و«التنقلات العامة»." in arabic)
         for (desk in DESKS) assertEquals(offers, desk in REQUESTED, "one pull request turns the button on, moves $desk to the requested hosts and adds it to the policy")
         fun named(part: String) = Regex("""\b$part = "([^"]+)"""").findAll(code).map { it.groupValues[1] }.toSet()
         assertEquals(DESKS, named("deskHost"))
@@ -84,6 +92,15 @@ class PolicyHostsTest {
     }
 
     private companion object {
+        val VISITS = listOf(
+            "With the number it also keeps when the last visit to each of our two pages for the sensor began, and how many visits there were. That count starts again at zero with the first file.",
+            "While the card stays open, the app asks our server once more, when the page can be opened again, if it gives places. This request has no ID and no number in it.",
+        )
+        val VISITS_ARABIC = listOf(
+            "ويحتفظ مع الرقم أيضًا بوقت بدء آخر زيارة إلى كل من صفحتينا الخاصتين بالمستشعر، وبعدد الزيارات. ويبدأ هذا العدد من الصفر من جديد مع أول ملف.",
+            "وما دامت البطاقة مفتوحة، يسأل التطبيق خادمنا مرة أخرى، عندما يمكن فتح الصفحة من جديد، إن كان يمنح أماكن. ولا يحمل هذا الطلب أي معرّف ولا أي رقم.",
+        )
+
         /** Hosts the app itself requests, all under Show public sensors. */
         val REQUESTED = setOf("data.source.coop", "protomaps.github.io", "raw.githubusercontent.com", "place.opensensor.space", "place-dev.opensensor.space")
 

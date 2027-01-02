@@ -421,7 +421,8 @@ Other checks owed, with no open issue of their own.
   5. **The app is closed.** After the yes, close the app from the list of apps. Open it and the card again and tap I said yes, go on.
      It works with no second yes, which shows that the phone kept the receipt. This counts most on the iPhone.
   6. **Nothing where nothing belongs.** With the sensor set to Moving, with a storage, with Show public sensors off and with
-     the desk closed, the card has no button. For the store for tests it then says that it gives no places now. Set it to Fixed with no storage again.
+     the desk closed, the card has no button for a place. With the desk of the store for tests closed it says that there are no places now.
+     On Moving, with a GPS receiver, *Public trips* can show there, and that is right. Set the sensor to Fixed with no storage again.
   7. **The whole way.** Put the board on Wi-Fi. Open the page. The four characters on it are the ones in the app. Say
      yes and come back. The app goes on with no tap and says that upload is on. A file arrives in the store for tests.
   8. **After the first file.** Open the card again. It shows the place and goes on with no old try. Then
@@ -435,9 +436,7 @@ Other checks owed, with no open issue of their own.
      [privacy-policy-ar.md](privacy-policy-ar.md), which are machine drafted.
   Record the date, commit, phone, board and firmware commit, and the result of each step. Turn upload off at the end.
 - **Before the button for public trips goes out.** Not run on any phone. Tests on a computer against a stand in for the desk only (`TripsControllerTest`, `PlaceBlockTest`).
-  Build with `OFFERS_TRIPS` on, by this line in a checkout of its own that nobody commits.
-  `sed -i 's/OFFERS_TRIPS: Boolean = false/OFFERS_TRIPS: Boolean = true/' feature/device/src/commonMain/kotlin/space/opensensor/device/HostedPlaces.kt`
-  The public network has no trips also then. Use a board with a GNSS receiver and firmware v0.3.0 or later, whose trips may all be public, choose the store for tests and pair over Bluetooth.
+  The public network has no trips. Use a board with a GNSS receiver and firmware v0.3.0 or later, whose trips may all be public, choose the store for tests and pair over Bluetooth.
   The app offers the same page for one hour and then again a day after it was opened first. So a new try on the same board with a page needs that hour or the next day.
   1. **A board with no storage.** Open the page, say yes and come back. The card shows two times, upload is off and the sensor is still on Fixed.
   2. **Too early.** *Set to Moving now* is off until the second time. Close the app and open it after that. It works, and upload turns on with it.

@@ -19,10 +19,10 @@ const val OFFERS_HOSTED_PLACE: Boolean = true
 
 /**
  * Whether the app offers public trips of a moving sensor, at the store for tests alone ([TripsController]). With false it
- * asks the desk nothing about trips and shows nothing of it. The privacy policy does not name that request yet, so
- * the owner decides this one too, with its sentences.
+ * asks the desk nothing about trips and shows nothing of it. `PolicyHostsTest` ties it to the sentences of the privacy policy,
+ * so the owner decides this one too.
  */
-const val OFFERS_TRIPS: Boolean = false
+const val OFFERS_TRIPS: Boolean = true
 
 private const val REGISTRY_DOCS = "https://github.com/walkthru-earth/opensensor-registry/blob/main/docs"
 

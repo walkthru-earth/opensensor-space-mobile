@@ -879,8 +879,8 @@ The server side is the desk of walkthru-earth/opensensor-registry, and the part 
 
 #### Public trips with nothing typed
 
-Off in the code (`OFFERS_TRIPS`). Then the app asks nothing about trips and shows nothing of it. The privacy policy does not name the request
-`POST /v1/moving` yet, so the owner turns the constant on with its sentences. It is for the store for tests alone, as only that desk has a
+On in the code (`OFFERS_TRIPS`). With the constant off the app asks nothing about trips and shows nothing of it. `PolicyHostsTest` ties it to the
+sentences of the privacy policy. It is for the store for tests alone, as only that desk has a
 page for trips (`HostedPlace.takesTrips`), and that store can be chosen only at the Developer level.
 
 The contract is "A sensor that moves" in [`docs/desk.md`](https://github.com/walkthru-earth/opensensor-registry/blob/main/docs/desk.md)
