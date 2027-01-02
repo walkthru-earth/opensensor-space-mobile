@@ -140,7 +140,10 @@ fun DeviceLocationForm(state: DeviceConfigUiState, onAction: (DeviceConfigAction
             Text(if (draft.cell.isEmpty()) stringResource(Res.string.location_unset) else stringResource(Res.string.location_set))
             // The cell id is for people who read H3. Simple shows the words only.
             if (state.level.detailed && draft.cell.isNotEmpty()) Text(draft.cell)
-            if (loc.supported == false) Text(stringResource(Res.string.location_unsupported))
+            if (loc.supported == false) {
+                Text(stringResource(Res.string.location_unsupported))
+                FirmwareGuideLink()
+            }
             PillButton(stringResource(Res.string.location_configure), onClick = { open = true }, enabled = state.canEdit && loc.supported == true && !loc.working)
         }
         state.gps?.takeIf { state.ready }?.let { GpsLine(it, Modifier.padding(top = 8.dp)) }

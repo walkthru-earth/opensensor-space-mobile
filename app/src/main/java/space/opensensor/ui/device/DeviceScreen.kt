@@ -36,7 +36,6 @@ import space.opensensor.device.SensorNameCard
 import space.opensensor.device.SensorNameState
 import space.opensensor.device.StickerScan
 import space.opensensor.device.deviceSettingsItems
-import space.opensensor.strings.resources.Res as SharedRes
 import space.opensensor.strings.resources.action_back
 import space.opensensor.strings.resources.action_reconnect
 import space.opensensor.strings.resources.device_refresh
@@ -46,6 +45,7 @@ import space.opensensor.strings.resources.nav_disconnect
 import space.opensensor.today.DeviceInfoCard
 import space.opensensor.ui.components.ConnectionBanner
 import space.opensensor.ui.device.cards.AutoSyncCard
+import space.opensensor.strings.resources.Res as SharedRes
 
 /** Everything the Device screen can ask for. Device-changing ones are confirmed by the shared controller. */
 sealed interface DeviceAction {

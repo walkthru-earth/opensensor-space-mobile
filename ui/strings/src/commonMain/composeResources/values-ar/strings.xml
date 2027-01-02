@@ -211,7 +211,7 @@
     <string name="msg_file_refused">رفض المستشعر إرسال %1$s.</string>
     <string name="msg_firmware_update_required">حدّث برنامج المستشعر للاتصال. يستخدم البروتوكول %1$d، ويحتاج هذا التطبيق إلى %2$d.</string>
     <string name="msg_firmware_update_required_unknown">حدّث برنامج المستشعر للاتصال. يحتاج هذا التطبيق إلى البروتوكول %1$d.</string>
-    <string name="firmware_guide">كيفية التحديث</string>
+    <string name="firmware_guide">كيفية التحديث من الكمبيوتر</string>
     <string name="msg_identity_endpoint_changed">يرد هذا المستشعر من عنوان جديد. أقرنه من جديد كمستشعر جديد.</string>
     <string name="msg_identity_enroll_ble">اتصل بهذا المستشعر عبر Bluetooth أولًا.</string>
     <string name="msg_identity_hardware_malformed">يُبلغ المستشعر عن معرّف عتاد غير صالح.</string>

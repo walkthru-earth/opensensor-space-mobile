@@ -1,5 +1,6 @@
 package space.opensensor.device
 
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,4 +20,17 @@ internal const val FIRMWARE_UPDATE_GUIDE = "https://github.com/walkthru-earth/op
 fun FirmwareGuideLink() {
     val uriHandler = LocalUriHandler.current
     TextButton(onClick = { runCatching { uriHandler.openUri(FIRMWARE_UPDATE_GUIDE) } }) { Text(stringResource(Res.string.firmware_guide)) }
+}
+
+/** The same link in a menu, under a choice that needs newer firmware. [onLeave] closes the menu. */
+@Composable
+internal fun FirmwareGuideItem(onLeave: () -> Unit) {
+    val uriHandler = LocalUriHandler.current
+    DropdownMenuItem(
+        text = { Text(stringResource(Res.string.firmware_guide)) },
+        onClick = {
+            onLeave()
+            runCatching { uriHandler.openUri(FIRMWARE_UPDATE_GUIDE) }
+        },
+    )
 }

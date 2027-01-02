@@ -671,6 +671,7 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
 
             val refusal = state.hostedRefusal?.takeIf { UploadPreset.atGateway(draft) }
             refusal?.let { WarningNote(stringResource(refusalText(it))) }
+            if (refusal == HostedRefusal.NEEDS_UPDATE) FirmwareGuideLink()
             OtherStoreNote(state)
             // Before the save, as the card says it only once the target is stored.
             if (refusal == null && hosted && !state.movingAtGateway && state.location.mobility == ThingMobility.MOVING) {
@@ -805,6 +806,7 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
                 }
                 problems.filterKeys { it in HIDEABLE && it !in shown }.forEach { (field, problem) ->
                     WarningNote(stringResource(Res.string.upload_problem_hidden, stringResource(fieldLabel(field)), stringResource(problemText(problem))))
+                    if (problem == UploadProblem.NEEDS_UPDATE) FirmwareGuideLink()
                 }
             }
 
@@ -861,6 +863,7 @@ private fun PresetPicker(preset: UploadPreset?, offered: List<UploadPreset>, ref
                     },
                     enabled = reason == null,
                 )
+                if (reason == HostedRefusal.NEEDS_UPDATE) FirmwareGuideItem { open = false }
             }
         }
     }
