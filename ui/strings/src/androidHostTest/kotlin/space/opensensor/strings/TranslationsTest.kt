@@ -41,8 +41,7 @@ class TranslationsTest {
             val steps = listOf(
                 "web_phone_step1" to words("ui/strings").getValue("tab_my_devices"),
                 "web_phone_step1" to files.getValue("files_title"),
-                "web_phone_step2" to files.getValue("files_save_zip"),
-                "web_phone_step2" to files.getValue("files_share_zip"),
+                "web_phone_step2" to files.getValue("files_save_or_share"),
             )
             for ((step, name) in steps) assertTrue(name in web.getValue(step), "$folder $step does not say $name")
         }

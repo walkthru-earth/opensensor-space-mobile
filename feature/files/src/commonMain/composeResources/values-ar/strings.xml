@@ -15,8 +15,17 @@
     <string name="files_refresh">تحديث القائمة</string>
     <string name="files_tap_refresh">قائمة الملفات بتظهر بعد الضغط على زرار التحديث.</string>
     <string name="files_more">المزيد</string>
-    <string name="files_share_zip">مشاركة الأرشيف كملف zip</string>
-    <string name="files_save_zip">حفظ ملف zip في…</string>
+    <string name="files_save_or_share">حفظ أو مشاركة</string>
+    <string name="files_share">مشاركة</string>
+    <plurals name="files_one_zip">
+        <item quantity="zero">%1$d ملف، %2$s، في ملف zip واحد.</item>
+        <item quantity="one">ملف واحد (%1$d)، %2$s، في ملف zip واحد.</item>
+        <item quantity="two">ملفين (%1$d)، %2$s، في ملف zip واحد.</item>
+        <item quantity="few">%1$d ملفات، %2$s، في ملف zip واحد.</item>
+        <item quantity="many">%1$d ملف، %2$s، في ملف zip واحد.</item>
+        <item quantity="other">%1$d ملف، %2$s، في ملف zip واحد.</item>
+    </plurals>
+    <string name="files_one_zip_opens">ممكن فتحه في تطبيق الويب بتاع opensensor.space.</string>
     <plurals name="files_share_all">
         <item quantity="zero">مشاركة %1$d ملف Parquet</item>
         <item quantity="one">مشاركة ملف Parquet واحد (%1$d)</item>

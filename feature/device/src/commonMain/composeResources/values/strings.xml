@@ -297,7 +297,6 @@
     <string name="upload_test">Test upload</string>
     <string name="upload_retry">Try again now</string>
     <string name="upload_forget">Forget storage</string>
-    <string name="upload_save">Save</string>
     <string name="upload_fresh_note">A new provider starts fresh. Enter every value and key again.</string>
     <string name="upload_secret_stored">Stored on the sensor</string>
     <string name="upload_secret_keep">Keep stored</string>

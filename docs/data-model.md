@@ -9,7 +9,7 @@
 Android raw Parquet files live in app-private
 `/data/user/0/space.opensensor.app/files/archive/<thing>/<relative Hive path>`.
 Ordinary file managers cannot browse this directory. Open the sensor's **Files** screen,
-then **⋮ → Save zip to…**, **Share archive as zip**, or **Share N Parquet files**.
+then **Save or share** for one zip of them, or from Detailed **⋮ → Share N Parquet files**.
 Derived daily exports are separate from the original sensor files.
 
 iOS raw files live in the app's private
