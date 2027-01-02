@@ -1,5 +1,6 @@
 package space.opensensor.device
 
+import space.opensensor.data.protocol.ConfigPatch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -7,6 +8,13 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class FormChecksTest {
+    @Test
+    fun aTypedNetworkNameFollowsTheRuleOfThePatch() {
+        for (name in listOf("", "attic", "two words", "a".repeat(32), "a".repeat(33), "س".repeat(16), "س".repeat(17), "at\tic")) {
+            assertEquals(runCatching { ConfigPatch.build { wifiSsid(name) } }.isSuccess, ssidSavable(name), name)
+        }
+    }
+
     @Test
     fun aPassphraseFitsEightToSixtyThreeBytes() {
         assertNull(pskProblem(""), "nothing typed shows no error")

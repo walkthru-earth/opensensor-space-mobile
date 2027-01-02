@@ -20,6 +20,7 @@
     <string name="setup_name_label">Nickname</string>
     <string name="setup_location_needed">Save a location to continue</string>
     <string name="setup_wifi_title">Wi-Fi</string>
+    <string name="setup_without_wifi">Go on without Wi-Fi</string>
     <string name="setup_waiting">Connecting to the sensor</string>
     <string name="setup_done_title">All set</string>
     <string name="setup_done_open">Open sensor</string>

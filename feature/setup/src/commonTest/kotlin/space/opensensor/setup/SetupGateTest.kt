@@ -1,6 +1,11 @@
 package space.opensensor.setup
 
+import space.opensensor.data.ble.ConfigSnapshot
+import space.opensensor.data.protocol.DeviceConfig
+import space.opensensor.data.protocol.WifiConfig
 import space.opensensor.data.sync.SetupPlan
+import space.opensensor.device.DeviceConfigSnapshot
+import space.opensensor.device.DeviceConfigUiState
 import space.opensensor.model.StepId
 import kotlin.test.Test
 import kotlin.test.assertFalse
@@ -76,5 +81,26 @@ class SetupGateTest {
         assertTrue(mayMoveOn(s, SetupForms(working = true)), "the work itself set the flag")
         assertFalse(mayMoveOn(s, SetupForms(locationUnsaved = true, working = true)))
         assertFalse(mayMoveOn(on(StepId.LOCATION, located, saving = true), saved))
+    }
+
+    private fun wifi(state: String?) = SetupForms.of(
+        DeviceConfigUiState(DeviceConfigSnapshot(config = ConfigSnapshot(DeviceConfig(wifi = WifiConfig(on = 1, ssid = "home", state = state)), rebootRequired = false, rawJson = "", atEpochMs = 1))),
+    )
+
+    @Test
+    fun nextOnTheWifiPageWaitsUntilTheSensorIsOnANetwork() {
+        val s = on(StepId.WIFI, located)
+        for (state in listOf("off", "connecting", "failed")) assertTrue(waitsForWifi(s, wifi(state)), state)
+        assertFalse(waitsForWifi(s, wifi("connected")))
+        assertFalse(waitsForWifi(s, wifi(null)), "a sensor that reports no state holds nobody")
+        assertFalse(waitsForWifi(s, SetupForms.of(null)))
+        assertTrue(mayMoveOn(s, wifi("failed")), "a network lost while the bit is sent does not hold the page")
+    }
+
+    @Test
+    fun onlyTheWifiPageWaitsForWifiAndItAlwaysHasAWayPastIt() {
+        assertFalse(waitsForWifi(on(StepId.LOCATION, located), wifi("failed")))
+        val needed = Plans.plan(Plans.manifest(Plans.step("wifi", req = true)), Plans.page(cell = Plans.CELL))
+        assertTrue(on(StepId.WIFI, needed).canSkip, "also on a board that calls Wi-Fi required")
     }
 }

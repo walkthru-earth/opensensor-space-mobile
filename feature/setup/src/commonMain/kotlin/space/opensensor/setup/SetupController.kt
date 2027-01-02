@@ -324,7 +324,7 @@ class SetupController(
      * then sets the step's bit with [ack], and moves on once both are confirmed. A refused save or an
      * unconfirmed ack stays on the page and sets [SetupUiState.ackFailed], as does a save that ends
      * after Back left it. On Done it sets the hidden bits still clear and leaves. [forms] reads the page's
-     * forms live. [mayAdvance] is asked before the work starts and [mayMoveOn] before the page moves on.
+     * forms live. [mayAdvance] and [waitsForWifi] are asked before the work starts and [mayMoveOn] before the page moves on.
      */
     fun next(
         save: (suspend () -> Boolean)? = null,
@@ -332,7 +332,8 @@ class SetupController(
         forms: () -> SetupForms,
     ) {
         val s = _state.value
-        if (!mayAdvance(s, forms())) return
+        val held = forms()
+        if (!mayAdvance(s, held) || waitsForWifi(s, held)) return
         when (val page = s.page) {
             is SetupPage.Step -> busy(page, forms) {
                 if (page.id == StepId.NAME) {

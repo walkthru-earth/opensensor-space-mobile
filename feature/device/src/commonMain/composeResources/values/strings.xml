@@ -96,6 +96,8 @@
     <string name="wifi_ip">IP address</string>
     <string name="wifi_join">Join %1$s</string>
     <string name="wifi_mac">MAC</string>
+    <string name="wifi_name_label">Name of the network</string>
+    <string name="wifi_name_long">Too long for the name of a network</string>
     <string name="wifi_network">network</string>
     <plurals name="wifi_networks_found">
         <item quantity="one">%1$d network, strongest first</item>
@@ -107,9 +109,11 @@
     <string name="wifi_on_idle">Wi-Fi on, not connected</string>
     <string name="wifi_open">open</string>
     <string name="wifi_open_network">Open network, no passphrase.</string>
+    <string name="wifi_other_network">Another network</string>
     <string name="wifi_over_lan">Changing Wi-Fi may drop this Wi-Fi link.</string>
     <string name="wifi_passphrase">passphrase</string>
     <string name="wifi_passphrase_label">Passphrase (up to 63 characters)</string>
+    <string name="wifi_psk_if_any">Leave it empty for an open network</string>
     <string name="wifi_psk_open">none, open network</string>
     <string name="wifi_psk_storage">The passphrase travels over the encrypted Bluetooth link. The sensor stores it without encryption and never shows it again. Hidden networks are not listed.</string>
     <string name="wifi_psk_stored">stored on the device, never shown</string>
