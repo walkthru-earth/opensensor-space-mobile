@@ -50,8 +50,8 @@ after an earlier tap on Scan. The web app opens on Discover, or on the page its 
   cell sheet returns to peek, through a `NavigationBackHandler`
   in the shared `DiscoverScreen` that wins over the shell's.
 - A sensor opens on its Station page (`TodayScreen`), the hub of that sensor. The gear in its
-  header opens **Sensor settings**, which these documents call Device settings, and the rows at the end open History and Files
-  at every level and Debug at Developer. They have no heading, and while the sensor is away a line says that both open without it. Each opens over the page that asks for it (`TabNavigator.open`), so Back always returns
+  header opens **Sensor settings**, which these documents call Device settings. The number, or the History row under today so far,
+  opens the History of today. The rows at the end open Files at every level and Debug at Developer. They have no heading, and while the sensor is away a line says that History and Files open without it. Each opens over the page that asks for it (`TabNavigator.open`), so Back always returns
   to the Station page, and the back arrow of the Station page returns to My devices. The bottom
   bar stays visible with My devices selected.
 - A page opens another one only while it is itself on top. It still takes taps while the next page slides in, so
@@ -438,7 +438,7 @@ The Station page of one sensor, shared by both apps.
    first. The columns card shows only when a measured column is on no other card, and on an air thing
    only once a LIVE sample is there. The device card needs INFO. At Developer it names the metrics a
    family could not give this board and the row checks that did not run (`Metrics.leftOut`).
-7. **More**, with History and Files at every level and Debug at Developer.
+7. **The rows at the end**, with Files at every level and Debug at Developer. History stands in the card of today so far.
 
 **Hero (`MetricHeroCard`, `NowReading`)**
 
@@ -484,6 +484,7 @@ The Station page of one sensor, shared by both apps.
   takes corrected PM2.5, then raw, then the raw PM2.5 of another sensor. A thing that is not air averages
   its first primary column. The card names the metric it averages. Without a set clock it says that no timed readings are there yet and that the
   phone sets the clock. The average is the largest text. Below it, small, stands how much of the day so far has readings. Detailed adds the readings since midnight.
+  A tap on the hero or on this card opens the History of today, and its **History** row does the same for a screen reader and a keyboard.
 - **Smart Sync** checks clock quality, synchronizes UTC by itself, downloads and verifies missing files.
   Its card is called **Sync**, and one line says how the files stand (`syncMood`): "12 new files" or "All files are on this phone" when the last file list says so (`ManifestState.newFiles`),
   else when the last file came. "All files are on this phone" shows for 15 minutes after a whole list with nothing left, or after a run over
@@ -578,13 +579,20 @@ needs no link.
   the sensor no longer lists it ([When a day is rebuilt](history-pipeline.md#when-a-day-is-rebuilt)).
 - The page says it is loading until the metric it opens on is there.
 - A day says how much of it has readings once, below its ring. Week, Month and Year say it in the head of the chart and in the figures below.
-- The header names the sensor. In the History of the whole phone the chips do that.
+- The **highest reading** of the span says when it was. A tap on a day or week selects its column, and on a month or year
+  it opens its day.
+- A day without readings has a button with the day of the latest ones, which opens it.
+- Back, and the back arrow, return from a day to the month or year it was opened from (`HistoryController.back`). A range that the person picks is a new start.
+- A chip for each sensor with readings on this phone shows when there is more than one (`withOtherSensors`). On the page of a
+  sensor its own come first, and another sensor is shown only after a tap on its chip. A long name takes at most 80 % of the row,
+  so the next chip stays in sight. With one sensor the header names it. A tap on a chip keeps the span on the screen, so the same
+  day of two sensors can be compared. Only the sensor the page opens on brings its latest day.
 - Earlier authenticated things of the sensor can be chosen when there is more than one.
 - Day and Week add a **Track** card when the rows reported a fix or name more than one cell. It is a still
   map of the thing's own H3 cells by location source and a strip of the span with the stretches without a
   fix outlined ([device-location.md](device-location.md#mobility-and-gnss)).
-- On iOS the History button on My devices opens the whole phone archive. The **More** card opens the
-  history of that sensor.
+- On iOS the History button on My devices opens the whole phone archive. The Station page opens the
+  history of that sensor, with the chips of the others.
 
 ### Files page
 
@@ -595,7 +603,7 @@ needs no link.
 - The header names the sensor. The archive of the whole phone names the sensor on each day instead, when it holds
   files of more than one (`sensorLabels`, the same words as the chips of History).
 - With a sensor both phones show its listing, the sync controls and the link banner. Without one the page
-  shows the phone archive, or a short guide when that is empty. The **More** card of Today opens the files
+  shows the phone archive, or a short guide when that is empty. The Files row of Today opens the files
   of that sensor. On iOS the Files button on My devices lists the whole phone archive.
 - A file is not synced, partial, syncing, synced (verified), removed from phone, mismatch or an invalid name.
   A `data_` file without a slot name is not shown and not synced.

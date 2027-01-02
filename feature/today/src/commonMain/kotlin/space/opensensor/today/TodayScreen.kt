@@ -1,5 +1,6 @@
 package space.opensensor.today
 
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import org.jetbrains.compose.resources.stringResource
@@ -319,11 +321,18 @@ fun TodayContent(
                     state.cards.forEach { card ->
                         item(key = card.key) {
                             when (card) {
-                                TodayCard.NOW -> {
+                                // The number leads to the day it is from. The card below says so in words.
+                                TodayCard.NOW -> Box(Modifier.opensHistory(onAction)) {
                                     val kept = state.kept?.takeIf { state.showsKept }
                                     if (kept != null) KeptReadingCard(kept, state.notConnected, level) else state.presenter.Hero(state, Modifier)
                                 }
-                                TodayCard.TODAY_SO_FAR -> TodaySoFarCard(snapshot.todaySoFar, clockMissing = snapshot.status?.utcSynced == false, level = level)
+                                TodayCard.TODAY_SO_FAR -> TodaySoFarCard(
+                                    modifier = Modifier.opensHistory(onAction),
+                                    today = snapshot.todaySoFar,
+                                    clockMissing = snapshot.status?.utcSynced == false,
+                                    level = level,
+                                    onHistory = { onAction(TodayAction.OpenHistory) },
+                                )
                                 TodayCard.ENVIRONMENT -> EnvironmentCard(state.liveSupport, capabilities, reading, receivedAt, hero = false)
                                 TodayCard.SMART_SYNC -> SmartSyncCard(
                                     sync = snapshot.sync,
@@ -376,6 +385,10 @@ fun TodayContent(
         }
     }
 }
+
+/** The whole card opens History. A screen reader has the row below it instead, so the card stays one text after the other. */
+private fun Modifier.opensHistory(onAction: (TodayAction) -> Unit): Modifier =
+    pointerInput(onAction) { detectTapGestures { onAction(TodayAction.OpenHistory) } }
 
 /** The list key of the rows at the end of the Station page, after every [TodayCard]. */
 internal const val STATION_LINKS_KEY = "station_links"

@@ -85,6 +85,7 @@ data class HistoryUiState(
  * [severalSensors] says that [things] are different sensors, so the chips name each one by its own
  * name in [sensorNames], else by its board ([boardNames]). A caller that knows no names leaves [sensorNames] out.
  * Otherwise they are the generations of one sensor, the current and the earlier ones.
+ * [own] are the generations of the sensor whose page this is. History opens on one of them and never on another sensor by itself.
  * [catalog] gives the metrics the tiers hold, and its union of every known template grows as boards
  * serve theirs. [templates] resolves a thing's files to their template, so History opens on that
  * template's `opensensor:primary` until the user picks another metric.
@@ -104,6 +105,7 @@ class HistoryController(
     private val trackWindow: ((thing: String, fromNs: Long, toNs: Long) -> Flow<CellTrack>)? = null,
     severalSensors: Boolean = false,
     sensorNames: Flow<Map<String, SensorName>> = flowOf(emptyMap()),
+    own: Flow<List<String>>? = null,
 ) {
     private val selectedThing = MutableStateFlow<String?>(null)
     private val metric = MutableStateFlow(checkNotNull(Metrics.defaultOf(catalog.union.value)) { "no template is known" })
@@ -122,9 +124,17 @@ class HistoryController(
 
     private val thingList = things.distinctUntilChanged()
 
-    private val thing: Flow<String?> = combine(currentThing, thingList, index.observeLatestTimed(), selectedThing) { current, list, latest, selected ->
-        preferredHistoryThing(current, list, latest, selected)
+    private val thing: Flow<String?> = combine(currentThing, thingList, own ?: thingList, index.observeLatestTimed(), selectedThing) { current, list, openable, latest, selected ->
+        if (selected != null && selected in list) selected else preferredHistoryThing(current, openable, latest, null)
     }.distinctUntilChanged()
+
+    /** The span a day was opened from, for the way back. */
+    private data class Span(val range: HistoryRange, val toS: Long, val followsNow: Boolean)
+
+    private val cameFrom = MutableStateFlow<Span?>(null)
+
+    /** The range a day on screen was opened from ([openDay]), null when back leaves the page. */
+    val openedFrom: StateFlow<HistoryRange?> = cameFrom.map { it?.range }.stateIn(scope, SharingStarted.Eagerly, null)
 
     init {
         scope.launch {
@@ -136,14 +146,19 @@ class HistoryController(
         }
         scope.launch {
             thing.collectLatest { s ->
-                if (s == null) return@collectLatest
-                val latest = latestHistoryDayEnd(index.observeThing(s).first(), zone)
-                val now = nowRounded(range.value)
-                nowToS.value = now
-                toS.value = minOf(latest ?: now, now)
-                followsNow.value = toS.value == now
+                // A tap on a chip compares, so the span stays. Only the sensor History opens on brings its latest day.
+                if (s == null || s == selectedThing.value) return@collectLatest
+                showLatestOf(s)
             }
         }
+    }
+
+    private suspend fun showLatestOf(thing: String) {
+        val latest = latestHistoryDayEnd(index.observeThing(thing).first(), zone)
+        val now = nowRounded(range.value)
+        nowToS.value = now
+        toS.value = minOf(latest ?: now, now)
+        followsNow.value = toS.value == now
     }
 
     private val availableMetrics = thing.archiveQueryResults { s ->
@@ -197,8 +212,8 @@ class HistoryController(
     private val days = thing.archiveQueryResults { s -> if (s == null) flowOf(DaySpan()) else tiers.observeDays(s) }
 
     private val boards: Flow<Map<String, String?>?> = if (severalSensors) {
-        // Without a name the chips show the start of the id.
-        observeBoards(index, templates, catalog)
+        // Without a board the chips of sensors with no name show the start of the id.
+        chipBoards(thingList, sensorNames, index, templates, catalog)
     } else {
         flowOf(null)
     }
@@ -239,7 +254,7 @@ class HistoryController(
         )
     }.stateIn(scope, SharingStarted.Eagerly, HistoryUiState(metric = metric.value, zone = zone, toS = toS.value, nowToS = nowToS.value))
 
-    /** Null goes back to the sensor History opens on. */
+    /** The same span of another sensor. Null goes back to the sensor History opens on, at its latest readings. */
     fun selectThing(thing: String?) {
         selectedThing.value = thing
     }
@@ -250,6 +265,7 @@ class HistoryController(
     }
 
     fun setRange(r: HistoryRange) {
+        cameFrom.value = null
         val followedNow = followsNow.value
         val now = nowRounded(r)
         range.value = r
@@ -275,8 +291,27 @@ class HistoryController(
         followsNow.value = true
     }
 
-    /** From a calendar cell, show its complete local day. */
+    /** The newest readings of the sensor on screen, in the range on screen. */
+    fun showLatest() {
+        val thing = state.value.thing ?: return
+        scope.launch { showLatestOf(thing) }
+    }
+
+    /** Back to the month or year a day was opened from. False when there is none, and the page closes instead. */
+    fun back(): Boolean {
+        val span = cameFrom.value ?: return false
+        cameFrom.value = null
+        range.value = span.range
+        val now = nowRounded(span.range)
+        nowToS.value = now
+        toS.value = if (span.followsNow) now else minOf(span.toS, now)
+        followsNow.value = toS.value == now
+        return true
+    }
+
+    /** From a calendar cell or the highest reading, show its complete local day. [back] returns to where it was opened. */
     fun openDay(dayStartS: Long) {
+        if (range.value != HistoryRange.DAY) cameFrom.value = Span(range.value, toS.value, followsNow.value)
         range.value = HistoryRange.DAY
         val now = nowRounded(HistoryRange.DAY)
         nowToS.value = now

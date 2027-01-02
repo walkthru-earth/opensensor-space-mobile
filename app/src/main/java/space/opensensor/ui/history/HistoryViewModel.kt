@@ -16,11 +16,15 @@ import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.history.FileTemplates
 import space.opensensor.data.history.HistoryRepository
 import space.opensensor.data.history.MetricCatalog
+import space.opensensor.data.local.database.KnownDevice
 import space.opensensor.data.local.database.KnownDeviceDao
 import space.opensensor.data.local.database.ThingEpochDao
 import space.opensensor.data.settings.AppSettings
 import space.opensensor.history.HistoryController
+import space.opensensor.history.SensorName
+import space.opensensor.history.withOtherSensors
 import space.opensensor.settings.DetailLevel
+import space.opensensor.settings.nicknameOf
 
 /**
  * The Android host of the shared [HistoryController]: Room's index and tiers through
@@ -41,6 +45,9 @@ class HistoryViewModel @AssistedInject constructor(
         fun create(deviceAddress: String): HistoryViewModel
     }
 
+    private val known = knownDeviceDao.observeAll()
+    private val generations = epochDao.observeForDevice(deviceAddress).map { epochs -> epochs.map { it.thing } }
+
     val controller = HistoryController(
         scope = viewModelScope,
         reader = history.reader,
@@ -48,9 +55,12 @@ class HistoryViewModel @AssistedInject constructor(
         index = history.index,
         catalog = MetricCatalog.shared,
         templates = FileTemplates.SERVED,
-        currentThing = knownDeviceDao.observeAll().map { list -> list.firstOrNull { it.address == deviceAddress }?.thing },
-        things = epochDao.observeForDevice(deviceAddress).map { epochs -> epochs.map { it.thing } },
+        currentThing = known.map { list -> list.firstOrNull { it.address == deviceAddress }?.thing },
+        things = withOtherSensors(generations, history.index),
         trackWindow = history.tracks::observeWindow,
+        severalSensors = true,
+        sensorNames = combine(known, generations, settings.nicknames) { devices, own, called -> sensorNames(devices, deviceAddress, own, called) },
+        own = generations,
     )
 
     val transport: StateFlow<TransportKind?> = manager.controller(deviceAddress).activeTransport
@@ -60,4 +70,12 @@ class HistoryViewModel @AssistedInject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val level: StateFlow<DetailLevel> = settings.detailLevel.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DetailLevel.SIMPLE)
+}
+
+/** What to call each Thing of the chips: the saved sensors, by the given name before their own, and the [own] generations of the one at [address]. */
+internal fun sensorNames(devices: List<KnownDevice>, address: String, own: List<String>, nicknames: Map<String, String>): Map<String, SensorName> {
+    fun name(device: KnownDevice) = nicknames.nicknameOf(device.address) ?: device.name
+    val page = devices.firstOrNull { it.address == address }
+    val earlier = page?.let { own.associateWith { _ -> SensorName(name(page), earlier = true) } }.orEmpty()
+    return earlier + devices.mapNotNull { d -> d.thing?.let { it to SensorName(name(d)) } }
 }

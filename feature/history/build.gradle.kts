@@ -25,6 +25,8 @@ kotlin {
             implementation(project(":ui:map"))
             // Shared action words such as Back.
             implementation(project(":ui:strings"))
+            // System back from a day to the month it was opened from.
+            implementation(libs.jetbrains.navigationevent.compose)
         }
         // Robolectric draws the guideline label, whose paint keeps its style on Android only, and small phones.
         getByName("androidHostTest").kotlin.srcDir(rootProject.file("tools/ui-test/android"))

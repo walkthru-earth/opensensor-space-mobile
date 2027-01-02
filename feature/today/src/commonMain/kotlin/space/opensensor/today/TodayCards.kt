@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -492,7 +493,7 @@ internal fun EnvironmentCard(
  * covers. Without timed readings it says what to do next instead of showing a number.
  */
 @Composable
-internal fun TodaySoFarCard(today: TodaySoFar?, clockMissing: Boolean, level: DetailLevel, modifier: Modifier = Modifier) {
+internal fun TodaySoFarCard(today: TodaySoFar?, clockMissing: Boolean, level: DetailLevel, modifier: Modifier = Modifier, onHistory: (() -> Unit)? = null) {
     BrandCard(modifier = modifier, tone = CardTone.SOFT) {
         Eyebrow(stringResource(Res.string.today_so_far), heading = true)
         today?.let { FitText(metricLabel(it.metric), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -504,27 +505,37 @@ internal fun TodaySoFarCard(today: TodaySoFar?, clockMissing: Boolean, level: De
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            return@BrandCard
+        } else {
+            TodaySoFarNumbers(today, level)
         }
-        // The average is what the card is for. How much of the day it stands on is small below it.
-        Column(Modifier.semantics(mergeDescendants = true) {}) {
-            val average = stringResource(Res.string.today_average, drawnNumbers(todayMean(today)), drawnUnit(LocalTodayUnits.current.unit(today.metric.unit)))
-            FitText(average, Modifier.readsPlain(average), style = MaterialTheme.typography.headlineMedium)
-            Spacer(Modifier.height(2.dp))
-            BodyText(
-                stringResource(Res.string.today_of_the_day, (today.coverage * 100).toInt()),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (level.detailed) {
+        if (onHistory != null) {
             Spacer(Modifier.height(6.dp))
-            Text(
-                pluralStringResource(Res.plurals.today_readings_since_midnight, today.validRows, today.validRows),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            StationLinkRow(StationLink.HISTORY, onHistory)
         }
+    }
+}
+
+@Composable
+private fun TodaySoFarNumbers(today: TodaySoFar, level: DetailLevel) {
+    // The average is what the card is for. How much of the day it stands on is small below it.
+    Column(Modifier.semantics(mergeDescendants = true) {}) {
+        val average = stringResource(Res.string.today_average, drawnNumbers(todayMean(today)), drawnUnit(LocalTodayUnits.current.unit(today.metric.unit)))
+        FitText(average, Modifier.readsPlain(average), style = MaterialTheme.typography.headlineMedium)
+        Spacer(Modifier.height(2.dp))
+        BodyText(
+            stringResource(Res.string.today_of_the_day, (today.coverage * 100).toInt()),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    if (level.detailed) {
+        Spacer(Modifier.height(6.dp))
+        Text(
+            pluralStringResource(Res.plurals.today_readings_since_midnight, today.validRows, today.validRows),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

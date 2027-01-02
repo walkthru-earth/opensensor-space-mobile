@@ -38,7 +38,7 @@ class SummaryRoomTest {
         val series = HistorySeries(AirMetrics.PM25, range, 0, 86_400, listOf(HistoryPoint(0, 60, 112.4f, 112.4f, 388.5f, 1f)), 1_234, 1_234, 112.4f, 388.5f, binned = true)
         return PhonePage(phone) {
             // As wide as in the card of the chart.
-            OpenSensorTheme { Column(Modifier.fillMaxWidth().padding(horizontal = 36.dp)) { Summary(series, UnitFormatter.Metric, stepNamed = false) } }
+            OpenSensorTheme { Column(Modifier.fillMaxWidth().padding(horizontal = 36.dp)) { Summary(series, UnitFormatter.Metric, stepNamed = false) {} } }
         }.use { page ->
             assertEquals(emptyList(), page.cutTexts(), "$phone, $range")
             page.nodes().flatMap { node -> mutableListOf<TextLayoutResult>().also { node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(it) } }

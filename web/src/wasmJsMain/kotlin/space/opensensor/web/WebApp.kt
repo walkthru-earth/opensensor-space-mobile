@@ -126,7 +126,7 @@ internal fun WebApp(
                     }
                     entry<HistoryKey> {
                         val back = { nav.popIfTop { it is HistoryKey } }
-                        WhenOpen(archive, back, deleting) { HistoryScreen(archive.history, units, choices.detailLevel) { HistoryTopBar(back) } }
+                        WhenOpen(archive, back, deleting) { HistoryScreen(archive.history, units, choices.detailLevel) { HistoryTopBar({ if (!archive.history.back()) back() }) } }
                     }
                     entry<FilesKey> { key ->
                         val back = { nav.popIfTop { it is FilesKey } }

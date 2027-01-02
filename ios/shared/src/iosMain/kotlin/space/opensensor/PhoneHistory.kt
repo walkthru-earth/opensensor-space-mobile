@@ -14,11 +14,12 @@ import space.opensensor.data.history.MetricCatalog
 import space.opensensor.history.HistoryController
 import space.opensensor.history.SensorName
 import space.opensensor.history.archiveThings
+import space.opensensor.history.withOtherSensors
 import space.opensensor.settings.nicknameOf
 
 /**
- * History over the same offline index the sync runner writes. A sensor entry offers only that sensor's
- * thing generations. The My devices shortcut ([PHONE_ARCHIVE]) offers the whole phone archive, whose
+ * History over the same offline index the sync runner writes. A sensor entry opens on that sensor and offers
+ * the others of this iPhone beside it. The My devices shortcut ([PHONE_ARCHIVE]) offers the whole phone archive, whose
  * things are different sensors with the names saved on this iPhone.
  */
 internal fun historyController(
@@ -32,7 +33,8 @@ internal fun historyController(
     nicknames: Flow<Map<String, String>> = flowOf(emptyMap()),
 ): HistoryController {
     val wholePhone = address == PHONE_ARCHIVE
-    val things = if (wholePhone) index.observeAll().map(::archiveThings) else devices.known.map { devices.thingsFor(address).asReversed() }
+    val own = if (wholePhone) null else devices.known.map { devices.thingsFor(address).asReversed() }
+    val things = own?.let { withOtherSensors(it, index) } ?: index.observeAll().map(::archiveThings)
     return HistoryController(
         scope = scope,
         reader = reader,
@@ -43,8 +45,9 @@ internal fun historyController(
         currentThing = if (wholePhone) things.map { it.lastOrNull() } else devices.known.map { devices.thingFor(address) },
         things = things,
         trackWindow = tracks::observeWindow,
-        severalSensors = wholePhone,
-        sensorNames = if (wholePhone) combine(devices.known, nicknames, ::sensorNames) else flowOf(emptyMap()),
+        severalSensors = true,
+        sensorNames = combine(devices.known, nicknames, ::sensorNames),
+        own = own,
     )
 }
 
