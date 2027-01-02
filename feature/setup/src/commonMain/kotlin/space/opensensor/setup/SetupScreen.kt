@@ -106,7 +106,6 @@ import space.opensensor.setup.resources.setup_leave_body_again
 import space.opensensor.setup.resources.setup_leave_body_settings
 import space.opensensor.setup.resources.setup_leave_title
 import space.opensensor.setup.resources.setup_location_needed
-import space.opensensor.setup.resources.setup_name_label
 import space.opensensor.setup.resources.setup_next
 import space.opensensor.setup.resources.setup_pairing
 import space.opensensor.setup.resources.setup_pin_ready
@@ -366,7 +365,7 @@ private fun NameCard(s: SetupUiState, controller: SetupController) {
         OutlinedTextField(
             value = s.nickname,
             onValueChange = controller::setNickname,
-            label = { Text(stringResource(Res.string.setup_name_label)) },
+            label = { Text(title) },
             placeholder = s.sensorName?.let { name -> { Text(name) } },
             singleLine = true,
             isError = !s.nicknameValid,

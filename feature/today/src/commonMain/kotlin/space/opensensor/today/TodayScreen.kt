@@ -288,7 +288,9 @@ fun TodayContent(
             Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
                 // The banner lives outside the list, so no list index shifts when it comes and goes.
                 val thing = snapshot.thing
-                if (thing.showsBanner) {
+                // The hero says already that nothing is connected. A link that failed still says why.
+                val saidAway = state.showsKept && state.notConnected
+                if (thing.showsBanner && !saidAway) {
                     Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                         ConnectionBanner(
                             snapshot.connection,
@@ -317,7 +319,10 @@ fun TodayContent(
                     state.cards.forEach { card ->
                         item(key = card.key) {
                             when (card) {
-                                TodayCard.NOW -> state.presenter.Hero(state, Modifier)
+                                TodayCard.NOW -> {
+                                    val kept = state.kept?.takeIf { state.showsKept }
+                                    if (kept != null) KeptReadingCard(kept, state.notConnected, level) else state.presenter.Hero(state, Modifier)
+                                }
                                 TodayCard.TODAY_SO_FAR -> TodaySoFarCard(snapshot.todaySoFar, clockMissing = snapshot.status?.utcSynced == false, level = level)
                                 TodayCard.ENVIRONMENT -> EnvironmentCard(state.liveSupport, capabilities, reading, receivedAt, hero = false)
                                 TodayCard.SMART_SYNC -> SmartSyncCard(

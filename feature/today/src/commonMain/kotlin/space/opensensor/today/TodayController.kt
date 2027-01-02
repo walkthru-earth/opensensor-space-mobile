@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import space.opensensor.data.DeviceMessage
@@ -47,10 +48,14 @@ class TodayController(
     nowCast: Flow<Pm25NowCast?> = flowOf(null),
     sights: StateFlow<Map<String, GpsSight>> = GpsSights.shared.all,
     nickname: Flow<String?> = flowOf(null),
+    kept: Flow<KeptReading?> = flowOf(null),
 ) {
-    val state: StateFlow<TodayUiState> = combine(source.snapshot.withLiveQc(), detailLevel, nowCast, sights, nickname) { (snapshot, flags), level, cast, seen, called ->
+    // What the phone knows without a link.
+    private val own = combine(nickname, kept.onStart { emit(null) }, ::Pair)
+
+    val state: StateFlow<TodayUiState> = combine(source.snapshot.withLiveQc(), detailLevel, nowCast, sights, own) { (snapshot, flags), level, cast, seen, (called, last) ->
         val gps = snapshot.info?.thing?.takeIf { snapshot.connection.isReady }?.let(seen::get)
-        TodayUiState(snapshot, level, nowCast = cast, liveFlags = flags, gps = gps, nickname = called)
+        TodayUiState(snapshot, level, nowCast = cast, liveFlags = flags, gps = gps, nickname = called, kept = last)
     }.stateIn(scope, SharingStarted.Eagerly, TodayUiState(source.snapshot.value))
 
     private val gps = GpsFollower(

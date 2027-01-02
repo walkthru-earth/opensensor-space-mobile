@@ -23,6 +23,10 @@
     <string name="now_nowcast_note">مؤشر NowCast من وكالة حماية البيئة الأمريكية لمتوسطات آخر 12 ساعة، مع وزن أكبر للساعات الأحدث.</string>
     <string name="now_nowcast_note_simple">متوسط آخر 12 ساعة يعتمد أكثر على الساعات الأحدث.</string>
     <string name="now_live_value">مباشر %1$s</string>
+    <string name="kept_not_connected">مفيش اتصال. لازم الموبايل يبقى قريب من الحساس، وبعدها الضغط على «إعادة الاتصال».</string>
+    <string name="kept_time_unknown">وقتها مش معروف</string>
+    <string name="kept_none">لسه مفيش قراءات على الموبايل ده.</string>
+    <string name="kept_quarter">متوسط 15 دقيقة</string>
     <string name="now_unrated_simple">تبدو هذه القراءة غير سليمة، لذا لا تُقيَّم.</string>
     <string name="now_sensor_name">المستشعر %1$s</string>
     <string name="now_sample_number">العيّنة %1$d</string>

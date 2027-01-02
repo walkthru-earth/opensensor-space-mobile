@@ -18,7 +18,7 @@ Re-check the linked store pages before each submission. They change yearly.
   (`data_extraction_rules.xml`). iOS excludes the archive and the database from backups (`IosFiles.prepareRoot`,
   `openAppDatabase`), keeps LAN tokens on the device (`LanCredentials.swift`), and backs up settings and
   UserDefaults, which hold sensor peripheral ids and sync times.
-- A sensor nickname from the Add sensor wizard stays in the app settings (`SettingsKeys.NICKNAME_PREFIX`). It
+- The name a person gives a sensor, in the Add sensor wizard or in Device settings, stays in the app settings (`SettingsKeys.NICKNAME_PREFIX`). It
   is not sent to the sensor, and leaves the phone only inside the settings backup above.
 - The ids of sensors whose Add sensor wizard was closed can be of sensors of other people nearby. They stay in a file of
   their own (`DismissedSetupStore`) that is not in the backup of either phone. Android leaves it out of

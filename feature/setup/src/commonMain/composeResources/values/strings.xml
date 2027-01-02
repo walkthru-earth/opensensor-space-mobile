@@ -17,7 +17,6 @@
     <string name="setup_fail_pairing">Pairing did not finish. Try again.</string>
     <string name="setup_fail_unreachable">Could not reach the sensor. Move closer.</string>
     <string name="setup_fail_bluetooth">Bluetooth is needed to find sensors.</string>
-    <string name="setup_name_label">Nickname</string>
     <string name="setup_location_needed">Save a location to continue</string>
     <string name="setup_wifi_title">Wi-Fi</string>
     <string name="setup_waiting">Connecting to the sensor</string>
