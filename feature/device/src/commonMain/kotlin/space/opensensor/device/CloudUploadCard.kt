@@ -216,7 +216,6 @@ import space.opensensor.device.resources.upload_retry
 import space.opensensor.device.resources.upload_retry_in
 import space.opensensor.device.resources.upload_sas_expired
 import space.opensensor.device.resources.upload_sas_expires
-import space.opensensor.device.resources.upload_save
 import space.opensensor.device.resources.upload_secret_keep
 import space.opensensor.device.resources.upload_secret_remove_note
 import space.opensensor.device.resources.upload_secret_stored
@@ -251,6 +250,7 @@ import space.opensensor.device.resources.upload_untested
 import space.opensensor.device.resources.upload_waits_until
 import space.opensensor.strings.rememberAgoFormatter
 import space.opensensor.strings.resources.action_cancel
+import space.opensensor.strings.resources.action_save
 import space.opensensor.strings.resources.action_try_again
 import space.opensensor.strings.resources.msg_config_rejected_upload
 import space.opensensor.strings.resources.upload_title
@@ -806,7 +806,7 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PillButton(
-                    stringResource(Res.string.upload_save),
+                    stringResource(SharedRes.string.action_save),
                     onClick = { onAction(DeviceConfigAction.UploadSave(secrets)) },
                     enabled = editable && !state.snapshot.syncRunning && refusal == null && !state.formAtOtherStore,
                 )

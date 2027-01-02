@@ -14,6 +14,7 @@
     <string name="device_refresh">تحديث الإعدادات</string>
     <string name="device_unnamed">جهاز بلا اسم</string>
     <string name="action_cancel">إلغاء</string>
+    <string name="action_save">حفظ</string>
     <string name="conn_ready">متصل</string>
     <string name="conn_connecting">جارٍ الاتصال…</string>
     <string name="conn_disconnected">غير متصل</string>

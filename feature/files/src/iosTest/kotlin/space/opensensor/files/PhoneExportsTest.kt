@@ -1,5 +1,6 @@
 package space.opensensor.files
 
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -15,7 +16,7 @@ import space.opensensor.uitest.awaitContent
 import kotlin.test.AfterTest
 import kotlin.test.Test
 
-/** Files on a phone offers every export and says that a file was synced. The web app does neither (`FilesWebTest`). */
+/** Files on a phone offers its exports, each from its level, and says that a file was synced. The web app does neither (`FilesWebTest`). */
 @OptIn(ExperimentalTestApi::class)
 class PhoneExportsTest {
     private val scope = CoroutineScope(Job() + Dispatchers.Unconfined)
@@ -23,15 +24,26 @@ class PhoneExportsTest {
     @AfterTest
     fun tearDown() = scope.cancel()
 
-    @Test
-    fun theMenuAndTheRowShareAKeptFile() = runComposeUiTest {
+    private fun page(level: DetailLevel, test: suspend ComposeUiTest.() -> Unit) = runComposeUiTest {
         val controller = archiveOf(scope, listOf(keptFile))
-        setContent { OpenSensorTheme { FilesScreen(controller, DetailLevel.SIMPLE, onOpenFileMetrics = { _, _ -> }) } }
+        setContent { OpenSensorTheme { FilesScreen(controller, level, onOpenFileMetrics = { _, _ -> }) } }
         awaitContent()
+        test()
+    }
+
+    @Test
+    fun aKeptFileLeavesThroughTheOneButton() = page(DetailLevel.SIMPLE) {
         onNodeWithText("synced and checked", substring = true).assertExists()
+        onNodeWithText("Save or share").performClick()
+        awaitContent()
+        for (way in listOf("Save", "Share")) onNodeWithText(way).assertExists()
+    }
+
+    @Test
+    fun detailedSharesOneFileAndAllLooseFiles() = page(DetailLevel.DETAILED) {
         onNodeWithContentDescription("Share ", substring = true).assertExists()
         onNodeWithContentDescription("More").performClick()
         awaitContent()
-        for (item in listOf("Share archive as zip", "Save zip to…", "Share 1 Parquet file")) onNodeWithText(item).assertExists()
+        onNodeWithText("Share 1 Parquet file").assertExists()
     }
 }

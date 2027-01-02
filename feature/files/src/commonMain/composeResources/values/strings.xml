@@ -15,8 +15,13 @@
     <string name="files_refresh">Refresh list</string>
     <string name="files_tap_refresh">Tap Refresh to read the file list.</string>
     <string name="files_more">More</string>
-    <string name="files_share_zip">Share archive as zip</string>
-    <string name="files_save_zip">Save zip to…</string>
+    <string name="files_save_or_share">Save or share</string>
+    <string name="files_share">Share</string>
+    <plurals name="files_one_zip">
+        <item quantity="one">%1$d file, %2$s, in one zip.</item>
+        <item quantity="other">%1$d files, %2$s, in one zip.</item>
+    </plurals>
+    <string name="files_one_zip_opens">The web app of opensensor.space can open it.</string>
     <plurals name="files_share_all">
         <item quantity="one">Share %1$d Parquet file</item>
         <item quantity="other">Share %1$d Parquet files</item>

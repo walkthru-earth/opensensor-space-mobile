@@ -16,7 +16,7 @@
     <string name="web_add_more">و%1$d غيرها</string>
     <string name="web_phone_title">أحضر الملفات من هاتفك</string>
     <string name="web_phone_step1">في تطبيق الهاتف، افتح مستشعرك من «أجهزتي» ثم «الملفات».</string>
-    <string name="web_phone_step2">اضغط على النقاط الثلاث، ثم «حفظ ملف zip في…» أو «مشاركة الأرشيف كملف zip».</string>
+    <string name="web_phone_step2">اضغط على «حفظ أو مشاركة». هيطلع ملف zip واحد فيه كل ملفات الحساس ده.</string>
     <string name="web_phone_step3">انقل ملف zip إلى هذا الجهاز واختره هنا.</string>
     <string name="web_phone_only">لا يمكن الوصول إلى المستشعر إلا من تطبيق الهاتف.</string>
     <string name="web_here">في هذا المتصفح</string>

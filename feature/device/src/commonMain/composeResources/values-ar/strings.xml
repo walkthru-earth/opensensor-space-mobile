@@ -317,7 +317,6 @@
     <string name="upload_test">اختبار الرفع</string>
     <string name="upload_retry">محاولة تانية دلوقتي</string>
     <string name="upload_forget">نسيان التخزين</string>
-    <string name="upload_save">حفظ</string>
     <string name="upload_fresh_note">المزوّد الجديد بيبدأ من الأول. كل القيم والمفاتيح لازم تتكتب تاني.</string>
     <string name="upload_secret_stored">محفوظ على الحساس</string>
     <string name="upload_secret_keep">المحفوظ يفضل زي ما هو</string>

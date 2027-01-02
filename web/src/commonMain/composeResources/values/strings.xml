@@ -17,7 +17,7 @@
     <!-- Shown while this browser holds no recording. The names in it are those of the phone app. -->
     <string name="web_phone_title">Get the files from your phone</string>
     <string name="web_phone_step1">In the phone app, open your sensor in My devices, then Files.</string>
-    <string name="web_phone_step2">Tap the three dots, then Save zip to… or Share archive as zip.</string>
+    <string name="web_phone_step2">Tap Save or share. You get one zip with all files of that sensor.</string>
     <string name="web_phone_step3">Bring the zip to this device and choose it here.</string>
     <string name="web_phone_only">A sensor can only be reached with the phone app.</string>
     <string name="web_here">Kept in this browser</string>
