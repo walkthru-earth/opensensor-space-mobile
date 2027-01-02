@@ -24,7 +24,6 @@ import kotlinx.coroutines.launch
 import space.opensensor.data.DeviceConnectionManager
 import space.opensensor.data.DeviceOwnership
 import space.opensensor.data.DeviceSnapshot
-import space.opensensor.data.TransportPreference
 import space.opensensor.data.anyCollectionActive
 import space.opensensor.data.background.AutoSyncScheduler
 import space.opensensor.data.ble.BleScanner
@@ -64,7 +63,7 @@ import space.opensensor.devices.ScanProblem
 import space.opensensor.devices.SetupRequest
 import space.opensensor.devices.WifiSensor
 import space.opensensor.model.BoardTemplate
-import space.opensensor.storage.DatabaseGate
+import space.opensensor.ui.device.SensorOpener
 import space.opensensor.ui.permissions.LanPermission
 import space.opensensor.ui.permissions.hasBluetoothPermissions
 import javax.inject.Inject
@@ -111,7 +110,7 @@ class ScanViewModel @Inject constructor(
     settings: AppSettings,
     setupWatch: ThingSetupWatch,
     demoDevices: DemoDevices,
-    private val database: DatabaseGate,
+    private val opener: SensorOpener,
 ) : ViewModel() {
 
     /** Per-thing totals come from one grouped query, so the list never loads every archived row (#63). */
@@ -170,7 +169,8 @@ class ScanViewModel @Inject constructor(
     /** Shared actions go to the controller. Opening a sensor connects over any permitted link. */
     fun onAction(action: DevicesAction) {
         if (action is DevicesAction.Open) {
-            if (action.connect) connect(action.id, action.name) else connectLanIfAvailable(action.id, action.name)
+            stopScan()
+            viewModelScope.launch { opener.connect(action.id, action.name, bluetooth = action.connect) }
             return
         }
         controller.onAction(action)
@@ -249,34 +249,9 @@ class ScanViewModel @Inject constructor(
         scanProblem.value = ScanProblem.LOCAL_NETWORK_DENIED
     }
 
-    fun connect(address: String, name: String?) {
-        connectIfIdle(address, name, demo = false)
-    }
-
-    private fun connectLanIfAvailable(address: String, name: String?) {
-        stopScan()
-        if (!LanPermission.isGranted(context)) return
-        viewModelScope.launch {
-            database.attempt {
-                val known = knownDeviceDao.get(address) ?: return@attempt
-                val thing = known.thing ?: return@attempt
-                if (!known.hasLanToken || thing !in manager.lanDevices.value) return@attempt
-                connectIfIdle(address, name, demo = false, preference = TransportPreference.LAN_ONLY)
-            }
-        }
-    }
-
     fun connectDemo(entry: DemoEntry) {
-        connectIfIdle(entry.address, entry.name, demo = true)
-    }
-
-    /** Opening a device observes an existing owner; it never interrupts its connection or transfer. */
-    private fun connectIfIdle(address: String, name: String?, demo: Boolean, preference: TransportPreference = TransportPreference.AUTO) {
         stopScan()
-        val controller = manager.controller(address)
-        val connection = controller.connectionState.value
-        if (connection.isReady || connection.isBusy || controller.reconnecting.value != null || controller.backgroundOwner.value != null) return
-        controller.connect(address, name, demo = demo, preference = preference)
+        opener.connectIfIdle(entry.address, entry.name, demo = true)
     }
 
     override fun onCleared() {

@@ -8,11 +8,14 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.ble.TransportKind
@@ -63,6 +66,21 @@ fun ThingTopBar(
         actions = actions,
     )
 }
+
+/**
+ * Reconnect in the actions of a [ThingTopBar], [label] as a word. At a large font the word would take the room of the
+ * title, the name of the sensor, so it is an icon then, as Disconnect always is.
+ */
+@Composable
+fun ReconnectAction(label: String, onClick: () -> Unit) {
+    if (LocalDensity.current.fontScale >= LARGE_FONT) {
+        IconButton(onClick = onClick) { Icon(AppIcons.Link, contentDescription = label) }
+    } else {
+        TextButton(onClick = onClick) { Text(label) }
+    }
+}
+
+private const val LARGE_FONT = 1.3f
 
 /** Small chip naming the active byte pipe, Bluetooth or Wi-Fi LAN (and the demo sensor in debug builds). */
 @Composable

@@ -1,0 +1,152 @@
+package space.opensensor.setup
+
+import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import space.opensensor.data.DeviceMessage
+import space.opensensor.data.WifiScanState
+import space.opensensor.data.ble.ConfigSnapshot
+import space.opensensor.data.ble.ConnectionState
+import space.opensensor.data.history.Metrics
+import space.opensensor.data.protocol.ConfigPatch
+import space.opensensor.data.protocol.DeviceConfig
+import space.opensensor.data.protocol.DeviceInfo
+import space.opensensor.data.protocol.Frame
+import space.opensensor.data.protocol.LocationConfig
+import space.opensensor.data.protocol.ThingConfig
+import space.opensensor.data.protocol.WifiConfig
+import space.opensensor.designsystem.OpenSensorTheme
+import space.opensensor.device.DeviceConfigController
+import space.opensensor.device.DeviceConfigNotice
+import space.opensensor.device.DeviceConfigSnapshot
+import space.opensensor.device.DeviceConfigSource
+import space.opensensor.model.StepId
+import space.opensensor.model.ThingSite
+import space.opensensor.settings.DetailLevel
+import space.opensensor.uitest.Phone
+import space.opensensor.uitest.PhonePage
+import space.opensensor.uitest.SmallPhones
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** A ready board that has its area and asks for setup, so the wizard goes on to the steps of its template. */
+private class ReadySource : DeviceConfigSource {
+    override val snapshot = MutableStateFlow(
+        DeviceConfigSnapshot(
+            address = "AA",
+            connection = ConnectionState.Ready(247),
+            info = DeviceInfo(
+                proto = 3,
+                schema = "waveshare-sim7670g-telemetry-v5",
+                dict = "50a53393e940be182ded0b1119de6ac6d9521e7d28dfd244a24666ccf2a616c7",
+            ),
+            wifiScan = WifiScanState.Done(listOf(Frame.WifiAp(-50, 3, 6, NETWORK), Frame.WifiAp(-60, 3, 6, "next door")), 1),
+            config = ConfigSnapshot(DeviceConfig(wifi = WifiConfig(on = 1, ssid = "", state = "off")), rebootRequired = false, rawJson = "", atEpochMs = 1),
+        ),
+    )
+    override val notices = MutableSharedFlow<DeviceConfigNotice>()
+    override suspend fun readSite(): ThingSite = ThingSite(title = "Roof")
+    override suspend fun readLocation(): DeviceConfig = DeviceConfig(location = LocationConfig(cell = Plans.CELL, resolution = 8, country = ""), thing = ThingConfig(setup = 1))
+    override suspend fun writeLocation(patch: ConfigPatch): DeviceConfig? = null
+    override fun refreshConfig() = Unit
+    override fun applyConfig(patch: ConfigPatch, change: DeviceMessage.ConfigChange) = Unit
+    override fun reboot() = Unit
+    override fun scanWifi() = Unit
+    override fun clearWifiScan() = Unit
+    override fun fetchToken() = Unit
+    override fun rotateToken() = Unit
+    override fun clearBonds() = Unit
+    override suspend fun applySensorConfig(patch: ConfigPatch): ConfigSnapshot = error("not used")
+    override suspend fun recordSensor(serial: String, vendor: String, model: String, batch: String, source: String) = Unit
+    override fun reconnect() = Unit
+    override fun reconnectOverBluetooth() = Unit
+}
+
+private const val NETWORK = "home"
+
+/** With the keyboard open, each field of setup is whole above the bar with Back and Next, and the bar is above the keyboard. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class SetupKeyboardTest {
+    /** The small phones, and one of a common size, where a long page ends lower than the keyboard starts. */
+    private val phones = SmallPhones.map { it to 260 } + (Phone(width = 411, height = 840) to 320)
+
+    private fun step(id: StepId, check: PhonePage.(Int) -> Unit) {
+        Metrics.install(emptyList())
+        for ((phone, keyboard) in phones) {
+            val port = FakePort()
+            val scope = CoroutineScope(Dispatchers.Unconfined)
+            val controller = SetupController(scope, port)
+            PhonePage(phone) {
+                val config = remember {
+                    DeviceConfigController(
+                        scope,
+                        ReadySource(),
+                        MutableStateFlow(DetailLevel.SIMPLE),
+                        templates = MutableStateFlow(emptyList()),
+                        manifestOf = { _, _ -> Plans.manifest(Plans.step(id.id)) },
+                    )
+                }
+                OpenSensorTheme {
+                    SetupScreen(controller, config, bluetooth = null, onConfigAction = {}, onClose = {}, onOpenSensor = {})
+                }
+            }.use { page ->
+                controller.find()
+                controller.choose(port.nearby.value.first())
+                page.settle()
+                port.ready("AA")
+                page.settle()
+                assertEquals(SetupPage.Step(id), controller.state.value.page)
+                page.check(keyboard)
+            }
+        }
+    }
+
+    private fun PhonePage.fields(): List<SemanticsNode> = nodes().filter { it.config.contains(SemanticsActions.SetText) }
+
+    /** Next, the last control of the page. */
+    private fun PhonePage.next(): SemanticsNode = nodes(merged = true).last { it.config.contains(SemanticsActions.OnClick) && !it.config.contains(SemanticsActions.SetText) }
+
+    /** Scrolls field [index] up to where a finger reaches it, taps it and looks for it above the bar. */
+    private fun PhonePage.type(index: Int, keyboard: Int) {
+        fun reached() = fields().getOrNull(index)?.let { it.boundsInRoot.height >= it.size.height / 2 && it.boundsInRoot.center.y < next().boundsInRoot.top } == true
+        while (!reached()) assertTrue(scroll(40f), "field $index is not on the page")
+        assertFieldAboveKeyboard(fields()[index], keyboard, end = { next().boundsInRoot.top })
+        assertSeen(next())
+    }
+
+    @Test
+    fun theName() = step(StepId.NAME) { keyboard -> type(0, keyboard) }
+
+    @Test
+    fun theWifiPassword() = step(StepId("wifi")) { keyboard ->
+        fun network() = nodes(merged = true).firstOrNull { node ->
+            node.config.contains(SemanticsActions.OnClick) && node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == NETWORK }
+        }
+        while (network() == null) assertTrue(scroll(40f), "the network is not on the page")
+        network()?.config?.get(SemanticsActions.OnClick)?.action?.invoke()
+        settle()
+        type(0, keyboard)
+    }
+
+    @Test
+    fun everyFieldOfSite() = step(StepId.SITE) { keyboard ->
+        assertEquals(5, fields().size)
+        for (index in fields().indices) {
+            keyboard(0)
+            type(index, keyboard)
+        }
+    }
+}

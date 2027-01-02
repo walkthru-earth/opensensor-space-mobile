@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -156,14 +157,13 @@ internal fun peekHeight(height: Dp, fontScale: Float, top: Dp, searching: Boolea
  * move the map, [zoom] and [nearMe]. One layout measures them all and places each where nothing
  * else is, so a large font never puts one over another (#114).
  *
- * With room, the search and the add button share the first row, then the chips, then the feed label
- * at the end. The legend, the zoom pair over Near me and the credit fill the bottom, the time pill
- * sits between. In a short window, in this order, the feed label moves up beside the search, the
- * zoom pair lies beside Near me, the legend folds to its title and colours, and the pill moves down
+ * With room, the search and the add button share the first row, then the chips. The legend, the zoom
+ * pair over Near me and the credit fill the bottom, the time pill sits between. In a short window, in
+ * this order, the zoom pair lies beside Near me, the legend folds to its title and colours, and the pill moves down
  * beside the credit. On a phone on its side the controls make one row on top and one below.
  *
  * A split screen can be too short even for that. Then controls give way, whole and in this order.
- * First the feed label, and the chips take its place in the first row. Then the legend and the zoom
+ * First the chips move into the first row. Then the legend and the zoom
  * pair, a pinch still zooms. Then the first row, the search, the add button and the chips. Last the
  * time pill and Near me, where the credit cannot be read in full beside them. The credit always
  * stays, on one line at no less than the floor of a label.
@@ -200,7 +200,10 @@ internal fun MapOverlay(
 ) {
     val property = state.property
     val scale = state.scale
-    val sourcedInfo: @Composable (InfoText, Modifier) -> Unit = { info, m -> infoButton(info.from(sources), m) }
+    val reading = state.available && state.publicSensors == true
+    // One place names the sources, the credit, and its info holds all there is to say of them.
+    val credits = if (reading) dataCredits(state, strings, now) else listOf(strings.dataOpenAq)
+    val sourceInfo = (if (reading) strings.mapInfo.copy(body = strings.mapInfo.body + strings.realInfo) else strings.mapInfo).from(sources)
     // What has no place now. Written while measuring and read only for semantics, which change no size.
     var hidden by remember { mutableStateOf(emptySet<Slot>()) }
     // A chip is one line of its label, at least a touch target, with an inset above and below.
@@ -272,9 +275,6 @@ internal fun MapOverlay(
                     }
                 }
                 Control(Slot.CHIPS) { Chips(state, strings, onProperty, onMore) }
-                if (state.available && state.publicSensors == true) {
-                    Control(Slot.FEED) { FeedLabel(state, strings, now, sourcedInfo) }
-                }
             }
             // Off, there is no reading to pick a window for.
             if (state.publicSensors != false) {
@@ -288,8 +288,8 @@ internal fun MapOverlay(
             Control(Slot.ZOOM) { zoom() }
             Control(Slot.NEAR_ME) { nearMe() }
             if (LocalMapNetwork.current) {
-                Control(Slot.CREDIT) { Attribution(strings, credit, infoButton) }
-                if (folded != null) Control(Slot.FOLDED_CREDIT) { Attribution(strings, folded, infoButton) }
+                Control(Slot.CREDIT) { Attribution(strings, credit, credits, sourceInfo, infoButton) }
+                if (folded != null) Control(Slot.FOLDED_CREDIT) { Attribution(strings, folded, credits, sourceInfo, infoButton) }
             }
         },
         modifier = modifier.fillMaxSize()
@@ -316,7 +316,7 @@ private fun Modifier.onEscapeKey(enabled: Boolean, onEscape: () -> Unit): Modifi
 }
 
 /** The controls over the map, in the order a screen reader goes through them. One of the two credits shows at a time. */
-private enum class Slot { SEARCH, ADD, CHIPS, FEED, WINDOW, LEGEND, ZOOM, NEAR_ME, CREDIT, FOLDED_CREDIT }
+private enum class Slot { SEARCH, ADD, CHIPS, WINDOW, LEGEND, ZOOM, NEAR_ME, CREDIT, FOLDED_CREDIT }
 
 @Composable
 private fun Control(slot: Slot, hidden: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
@@ -395,47 +395,27 @@ private class OverlayPolicy(
         val nearHeight = near?.height ?: 0
         val pillRoom = pill?.let { it.width + gap } ?: 0
 
-        // The top. The feed label has its own line at the end while the zoom pair can stand under it.
-        // Open, the search field is the first row and its matches move nothing.
+        // The top. Open, the search field is the first row and its matches move nothing.
         val firstRow = maxOf(size, add?.height ?: 0, field?.roundToPx() ?: 0)
         val between = room - (search?.width ?: 0) - (add?.width ?: 0) - 2 * gap
         val stacked = firstRow + chipRow.roundToPx() + gap + size + creditRow
         val chipsBeside = wide || stacked > height
-        if (chipsBeside && !wide) hidden += Slot.FEED
-        val feedBeside = wide || stacked + zoomLong + gap + size > height
-        val feed = if (Slot.FEED in hidden) {
-            null
-        } else {
-            measure(
-                Slot.FEED,
-                if (wide) {
-                    between / 2
-                } else if (feedBeside) {
-                    between
-                } else {
-                    room
-                }
-            )
-        }
-        val chips = measure(Slot.CHIPS, if (chipsBeside) between - (feed?.width ?: 0) else width)
+        val chips = measure(Slot.CHIPS, if (chipsBeside) between else width)
         val chipsHeight = chips?.height ?: 0
-        val rowHeight = maxOf(firstRow, if (feedBeside) feed?.height ?: 0 else 0, if (chipsBeside) chipsHeight else 0)
-        val topStart = if (chipsBeside) rowHeight else rowHeight + chipsHeight
-        val topEnd = if (feedBeside) topStart else topStart + (feed?.height ?: 0)
+        val rowHeight = maxOf(firstRow, if (chipsBeside) chipsHeight else 0)
+        val topEnd = if (chipsBeside) rowHeight else rowHeight + chipsHeight
 
         // Too short for two rows below, the last one holds what always stays.
-        val oneRow = !wide && topStart + gap + size + creditRow > height
+        val oneRow = !wide && topEnd + gap + size + creditRow > height
         if (oneRow) hidden += setOf(Slot.LEGEND, Slot.ZOOM)
-        val oneRowOnly = (wide || oneRow) && topStart + gap + size > height
-        if (oneRowOnly) hidden += setOf(Slot.ADD, Slot.CHIPS, Slot.FEED)
+        val oneRowOnly = (wide || oneRow) && topEnd + gap + size > height
+        if (oneRowOnly) hidden += setOf(Slot.ADD, Slot.CHIPS)
         if (oneRowOnly && field == null) hidden += Slot.SEARCH
 
         val mainBottom = if (wide || oneRow) height else height - creditRow
 
         // The start. The pill keeps its folded place above the legend, or moves down to the last row.
-        // A feed label wide enough to reach over them pushes both down.
-        val startTop = if (width - margin - (feed?.width ?: 0) < margin + pillRoom) topEnd else topStart
-        val legendRoom = mainBottom - startTop - gap
+        val legendRoom = mainBottom - topEnd - gap
         val hasLegend = measurables.any { it.layoutId == Slot.LEGEND }
         fun pillLow() = pill != null && Slot.WINDOW !in hidden &&
             (wide || oneRow || (hasCredit && hasLegend && Slot.LEGEND !in hidden && legendRoom - size - gap < size))
@@ -490,7 +470,6 @@ private class OverlayPolicy(
         } else {
             put(Slot.CHIPS, chips, 0, rowHeight)
         }
-        if (feed != null) put(Slot.FEED, feed, if (feedBeside) addX - gap - feed.width else end - feed.width, if (feedBeside) 0 else topStart)
         put(Slot.NEAR_ME, near, end - nearWidth, nearY)
         if (zoom != null) {
             put(Slot.ZOOM, zoom, if (zoomStands) end - zoom.width else end - nearWidth - gap - zoom.width, if (zoomStands) nearY - gap - zoom.height else mainBottom - zoom.height)
@@ -510,7 +489,7 @@ private class OverlayPolicy(
             } else {
                 // Halfway down the whole map, or as near to it as the free part allows.
                 val padding = mapHeight - height - peek.roundToPx() - gap
-                val first = startTop + gap
+                val first = topEnd + gap
                 (mapHeight / 2 - padding - pill.height / 2).coerceIn(first, maxOf(first, legendY - gap - pill.height))
             }
             put(Slot.WINDOW, pill, margin, pillY)
@@ -535,7 +514,7 @@ private class OverlayPolicy(
 
     private companion object {
         /** What an open time pill may cover. */
-        val UNDER_PILL = listOf(Slot.SEARCH, Slot.CHIPS, Slot.FEED, Slot.LEGEND)
+        val UNDER_PILL = listOf(Slot.SEARCH, Slot.CHIPS, Slot.LEGEND)
 
         /** What leaves the last row for the credit, first to last. */
         val GIVE_WAY = listOf(Slot.LEGEND, Slot.ZOOM, Slot.WINDOW, Slot.NEAR_ME)
@@ -789,27 +768,36 @@ private fun creditSize(strings: DiscoverStrings, open: Boolean): CreditSize {
     )
 }
 
-/** The map and data credits. The map's folds away after a while, the data's stays. They share the width as [size] says. */
+/**
+ * The map and data credits. The map's folds away after a while, the data's stays. They share the width as
+ * [size] says. Alone the data's says as much of [credits], longest first, as its place holds. [info] is all
+ * there is to read about the map's data and its sources.
+ */
 @Composable
-private fun Attribution(strings: DiscoverStrings, size: CreditSize, infoButton: @Composable (InfoText, Modifier) -> Unit) {
+private fun Attribution(strings: DiscoverStrings, size: CreditSize, credits: List<String>, info: InfoText, infoButton: @Composable (InfoText, Modifier) -> Unit) {
     val uri = LocalUriHandler.current
-    FloatingSurface(shape = FloatingControl.SmallShape) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = CREDIT_START)) {
-            if (size.map != null) {
-                FitText(strings.osm, Modifier.weight(size.map.value, fill = false), style = MaterialTheme.typography.labelSmall)
-                Spacer(Modifier.width(CREDIT_GAP))
+    val style = MaterialTheme.typography.labelSmall
+    val widths = credits.map { it to labelFloorWidth(it, style) }
+    BoxWithConstraints {
+        val data = if (size.map != null) credits.last() else widths.firstOrNull { (_, width) -> size.copy(data = width).least <= maxWidth }?.first ?: credits.last()
+        FloatingSurface(shape = FloatingControl.SmallShape) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = CREDIT_START)) {
+                if (size.map != null) {
+                    FitText(strings.osm, Modifier.weight(size.map.value, fill = false), style = style)
+                    Spacer(Modifier.width(CREDIT_GAP))
+                }
+                // The data stays credited while the map is on screen, and opens the OpenAQ licenses.
+                Box(
+                    Modifier.weight(size.data.value, fill = false)
+                        .clickable(role = Role.Button) { runCatching { uri.openUri(OPENAQ_LICENSES) } }
+                        // A 48 dp touch target around the small label.
+                        .touchTarget(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    FitText(data, style = style.copy(textDecoration = TextDecoration.Underline))
+                }
+                infoButton(info, Modifier.touchTarget())
             }
-            // The data stays credited while the map is on screen, and opens the OpenAQ licenses.
-            Box(
-                Modifier.weight(size.data.value, fill = false)
-                    .clickable(role = Role.Button) { runCatching { uri.openUri(OPENAQ_LICENSES) } }
-                    // A 48 dp touch target around the small label.
-                    .touchTarget(),
-                contentAlignment = Alignment.Center,
-            ) {
-                FitText(strings.dataOpenAq, style = MaterialTheme.typography.labelSmall.copy(textDecoration = TextDecoration.Underline))
-            }
-            infoButton(strings.mapInfo, Modifier.touchTarget())
         }
     }
 }

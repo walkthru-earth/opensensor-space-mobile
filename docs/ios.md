@@ -14,8 +14,8 @@ instead of the JVM because Room ships an Android artifact of its own. On iOS, `c
 and inflates GZIP with the system zlib, and H3 is the vendored C library through cinterop.
 
 The UI is Compose Multiplatform. `ios/shared` (iOS only) holds `AppRoot.kt`, the bridges and `SensorSync`, and builds the static `OpenSensorShared` framework that Xcode links directly. The
-screens are the same shared `feature/*` modules Android draws, in the shared `AppShell`, which always
-starts on Discover. Swift in `ios/App` keeps Core Bluetooth, Network
+screens are the same shared `feature/*` modules Android draws, in the shared `AppShell`, which
+starts on My devices when the phone has a sensor and else on Discover. Swift in `ios/App` keeps Core Bluetooth, Network
 framework sockets and Bonjour, the Keychain, background tasks and the sticker scanner. The share sheet, the
 document picker and location are Kotlin `iosMain` actuals of the shared modules.
 

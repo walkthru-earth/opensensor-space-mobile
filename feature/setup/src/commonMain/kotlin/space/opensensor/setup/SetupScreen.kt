@@ -1,5 +1,6 @@
 package space.opensensor.setup
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -70,6 +72,7 @@ import space.opensensor.device.DeviceLocationForm
 import space.opensensor.device.DeviceLocationResult
 import space.opensensor.device.DeviceSiteForm
 import space.opensensor.device.DeviceSiteResult
+import space.opensensor.device.FirmwareGuideLink
 import space.opensensor.device.GenericFieldsForm
 import space.opensensor.device.PairingCard
 import space.opensensor.device.ReconnectOverBluetooth
@@ -177,7 +180,8 @@ fun SetupScreen(
         )
     }
     Scaffold(
-        modifier = modifier,
+        // The page ends above the keyboard, so the field in use scrolls into sight.
+        modifier = modifier.imePadding(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
@@ -196,8 +200,9 @@ fun SetupScreen(
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
+            // Both bars are solid, so the list ends at them. Behind one, the field in use would count as seen and stay hidden.
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(CardGap),
         ) {
             when (val page = s.page) {
@@ -302,6 +307,7 @@ private fun LazyListScope.findItems(s: SetupUiState, controller: SetupController
                 Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
                     WarningNote(stringResource(failureText(failure)))
                 }
+                if (failure == SetupFailure.UPDATE_FIRMWARE) FirmwareGuideLink()
                 TextButton(onClick = controller::retry, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(SharedRes.string.action_try_again)) }
             }
         }
@@ -438,7 +444,11 @@ private fun SetupNav(s: SetupUiState, config: DeviceConfigUiState?, controller: 
     val forms = SetupForms.of(config)
     val liveForms = { SetupForms.of(device?.state?.value) }
     val mayLeave = mayAdvance(s, forms)
-    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // A bar with its own ground, or the words of a long page show through Back, Skip and a Next that waits.
+    Column(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         if (s.notSaved) {
             Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) { WarningNote(stringResource(SharedRes.string.setting_not_saved)) }
         }

@@ -282,7 +282,7 @@ class MapOverlayLayoutTest {
     @Test
     fun noControlCoversAnotherInAShortWindow() = assertNoProblems(short)
 
-    /** The place of the control that holds this node in the reading order, 0 the search, 8 the credit. */
+    /** The place of the control that holds this node in the reading order, 0 the search, 7 the credit. */
     private fun SemanticsNode.slot(): Int? = generateSequence(this) { it.parent }.firstNotNullOfOrNull { it.config.getOrNull(SemanticsProperties.TraversalIndex) }?.toInt()
 
     /** The rules for any window. [searching] is true while the search field is open. */
@@ -565,21 +565,20 @@ class MapOverlayLayoutTest {
         // From the last to give way to the first. The time pill, Near me and the credit never do.
         val firstRow = setOf("Search places", "Add your sensor", "PM10")
         val legendAndZoom = setOf("PM2.5 raw µg/m³", "Zoom in", "Zoom out")
-        val feed = setOf("OpenAQ, data to 8 Oct")
-        val always = setOf("Time window", NEAR_ME, "Data OpenAQ")
-        val steps = listOf(always, always + firstRow, always + firstRow + legendAndZoom, always + firstRow + legendAndZoom + feed)
+        val always = setOf("Time window", NEAR_ME, "OpenAQ")
+        val steps = listOf(always, always + firstRow, always + firstRow + legendAndZoom)
         val seen = mutableListOf<Int>()
         for (height in 200..500 step 10) {
             render {
                 show(Setup(360, height, 1f))
                 val names = controls().map { it.name }
-                val shown = steps.last().filter { want -> names.any { it.startsWith(want) } }.toSet()
+                val shown = steps.last().filter { want -> names.any { want in it } }.toSet()
                 assertTrue(shown in steps, "$shown at 360 x $height")
                 seen += steps.indexOf(shown)
             }
         }
         assertEquals(seen.sorted(), seen, "a taller window never shows less")
-        assertEquals(listOf(0, 1, 2, 3), seen.distinct())
+        assertEquals(listOf(0, 1, 2), seen.distinct())
     }
 
     @Test
@@ -634,7 +633,7 @@ class MapOverlayLayoutTest {
                 // Each control in the group that sets its place in the order.
                 fun SemanticsNode.place(): Float = generateSequence(this) { it.parent }.firstNotNullOf { it.config.getOrNull(SemanticsProperties.TraversalIndex) }
                 val spoken = controls().sortedBy { it.place() }.map { it.name }
-                val first = listOf("Search places", "Add your sensor", "PM2.5", "OpenAQ, data to 8 Oct", "Time window", "PM2.5", "Zoom in", NEAR_ME, "Data OpenAQ")
+                val first = listOf("Search places", "Add your sensor", "PM2.5", "Time window", "PM2.5", "Zoom in", NEAR_ME, "OpenAQ, data to 8 Oct")
                 var from = 0
                 for (name in first) {
                     val at = spoken.drop(from).indexOfFirst { it.startsWith(name) }
@@ -790,7 +789,7 @@ class MapOverlayLayoutTest {
 
         /** Width, height and keyboard. */
         val KEYBOARDS = listOf(Triple(320, 568, 253), Triple(412, 915, 335), Triple(393, 852, 336), Triple(568, 320, 199), Triple(844, 390, 209), Triple(800, 1000, 350))
-        const val CREDIT = 8
+        const val CREDIT = 7
         const val RAMP = "ramp"
         const val SCENE = "scene"
         val TABS = listOf("Discover", "My devices", "Settings")

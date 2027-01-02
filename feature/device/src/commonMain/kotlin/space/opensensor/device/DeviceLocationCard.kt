@@ -151,7 +151,10 @@ fun DeviceLocationForm(state: DeviceConfigUiState, onAction: (DeviceConfigAction
             Text(stringResource(areaWords(loc) ?: Res.string.location_unset))
             // The cell id is for people who read H3. Simple shows the words only.
             if (state.level.detailed && draft.cell.isNotEmpty()) Text(draft.cell)
-            if (loc.supported == false) Text(stringResource(Res.string.location_unsupported))
+            if (loc.supported == false) {
+                Text(stringResource(Res.string.location_unsupported))
+                FirmwareGuideLink()
+            }
             PillButton(stringResource(Res.string.location_configure), onClick = { open = true }, enabled = state.canEdit && loc.supported == true && !loc.working)
             if (inSetup && loc.carriedOffered(state.level.detailed)) {
                 TextButton(onClick = { onAction(DeviceConfigAction.SetMobility(ThingMobility.MOVING)) }, enabled = canSet, modifier = Modifier.heightIn(min = 48.dp)) {

@@ -11,8 +11,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -23,6 +26,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -96,11 +100,11 @@ sealed interface DeviceConfigPointer {
 }
 
 /**
- * The index of the Site card in a list of [totalItems] whose last items are the [sections] cards, null
- * when the list does not show it.
+ * The index of the card [of] in a list of [totalItems] whose last items are the [sections] cards, the Site
+ * card when none is named, null when the list does not show it.
  */
-internal fun siteCardIndex(totalItems: Int, sections: List<DeviceSection>): Int? =
-    sections.indexOf(DeviceSection.Location).takeIf { it >= 0 && totalItems >= sections.size }?.let { totalItems - sections.size + it }
+internal fun cardIndex(totalItems: Int, sections: List<DeviceSection>, of: DeviceSection = DeviceSection.Location): Int? =
+    sections.indexOf(of).takeIf { it >= 0 && totalItems >= sections.size }?.let { totalItems - sections.size + it }
 
 /** Scrolls [list], which ends with [deviceSettingsItems], to the Site card the owner was sent to. */
 @Composable
@@ -112,9 +116,38 @@ fun FollowPointer(state: DeviceConfigUiState, list: LazyListState, onAction: (De
         if (pointer !is DeviceConfigPointer.Site || pointer.reached) return@LaunchedEffect
         // A page that just opened, as after a rotation, has no items until its first layout.
         snapshotFlow { list.layoutInfo.totalItemsCount }.first { it > 0 }
-        siteCardIndex(list.layoutInfo.totalItemsCount, sections)?.let { list.scrollToItem(it) }
+        cardIndex(list.layoutInfo.totalItemsCount, sections)?.let { list.scrollToItem(it) }
         latest(DeviceConfigAction.PointerReached)
     }
+}
+
+/**
+ * Opens a page at its Cloud upload card. The card is there once the sensor's settings were read, so this
+ * waits for it, once, and gives up when the person scrolls first.
+ */
+@Composable
+fun OpenAtUpload(state: DeviceConfigUiState, list: LazyListState) {
+    val sections by rememberUpdatedState(state.sections)
+    var done by rememberSaveable { mutableStateOf(false) }
+    if (done) return
+    LaunchedEffect(list) {
+        snapshotFlow {
+            val index = cardIndex(list.layoutInfo.totalItemsCount, sections, DeviceSection.Upload)
+            if (list.isScrollInProgress) SCROLLED else index
+        }.filterNotNull().first { index -> index == SCROLLED || list.opensAtUpload(index) }
+        done = true
+    }
+}
+
+private const val SCROLLED = -1
+
+/** The key of the Cloud upload card in the list of Device settings. */
+internal const val UPLOAD_CARD_KEY = "upload"
+
+/** Scrolls to [index] and says whether the card stands there. The list can still be one layout behind its sections. */
+private suspend fun LazyListState.opensAtUpload(index: Int): Boolean {
+    scrollToItem(index)
+    return layoutInfo.visibleItemsInfo.any { it.key == UPLOAD_CARD_KEY }
 }
 
 /** Takes the focus once when [pointed], which also scrolls the field into view, then drops the pointer. */

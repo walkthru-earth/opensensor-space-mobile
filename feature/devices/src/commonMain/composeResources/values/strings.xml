@@ -5,6 +5,11 @@
     <string name="scan_welcome_title">Hello, I am your guide</string>
     <string name="scan_welcome_body">Turn on your sensor, keep this phone close and tap Scan.</string>
     <string name="scan_none_nearby_title">Nothing nearby yet</string>
+    <string name="scan_looking_title">Looking for your sensors…</string>
+    <string name="scan_not_allowed_title">Bluetooth is not allowed yet</string>
+    <string name="scan_off_title">Bluetooth is off</string>
+    <string name="scan_turn_on_bluetooth">Turn on Bluetooth</string>
+    <string name="scan_turn_on_by_hand">Open the Control Center and tap the Bluetooth sign.</string>
     <string name="scan_none_nearby_body">Move closer to connect. Saved history stays below.</string>
     <string name="scan_nearby">Nearby</string>
     <string name="scan_connections">Connected now</string>

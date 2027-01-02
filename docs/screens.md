@@ -9,7 +9,7 @@
 ```mermaid
 flowchart LR
   subgraph Bar["One bottom bar (app root)"]
-    Discover["DiscoverKey<br/>Discover (start)"]
+    Discover["DiscoverKey<br/>Discover (start with no sensor)"]
     Scan["ScanKey<br/>My devices"]
     Settings["SettingsKey<br/>Settings"]
   end
@@ -20,6 +20,7 @@ flowchart LR
   Today -. Developer .-> Debug["DebugKey"]
   Files -. Detailed .-> Metrics["FileMetricsKey(thing, name)"]
   Discover -. Add your sensor .-> Setup["SetupKey(resume, pick, offer)<br/>Add sensor wizard"]
+  Discover -. Your sensors .-> Today
   Scan -. a sensor asks for setup .-> Setup
   Setup --> Today
 ```
@@ -27,8 +28,14 @@ flowchart LR
 **One bottom bar.** Both apps host the shared `AppShell`
 (`:feature:shell`, [ADR 0001](adr/0001-shared-navigation.md)), one `Scaffold` whose bottom bar
 (`BrandBottomBar`) holds Discover, My devices and Settings, around one `NavDisplay`. Android passes
-its screens in from `MainNavigation`, iOS from `AppRoot`. No screen draws its own bottom bar. Discover is always the start tab, with or without a paired
-device, and nothing is asked at launch.
+its screens in from `MainNavigation`, iOS from `AppRoot`. No screen draws its own bottom bar.
+
+**The first page.** A phone with a sensor opens on My devices, one without on Discover (owner decision 2027-01-02, in
+place of the one of 2026-10-08, when Discover was always first). `rememberFirstTab` in `:feature:shell` reads the saved
+sensors once per start. When they cannot be read, or not within 2 seconds, the app opens on Discover. The page is kept
+while the app is in use, so a sensor added or forgotten changes only the next start. Nothing is asked at launch. My
+devices then searches only with what is allowed already, over Bluetooth, and on the iPhone over the local network only
+after an earlier tap on Scan. The web app opens on Discover, or on the page its link names.
 
 - Each tab has its own Navigation 3 back stack, decorated separately, so an open device keeps its
   ViewModels while another tab is shown. The rules live in `TabNavigator` (plain class in
@@ -36,7 +43,7 @@ device, and nothing is asked at launch.
   `AppKey` saved through `AppNavConfig`.
 - Reselecting the active tab pops it to its root.
 - Back (Android predictive back, the iOS start edge swipe) pops the active tab's stack. At the
-  root of My devices or Settings it returns to Discover. At the Discover root the Android app
+  root of another tab it returns to the tab the app opened on. At the root of that one the Android app
   closes. On Discover the full property list of a cell returns to the cell first, and an open
   cell sheet returns to peek, through a `NavigationBackHandler`
   in the shared `DiscoverScreen` that wins over the shell's.
@@ -49,6 +56,8 @@ device, and nothing is asked at launch.
   a second tap, also on another row, opens nothing and connects nothing, and no page lies in the stack twice.
 - The bottom bar is hidden only on Debug, Metrics and the Add sensor wizard, full-screen pages
   with their own back arrow.
+- A tap on an own sensor in the sheet of Discover opens its page over the My devices root (`openSensor`), so
+  there is one page of a sensor and Back goes to My devices, then to the map.
 - "Add your sensor" on Discover opens the Add sensor wizard over the My devices root, so closing it
   lands on My devices. A device screen that loses its session returns there too. Settings is reached only from the bottom bar.
   After pairing the wizard waits for page 1. A sensor that says there that it is set up, with another phone or an
@@ -150,7 +159,7 @@ Detailed and Developer on both.
 
 | Screen | Simple | Detailed adds | Developer adds |
 | --- | --- | --- | --- |
-| Devices (Scan) | Name, paired and known tags, signal bars, archive line (mood for a banded metric, primary metric, day, synced ago), peacock guide when nothing is nearby, connect and privacy notes behind the top bar info button | Coverage percent and file count on the archive line | MAC address, RSSI dBm, thing prefix |
+| Devices (Scan) | Name, paired and known tags, signal bars, archive line (mood for a banded metric, primary metric, day, synced ago), peacock guide when nothing is nearby (`NearbyGuide`, which tells a missing Bluetooth permission and a radio that is off apart, each with its button, from a search that found nothing), connect and privacy notes behind the top bar info button | Coverage percent and file count on the archive line | MAC address, RSSI dBm, thing prefix |
 | Connection banner | Connected, Connecting, Setting up the link, pairing repair message | Failure reason | Service discovery, MTU, LAN authentication steps, reconnect reason and attempt count |
 | Today | Hero by the family of the Thing (the peacock expression, number, mood pill, advice and snapshot note in its info sheet on air boards, the first primary reading, unit and scale step name on other things), today so far, temperature and humidity on ambient boards, Smart Sync, the sensor's notice line. The sensor clock is set automatically and not shown | Readings since midnight, placed and unplaced counts, Finalize, PM10 and PM1, particles, every other measured column no card shows (CO2, PM4), board and battery with its state, storage (problem counters only when not zero) with Finalize, device card | Thing in the top bar, sample number, CF=1 raw, raw counts, mV and USB mV, codec, partials, uptime, heap, dropped, errors and missed always, anchor generation, last sample instant on the read only Clock card, metrics left out and checks not run, schema, IDs, dictionary, max_read, payload |
 | Device | Device name and link in words and wake when nearby (Android), Auto-sync one line, Wi-Fi state, scan and join. The pairing card only when it needs attention (default PIN, pending restart). Wi-Fi sync stays on and its token renews by itself | Firmware and protocol, sensor sticker card, pairing mode and Restart, paired phones and Clear, Bluetooth reachability line, network name, passphrase state, IP address, phone installation record (Android). Cloud upload host fields and uploaded count | Display flag, RSSI, MAC, access point security and channel. Cloud upload error detail, plain HTTP and CA. The Sync over Wi-Fi card with its switch, server line, mDNS host, port, clients, discovered address, discovery errors, token held, Get token and Replace token. The Wi-Fi token line on Auto-sync and the no-token tag on My devices. IDs, endpoint, settings read age |
@@ -242,8 +251,8 @@ machine drafted and waits for a native speaker's review.
 
 ## Permission timing
 
-There is no permission wall. The app opens on Discover and asks only from the tap that needs a
-permission. The shared `:ui:permissions` module holds the policy for both apps. `PermissionTriggers`
+There is no permission wall. The app opens on My devices or on Discover without a question and asks only from
+the tap that needs a permission. The shared `:ui:permissions` module holds the policy for both apps. `PermissionTriggers`
 is the one table from user action to permission, `PermissionFlow` decides ask, explain or settings,
 and `RuntimeAccess` runs it. `PermissionFlowTest` (commonTest, Android host and iOS simulator)
 covers the table, both decision paths and the iOS status mapping. The Android launchers stay in
@@ -319,7 +328,11 @@ palette `sensing`. `BrandTokensTest` pins every value and checks text contrast o
   `FloatingControl` shapes and tint (curved cards, Signal blue only for the selection or the one
   primary action, `primary = true`). Chips over a map take `FloatingControl.chipColors(overContent = true)`.
   A search over a map is `PlaceSearchField`, compact until tapped.
+  The action of a page with a list stands in `FloatingActionSlot`, the `bottomBar` of its Scaffold.
   The rules are in `docs/cross-platform-guide.md`, "Floating controls".
+- **Keyboard.** The Android window draws to its edges, so the system does not move a page for the
+  keyboard. The Scaffold of a page with a text field takes `Modifier.imePadding()`, and the page then
+  ends above the keyboard. Discover moves its own search instead.
 - **Mascot.** One peacock represents air moods and app states on Android and iOS. The original
   website reference (`ui/designsystem/src/commonMain/composeResources/drawable/peacock.webp`,
   from `public/mascots/`) stays the full welcome artwork. Compact, static portraits derived from
@@ -372,7 +385,7 @@ flips once when a reading goes stale.
 
 | Screen | Behaviour | Data path |
 | --- | --- | --- |
-| **Discover** | Public H3 map. Simple speaks in moods (mood legend, mood strip of areas, mood cell sheet). Detailed and Developer show the steps of the scale, WHO for PM2.5 and PM10. The scale is the published one, or the one the app ships when the Collection does not list the column. A property without a scale is drawn neutral at every level, with no mood ([Scales in the feed](devices-and-discovery.md#scales-in-the-feed)). PM2.5 is labelled PM2.5 raw, because the feed's pre-aggregated means carry no humidity to correct with. The one feed is OpenAQ, read only with Show public sensors on. A label top right says "OpenAQ, data to 8 Oct", or "OpenAQ, data to 8 Oct, cached 2 h ago" when it shows the kept index offline. It has no 1h window, a "Data OpenAQ" attribution, and a failed read with nothing kept shows Retry. With the switch off the sheet says so and offers a button that turns it on. The info of the label and the legend lists each source with its date. Own pins are local only, and each "Your sensors" row shows the newest local reading with Live while linked, else its age. Simple reads that value from the rows that passed the stored checks (#91). Detailed and Developer show it as measured, with one flag line and an info icon when its quarter had flagged rows. A cell sheet says "Includes your sensor" only for a feed that folds in shared sensors once that sensor has uploaded. A moving sensor's pin says how old its place is, as in "12 min ago" (#263, `device-location.md`). See `devices-and-discovery.md` | `DiscoverController` over `OpenAqAggregatesFeed`, following `showPublicSensors` from settings on both apps. `observeOwnStatus` over the history tiers, the links and `ArchiveIndex.observeUploadedThings` |
+| **Discover** | Public H3 map. Simple speaks in moods (mood legend, mood strip of areas, mood cell sheet). Detailed and Developer show the steps of the scale, WHO for PM2.5 and PM10. The scale is the published one, or the one the app ships when the Collection does not list the column. A property without a scale is drawn neutral at every level, with no mood ([Scales in the feed](devices-and-discovery.md#scales-in-the-feed)). PM2.5 is labelled PM2.5 raw, because the feed's pre-aggregated means carry no humidity to correct with. The one feed is OpenAQ, read only with Show public sensors on. The data credit at the bottom says "OpenAQ, data to 8 Oct", or "OpenAQ, data to 8 Oct, cached 2 h ago" when it shows the kept index offline. The sheet starts with "Your sensors", and a tap opens the sensor. It has no 1h window, and a failed read with nothing kept shows Retry. With the switch off the sheet says so and offers a button that turns it on. The info of the credit and the legend lists each source with its date. Own pins are local only, and each "Your sensors" row shows the newest local reading with Live while linked, else its age. Simple reads that value from the rows that passed the stored checks (#91). Detailed and Developer show it as measured, with one flag line and an info icon when its quarter had flagged rows. A cell sheet says "Includes your sensor" only for a feed that folds in shared sensors once that sensor has uploaded. A moving sensor's pin says how old its place is, as in "12 min ago" (#263, `device-location.md`). See `devices-and-discovery.md` | `DiscoverController` over `OpenAqAggregatesFeed`, following `showPublicSensors` from settings on both apps. `observeOwnStatus` over the history tiers, the links and `ArchiveIndex.observeUploadedThings` |
 | **Devices** (Home) | Scans for service UUID `255f595e-0001-…`, lists each board by the name the person gave it, else by its advertised name (`OS-xxxx` today), with RSSI + bond state, remembers known devices. Active controller rows show per-device connection/progress and open that controller. A sensor whose connection failed has no link, so it stands with the nearby or known sensors and its row says that it could not connect, or why when its identity was refused. Each known device's card shows what the **phone archive** holds (files, last sync, last UTC day with valid readings of the thing's main metric as average + coverage by the average decimals rule ([history-pipeline.md](history-pipeline.md)) in the owner's units, from `LatestDays`, with a mood when that metric has a WHO scale and the step name of any other scale, PM2.5 corrected when that day has corrected buckets, else PM2.5 raw), no link needed. ≥ 2 known devices → **Collect from all N devices** (one worker pass, LAN if discovered + token else bond, up to two concurrent devices, missing files only; each already-owned device is skipped). One shared screen for both apps (`:feature:devices`, `MyDevicesScreen` over `DevicesController`). It merges nearby, known and Wi-Fi sensors into one list. Opening a sensor never asks for Bluetooth. It opens on the phone archive and connects only when Bluetooth is allowed and on, or over Wi-Fi when it has a link, and Reconnect in the thing header asks (#147). The Scan button floats at the end below the list, and the list stops above it, so no row is ever under it, at rest or scrolled, at any font size (#146). Existing access allows discovery while My devices is visible; Scan starts both searches and asks for missing Bluetooth and Local Network access from that tap. Either radio can still show results when the other is unavailable. A Wi-Fi result without a saved token first needs Bluetooth enrollment. Android collects in its worker. iOS collects one sensor at a time while the app is open. iOS cards show the same day line from its archive tiers. iOS link rows show connecting, connected and reconnecting (a dropped link under a run, or a paused Wi-Fi run). A lost bond shows as a failed connection on the nearby or known row, and a pairing the owner cancelled shows no message there. iOS also shows the Auto-sync mark. iOS has no pairing phase. | Ports `KnownDeviceStore`, `DeviceRadio`, `CollectAllPort`. Android `ScanViewModel` over `BleScanner`, `KnownDeviceDao`, `metric_bucket` DAY tier, `AutoSyncScheduler.collectAll`. iOS `DevicesBridge` over `CompanionState`, saved known records, `LanCredentials.list`, the Room index and `LatestDays.observe` over the archive tiers |
 | **Today** | The Station page of one sensor, live values, today so far and sync. See [Today page](#today-page) | Port `TodaySource`. Android `TodayViewModel` over `DeviceFacade`, `live`/`status` pushes, `DeviceCapabilities.reading(live)` + `NowReading.of(reading, nowCast, liveFlags)`, `HistoryRepository` for Today so far and the NowCast. iOS `CompanionTodaySource` over `CompanionState`, `IosArchive` and `BluetoothCompanion.command` |
 | **History** | Day, Week, Month or Year of one logger from the phone archive. See [History page](#history-page) | `HistoryController` → `HistoryWindow` → `HistorySeriesReader.observe` → rows (Day) or tiers (Week/Month/Year); `Columns.rebinHours/rebinLocalDays/rebinLocalWeeks`. See [history-pipeline.md](history-pipeline.md#shared-screen-featurehistory-18) |
@@ -484,8 +497,9 @@ The Station page of one sensor, shared by both apps.
 At every level while the link is ready, a line under the connection banner shows the raised STATUS `nt`
 bit of highest priority (`StatusNotices.top`, bit 5, 0, 1, 3, 2, 4, 6), the same one the board screen
 shows. Faults are a warning strip. `flash_fallback` and `upload_stopped` are a quiet note, since rows are
-still saved, and `upload_stopped` has a **Cloud upload** button that opens Device settings. Firmware
-without `nt` shows none.
+still saved, and `upload_stopped` has a **Cloud upload** button that opens Device settings at the Cloud
+upload card (`DeviceKey.atUpload`, `OpenAtUpload`), unless the person scrolls first. Firmware without `nt`
+shows none.
 
 **GPS line**
 
@@ -496,7 +510,7 @@ none for 15 minutes also gets the hint about the antenna and the sky.
 **Header and link**
 
 - The back arrow returns to My devices and keeps the connection. **Disconnect** closes only this sensor.
-- **Forget** is in the header menu, needs no link and asks first. Android keeps the system bond. iOS
+- **Forget** is in the header menu, needs no link and asks first. The question says that only this phone forgets the sensor, and that an upload that is on goes on. Android keeps the system bond. iOS
   removes the app record and the Keychain Wi-Fi access and says the bond is removed in iOS Settings. Both
   keep the files on the phone.
 - iOS reads INFO, STATUS and LIVE over an authenticated LAN session when there is one, prefers it for Sync,
@@ -694,6 +708,10 @@ shows only after a change, and an empty field brings back the name of the sensor
 **Typed secrets.** While the PIN or the Wi-Fi passphrase field is on screen it is kept out of captures. Android
 uses `FLAG_SECURE`. iOS covers the page before the app switcher snapshot and forces the mask while the screen is
 recorded or mirrored. iOS cannot block a still screenshot, so one hides a revealed PIN or passphrase again.
+
+**Old firmware.** The card of a sensor whose firmware is too old, and the same message in setup, have *How to
+update* (`FirmwareGuideLink`). It opens the newest firmware release in the browser, whose text says how to update
+a board and keep its settings.
 
 ### Cloud upload card
 

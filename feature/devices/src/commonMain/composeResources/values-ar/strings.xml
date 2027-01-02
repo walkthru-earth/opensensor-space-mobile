@@ -5,6 +5,11 @@
     <string name="scan_welcome_title">مرحبًا، أنا دليلك</string>
     <string name="scan_welcome_body">شغّل المستشعر وأبقِ الهاتف قريبًا منه ثم اضغط ابحث.</string>
     <string name="scan_none_nearby_title">لا شيء قريب بعد</string>
+    <string name="scan_looking_title">جارٍ البحث عن مستشعراتك…</string>
+    <string name="scan_not_allowed_title">لم يُسمح باستخدام Bluetooth بعد</string>
+    <string name="scan_off_title">Bluetooth متوقف</string>
+    <string name="scan_turn_on_bluetooth">تشغيل Bluetooth</string>
+    <string name="scan_turn_on_by_hand">افتح مركز التحكم واضغط على علامة Bluetooth.</string>
     <string name="scan_none_nearby_body">اقترب أكثر للاتصال. يبقى السجل المحفوظ في الأسفل.</string>
     <string name="scan_nearby">قريب</string>
     <string name="scan_connections">متصل الآن</string>

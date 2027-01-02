@@ -44,6 +44,7 @@ import space.opensensor.strings.resources.Res as SharedRes
 @Composable
 fun DeviceRoute(
     address: String,
+    atUpload: Boolean,
     onBack: () -> Unit,
     onDisconnected: () -> Unit,
     viewModel: DeviceViewModel = hiltViewModel<DeviceViewModel, DeviceViewModel.Factory>(key = address, creationCallback = { it.create(address) }),
@@ -90,6 +91,7 @@ fun DeviceRoute(
             stickerScan = stickerScan,
             lanAccess = LanAccess(localNetwork.granted, requestable = LanPermission.name != null),
             naming = naming,
+            atUpload = atUpload,
         ),
         snackbar = snackbar,
         onAction = { action ->

@@ -39,6 +39,7 @@ import space.opensensor.designsystem.ConnectionBanner
 import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.GpsLine
 import space.opensensor.designsystem.MonoFamily
+import space.opensensor.designsystem.ReconnectAction
 import space.opensensor.designsystem.ScreenPadding
 import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.headingSemantics
@@ -58,6 +59,7 @@ import space.opensensor.today.resources.today_forget
 import space.opensensor.today.resources.today_forget_body
 import space.opensensor.today.resources.today_forget_bond_ios
 import space.opensensor.today.resources.today_forget_button
+import space.opensensor.today.resources.today_forget_goes_on
 import space.opensensor.today.resources.today_forget_title
 import space.opensensor.today.resources.today_forget_unnamed
 import space.opensensor.today.resources.today_more
@@ -75,6 +77,9 @@ sealed interface TodayAction {
     data object OpenHistory : TodayAction
     data object OpenFiles : TodayAction
     data object OpenDevice : TodayAction
+
+    /** Device settings at the Cloud upload card. */
+    data object OpenUpload : TodayAction
     data object OpenDebug : TodayAction
 
     /** The back arrow. It leaves the Station page for My devices and keeps the link. */
@@ -176,6 +181,7 @@ internal fun TodayDialogs(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     BodyText(stringResource(Res.string.today_forget_body))
+                    BodyText(stringResource(Res.string.today_forget_goes_on))
                     if (explainSystemBond) BodyText(stringResource(Res.string.today_forget_bond_ios))
                 }
             },
@@ -269,7 +275,7 @@ fun TodayContent(
                         IconButton(onClick = { onAction(TodayAction.OpenDevice) }) { Icon(AppIcons.Settings, contentDescription = stringResource(SharedRes.string.device_screen_title)) }
                         // Reconnect and Disconnect live only here, in the thing header.
                         if (snapshot.thing.offersReconnect) {
-                            TextButton(onClick = { onAction(TodayAction.Reconnect) }) { Text(stringResource(SharedRes.string.action_reconnect)) }
+                            ReconnectAction(stringResource(SharedRes.string.action_reconnect), onClick = { onAction(TodayAction.Reconnect) })
                         } else {
                             IconButton(onClick = { onAction(TodayAction.Disconnect) }) { Icon(AppIcons.LinkOff, contentDescription = stringResource(SharedRes.string.nav_disconnect)) }
                         }
@@ -297,7 +303,7 @@ fun TodayContent(
                 // The sensor's own notice (STATUS `nt`), the one its screen shows, at every level.
                 state.notice?.let { notice ->
                     Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                        NoticeBanner(notice, onOpenUpload = { onAction(TodayAction.OpenDevice) })
+                        NoticeBanner(notice, onOpenUpload = { onAction(TodayAction.OpenUpload) })
                     }
                 }
                 // A fixed sensor stands at the area its owner chose, so only a moving one is told what to do.

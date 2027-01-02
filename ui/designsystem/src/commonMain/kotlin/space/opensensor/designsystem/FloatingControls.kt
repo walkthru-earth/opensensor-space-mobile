@@ -4,14 +4,20 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SegmentedButtonColors
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SelectableChipColors
@@ -203,4 +209,22 @@ fun FloatingTextButton(
             FitText(text, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f, fill = false))
         }
     }
+}
+
+/**
+ * Where the floating action of a page stands, for the `bottomBar` of its Scaffold. Only [content] is drawn
+ * and takes touches, so what scrolls beside it stays in sight and in reach. The Scaffold then hands its page a
+ * bottom padding that clears the button at any text size. A list takes that as content padding, never as the
+ * end of its own room, or the button takes the whole row. The margins keep a long label inside the page.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FloatingActionSlot(content: @Composable () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+            .padding(horizontal = ScreenPadding, vertical = FloatingControl.Margin),
+        contentAlignment = Alignment.CenterEnd,
+    ) { content() }
 }

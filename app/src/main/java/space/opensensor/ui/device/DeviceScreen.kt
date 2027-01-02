@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -15,7 +16,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -24,6 +24,7 @@ import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.ble.BleConnectionFailure
 import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.CardGap
+import space.opensensor.designsystem.ReconnectAction
 import space.opensensor.designsystem.ScreenPadding
 import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.headingSemantics
@@ -31,6 +32,7 @@ import space.opensensor.device.DeviceConfigAction
 import space.opensensor.device.DeviceConfigUiState
 import space.opensensor.device.FollowPointer
 import space.opensensor.device.LanAccess
+import space.opensensor.device.OpenAtUpload
 import space.opensensor.device.SensorNameCard
 import space.opensensor.device.SensorNameState
 import space.opensensor.device.StickerScan
@@ -70,6 +72,8 @@ data class DeviceExtras(
     val stickerScan: StickerScan? = null,
     val lanAccess: LanAccess = LanAccess(granted = true, requestable = false),
     val naming: SensorNameState = SensorNameState(),
+    /** The page was opened for the Cloud upload card. */
+    val atUpload: Boolean = false,
 )
 
 /**
@@ -90,8 +94,10 @@ fun DeviceScreen(
 ) {
     val listState = rememberLazyListState()
     FollowPointer(config, listState) { onAction(DeviceAction.Config(it)) }
+    if (extras.atUpload) OpenAtUpload(config, listState)
     Scaffold(
-        modifier = modifier,
+        // The page ends above the keyboard, so the field in use scrolls into sight.
+        modifier = modifier.imePadding(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             ThingTopBar(
@@ -109,7 +115,7 @@ fun DeviceScreen(
                     }
                     // Reconnect and Disconnect live only here, in the thing header, as on Today.
                     if (state.thing.offersReconnect) {
-                        TextButton(onClick = { onAction(DeviceAction.Reconnect) }) { Text(stringResource(SharedRes.string.action_reconnect)) }
+                        ReconnectAction(stringResource(SharedRes.string.action_reconnect), onClick = { onAction(DeviceAction.Reconnect) })
                     } else {
                         IconButton(onClick = { onAction(DeviceAction.Disconnect) }) { Icon(AppIcons.LinkOff, contentDescription = stringResource(SharedRes.string.nav_disconnect)) }
                     }

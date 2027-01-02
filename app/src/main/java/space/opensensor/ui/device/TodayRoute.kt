@@ -42,6 +42,7 @@ fun TodayRoute(
     onOpenHistory: () -> Unit,
     onOpenFiles: () -> Unit,
     onOpenDevice: () -> Unit,
+    onOpenUpload: () -> Unit,
     onOpenDebug: () -> Unit,
     onDisconnected: () -> Unit,
     viewModel: TodayViewModel = hiltViewModel<TodayViewModel, TodayViewModel.Factory>(key = address, creationCallback = { it.create(address) }),
@@ -75,6 +76,7 @@ fun TodayRoute(
                 TodayAction.OpenHistory -> onOpenHistory()
                 TodayAction.OpenFiles -> onOpenFiles()
                 TodayAction.OpenDevice -> onOpenDevice()
+                TodayAction.OpenUpload -> onOpenUpload()
                 TodayAction.OpenDebug -> onOpenDebug()
                 TodayAction.OpenDevices -> onDisconnected()
                 TodayAction.OpenBluetoothSettings ->

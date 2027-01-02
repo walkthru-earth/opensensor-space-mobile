@@ -1126,6 +1126,27 @@ class DiscoverControllerTest {
     }
 
     @Test
+    fun anEmptyViewKnowsTheNearestAreaWithDataAndReadsNothingForIt() = runTest {
+        val feed = CoverageFeed()
+        val c = controller(feed, grid = placedGrid, countryAt = country)
+        pan(c)
+        settle()
+        val reads = feed.reads.size
+        // The view is at 37 north, so of the cells at 1 to 4 north the last one is nearest.
+        assertEquals(LatLng(4.0, 0.0), c.state.value.dataAt)
+        assertEquals(reads, feed.reads.size)
+        feed.isHeld = false
+        panAround(c, 1)
+        assertNull(c.state.value.dataAt, "no way is offered to data that is not in memory")
+        feed.isHeld = true
+        panAround(c, 2)
+        assertEquals(LatLng(4.0, 0.0), c.state.value.dataAt)
+        c.onPublicSensors(false)
+        settle()
+        assertNull(c.state.value.dataAt)
+    }
+
+    @Test
     fun repeatedPansWithAFailingFeedAddNoRead() = runTest {
         val feed = CoverageFeed(fails = true)
         val c = controller(feed, grid = placedGrid, countryAt = country)

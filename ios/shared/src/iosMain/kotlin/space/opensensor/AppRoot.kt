@@ -4,6 +4,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -99,6 +101,7 @@ import space.opensensor.shell.SettingsKey
 import space.opensensor.shell.SetupKey
 import space.opensensor.shell.ShellBottomBar
 import space.opensensor.shell.TodayKey
+import space.opensensor.shell.rememberFirstTab
 import space.opensensor.storage.DatabaseState
 import space.opensensor.today.TodayAction
 import space.opensensor.units.UnitFormatter
@@ -174,7 +177,7 @@ private class DevicesHolder(bridge: DevicesBridge) : ViewModel() {
 }
 
 /** iOS collects while the app is open. */
-private val IosDevices = DevicesPlatform(collectInBackground = false)
+private val IosDevices = DevicesPlatform(collectInBackground = false, turnsBluetoothOn = false)
 
 /** Holds the Debug controller for one Debug entry, cleared when the entry leaves the back stack. */
 private class DebugHolder(address: String, state: CompanionState, openLink: (String) -> IosLink?) : ViewModel() {
@@ -198,8 +201,8 @@ private class DeviceSettingsHolder(address: String, devices: DevicesBridge, link
 
 /**
  * The iOS root hosts the shared shell ([AppShell], `:feature:shell`), the same bottom bar, per-tab
- * back stacks and Back rules as Android. The start edge swipe is Back. Discover is always the start
- * tab (owner decision 2026-10-08). No other screen draws a bar. The My devices root is the shared
+ * back stacks and Back rules as Android. The start edge swipe is Back. It opens on My devices when this phone
+ * has a sensor, else on Discover ([rememberFirstTab]). No other screen draws a bar. The My devices root is the shared
  * [MyDevicesScreen] over [devices]. Opening a sensor calls [openSensor] (Bluetooth is allowed by
  * then) and pushes the shared Today over [today], with the display units (METRIC or IMPERIAL) and the
  * detail level from the shared Settings (`:feature:settings`, `:core:settings`). Today is the one
@@ -240,11 +243,23 @@ internal fun AppRoot(
         val theme = prefs?.theme
         LaunchedEffect(theme) { theme?.let(::applyTheme) }
         OpenSensorTheme(darkTheme = (theme ?: ThemeChoice.SYSTEM).isDark(isSystemInDarkTheme())) {
+            val home = rememberFirstTab(devices::hasSensor)
+            if (home == null) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {}
+                return@OpenSensorTheme
+            }
             AppShell(
                 database = IosArchive.gate,
+                home = home,
                 entries = { nav ->
                     entry<DiscoverKey> {
-                        DiscoverEntry(devices = devices, level = level, units = units, onAddSensor = { nav.openSetup(DiscoverKey) })
+                        DiscoverEntry(devices = devices, level = level, units = units, onAddSensor = { nav.openSetup(DiscoverKey) }) { thing ->
+                            val peripheral = devices.known.value.firstOrNull { it.thing == thing }?.peripheral
+                            // Connects like a tap on My devices. The map asks for no permission for it.
+                            if (peripheral != null && nav.openSensor(DiscoverKey, peripheral)) {
+                                if (devices.state.bluetoothReady) openSensor(peripheral) else openLanOnly(peripheral)
+                            }
+                        }
                     }
                     entry<ScanKey> {
                         MyDevicesEntry(
@@ -279,6 +294,7 @@ internal fun AppRoot(
                                     TodayAction.OpenHistory -> nav.open(key, HistoryKey(key.address))
                                     TodayAction.OpenFiles -> nav.open(key, FilesKey(key.address))
                                     TodayAction.OpenDevice -> nav.open(key, DeviceKey(key.address))
+                                    TodayAction.OpenUpload -> nav.open(key, DeviceKey(key.address, atUpload = true))
                                     // Debug borrows the authenticated link for this sensor, whether Wi-Fi or Bluetooth.
                                     TodayAction.OpenDebug -> {
                                         val lan = today.state.connectedLanForThing(devices.thingFor(key.address))
@@ -304,7 +320,7 @@ internal fun AppRoot(
                     entry<DeviceKey> { key ->
                         if (IosKnown.isPeripheral(key.address)) {
                             LeasePeripheral(leases, key.address)
-                            DeviceSettingsEntry(key.address, devices, configLinks, autoSync, requestBluetooth, onBack = { nav.popIfTop { it == key } })
+                            DeviceSettingsEntry(key.address, devices, configLinks, autoSync, requestBluetooth, atUpload = key.atUpload, onBack = { nav.popIfTop { it == key } })
                         } else {
                             LaunchedEffect(key) { nav.popIfTop { it == key } }
                         }
@@ -378,6 +394,7 @@ private fun DeviceSettingsEntry(
     links: DeviceConfigLinks,
     autoSync: AutoSyncSettings,
     requestBluetooth: () -> Unit,
+    atUpload: Boolean,
     onBack: () -> Unit,
 ) {
     val holder = viewModel(key = "device-settings-$address") { DeviceSettingsHolder(address, devices, links) }
@@ -399,6 +416,7 @@ private fun DeviceSettingsEntry(
         },
         scan = sticker.scan,
         canScan = sticker.available,
+        atUpload = atUpload,
         lead = if (known) ({ AutoSyncSwitch(autoSync, address) }) else null,
         bluetooth = bluetooth,
         naming = holder.naming,
@@ -496,13 +514,14 @@ private fun MyDevicesEntry(
 
 /** Discover with its controller kept per entry. The shared screen takes Back, or the edge swipe, while a sheet is open. */
 @Composable
-private fun DiscoverEntry(devices: DevicesBridge, level: DetailLevel, units: UnitSystem, onAddSensor: () -> Unit) {
+private fun DiscoverEntry(devices: DevicesBridge, level: DetailLevel, units: UnitSystem, onAddSensor: () -> Unit, onOpenSensor: (thing: String) -> Unit) {
     val controller = viewModel { DiscoverHolder(devices.known, snapshotFlow { devices.state.linkedThings() }) }.controller
     DiscoverScreen(
         controller = controller,
         level = level,
         onAddSensor = onAddSensor,
         units = units,
+        onOpenSensor = onOpenSensor,
     )
 }
 

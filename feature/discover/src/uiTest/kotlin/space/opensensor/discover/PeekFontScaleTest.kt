@@ -210,7 +210,11 @@ class PeekFontScaleTest {
         var turnedOn = 0
         atLargeFont {
             val s = discoverStrings().also { strings = it }
-            PublicOff(s.publicOff, s.publicTurnOn, onTurnOn = { turnedOn++ })
+            SheetContent(
+                DiscoverUiState(publicSensors = false, loading = false), s, simple = true, showAll = false, infoButton = { _, _ -> },
+                onAddSensor = {}, onExplore = {}, onPickProperty = {}, onShowProperty = {}, onRetry = {}, onRetryLoad = {}, onTurnOn = { turnedOn++ },
+                onPickCell = {}, onPickOwn = {}, highlight = null, clearSignal = 0, onHighlight = {}, now = 0L,
+            )
         }
         assertWraps(strings!!.publicOff)
         assertWraps(strings!!.publicTurnOn)

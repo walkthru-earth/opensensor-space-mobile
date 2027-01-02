@@ -305,6 +305,7 @@ private fun StepOnTheWay(
     // A step follows the one before with no tap, so a screen reader says each one.
     val spoken = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
     if (words.warns) WarningNote(text, spoken) else InfoNote(text, spoken)
+    if (words.text == Res.string.trips_needs_update) FirmwareGuideLink()
     if (end != null) InfoNote(stringResource(Res.string.place_end, end))
     if (often && (words.text in LATER || words.taps.any { (tap, _) -> tap == PlaceTap.OPEN_PAGE })) InfoNote(stringResource(Res.string.place_often, PLACE_EMAIL))
     if (words.runs) LinearProgressIndicator(Modifier.fillMaxWidth())

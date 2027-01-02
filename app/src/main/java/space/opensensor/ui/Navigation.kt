@@ -20,6 +20,7 @@ import space.opensensor.shell.SettingsKey
 import space.opensensor.shell.SetupKey
 import space.opensensor.shell.TabNavigator
 import space.opensensor.shell.TodayKey
+import space.opensensor.shell.rememberFirstTab
 import space.opensensor.storage.DatabaseState
 import space.opensensor.ui.debug.DebugScreen
 import space.opensensor.ui.device.DeviceRoute
@@ -45,13 +46,14 @@ fun MainNavigation(modifier: Modifier = Modifier, level: ShellLevelViewModel = h
     if (database == DatabaseState.Open) LanDiscoveryEffect()
     // Read at tap time, so a level changed in Settings applies without recomposing the entries.
     val developer = { level.developer.value == true }
-    AppShell(database = level.database, entries = { nav -> androidEntries(nav, developer) }, modifier = modifier)
+    val home = rememberFirstTab(level::hasSensor) ?: return
+    AppShell(database = level.database, entries = { nav -> androidEntries(nav, developer) }, modifier = modifier, home = home)
 }
 
 /** Every Android destination. Hilt stays at this edge, the shell never sees it. */
 private fun EntryProviderScope<NavKey>.androidEntries(nav: TabNavigator, developer: () -> Boolean) {
     entry<DiscoverKey> {
-        DiscoverRoute(onAddSensor = { nav.openSetup(DiscoverKey) })
+        DiscoverRoute(onAddSensor = { nav.openSetup(DiscoverKey) }, onOpenSensor = { address -> nav.openSensor(DiscoverKey, address) })
     }
     entry<ScanKey> {
         ScanScreen(
@@ -71,6 +73,7 @@ private fun EntryProviderScope<NavKey>.androidEntries(nav: TabNavigator, develop
             onOpenHistory = { nav.open(key, HistoryKey(key.address)) },
             onOpenFiles = { nav.open(key, FilesKey(key.address)) },
             onOpenDevice = { nav.open(key, DeviceKey(key.address)) },
+            onOpenUpload = { nav.open(key, DeviceKey(key.address, atUpload = true)) },
             // The shell checks the stored level itself, and the Debug screen pops when the level drops.
             onOpenDebug = { nav.openDebug(key, key.address, developer = developer()) },
             onDisconnected = { nav.closeSensor(key) },
@@ -100,6 +103,7 @@ private fun EntryProviderScope<NavKey>.androidEntries(nav: TabNavigator, develop
     entry<DeviceKey> { key ->
         DeviceRoute(
             address = key.address,
+            atUpload = key.atUpload,
             onBack = { nav.popIfTop { it == key } },
             onDisconnected = { nav.closeSensor(key) },
         )

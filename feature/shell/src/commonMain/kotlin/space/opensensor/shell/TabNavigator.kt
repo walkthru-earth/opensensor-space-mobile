@@ -3,7 +3,7 @@ package space.opensensor.shell
 import androidx.navigation3.runtime.NavKey
 import kotlin.random.Random
 
-/** The app's one bottom bar. Discover is always the start tab (owner decision 2026-10-08). */
+/** The app's one bottom bar. [rememberFirstTab] says which tab a phone opens on. */
 enum class TopTab(val root: AppKey) {
     DISCOVER(DiscoverKey),
     MY_DEVICES(ScanKey),
@@ -14,8 +14,8 @@ enum class TopTab(val root: AppKey) {
  * Per-tab back stacks behind the one bottom bar, free of Compose so the rules stay testable
  * (`TabNavigatorTest`). Each tab keeps its own stack, so leaving My devices and coming back shows
  * the device that was open. Reselecting the active tab pops it to its root. Back pops the active
- * stack, then returns a tab root to Discover, and at the Discover root it reports `false` so the
- * system closes the app.
+ * stack, then returns a tab root to [home], the tab the app opened on, and at the root of [home] it reports
+ * `false` so the system closes the app.
  *
  * [stacks] holds one list per tab, each starting with that tab's root (Navigation 3's
  * `NavBackStack` in the shell, plain lists in tests). The selected tab lives outside so Compose can
@@ -27,13 +27,14 @@ class TabNavigator(
     private val readTab: () -> TopTab,
     private val writeTab: (TopTab) -> Unit,
     private val newOpening: () -> Long = { Random.nextLong() },
+    private val home: TopTab = TopTab.DISCOVER,
 ) {
     val tab: TopTab get() = readTab()
 
     fun stack(tab: TopTab): MutableList<NavKey> = stacks.getValue(tab)
 
-    /** The tabs whose entries are drawn, bottom first. Discover sits under every other tab, so Back lands on it. */
-    val visibleTabs: List<TopTab> get() = if (tab == TopTab.DISCOVER) listOf(TopTab.DISCOVER) else listOf(TopTab.DISCOVER, tab)
+    /** The tabs whose entries are drawn, bottom first. [home] sits under every other tab, so Back lands on it. */
+    val visibleTabs: List<TopTab> get() = listOf(home, tab).distinct()
 
     /** What the user sees now. */
     val top: NavKey get() = stack(tab).last()
@@ -97,6 +98,17 @@ class TabNavigator(
         return true
     }
 
+    /**
+     * The page of the sensor [address] over the My devices root, from a page of another tab, so there is one
+     * place for it. Only while [from] is on top, like [open]. Returns whether the page opened.
+     */
+    fun openSensor(from: AppKey, address: String): Boolean {
+        if (top != from) return false
+        toMyDevicesRoot()
+        push(TodayKey(address))
+        return true
+    }
+
     private fun push(key: AppKey) {
         stack(tab).add(key)
     }
@@ -114,7 +126,7 @@ class TabNavigator(
         if (predicate(top)) pop()
     }
 
-    /** System Back. Returns `false` at the Discover root, where the app closes. */
+    /** System Back. Returns `false` at the root of [home], where the app closes. */
     fun pop(): Boolean {
         val stack = stack(tab)
         return when {
@@ -122,8 +134,8 @@ class TabNavigator(
                 stack.removeAt(stack.lastIndex)
                 true
             }
-            tab != TopTab.DISCOVER -> {
-                writeTab(TopTab.DISCOVER)
+            tab != home -> {
+                writeTab(home)
                 true
             }
             else -> false

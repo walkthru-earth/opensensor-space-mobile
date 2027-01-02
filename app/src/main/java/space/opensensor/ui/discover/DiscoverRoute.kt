@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveStore
@@ -43,6 +44,7 @@ import space.opensensor.publicfeed.platformH3Grid
 import space.opensensor.settings.nicknameOf
 import space.opensensor.storage.DatabaseGate
 import space.opensensor.ui.components.LocalUnits
+import space.opensensor.ui.device.SensorOpener
 import java.util.TimeZone
 import javax.inject.Inject
 
@@ -59,6 +61,7 @@ class DiscoverViewModel @Inject constructor(
     index: ArchiveIndex,
     archive: ArchiveStore,
     database: DatabaseGate,
+    private val opener: SensorOpener,
     @IoDispatcher io: CoroutineDispatcher,
 ) : ViewModel() {
     val controller = DiscoverController(
@@ -94,17 +97,28 @@ class DiscoverViewModel @Inject constructor(
         followPhone(controller, viewModelScope, ports, database)
     }
 
+    private val devices = known.observeAll().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /**
+     * Opens the page of the own sensor [thing] through [show], which says whether it opened, and connects it like a
+     * tap on My devices. The map asks for no permission for it.
+     */
+    fun openSensor(thing: String, show: (address: String) -> Boolean) {
+        val device = devices.value.firstOrNull { it.thing == thing } ?: return
+        if (show(device.address)) viewModelScope.launch { opener.connect(device.address, device.name, opener.bluetoothReady) }
+    }
+
     /** Simple until the saved level is read, so nothing more technical flashes first. */
     val level: StateFlow<DetailLevel> = settings.detailLevel.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DetailLevel.SIMPLE)
 }
 
 /**
- * Discover, always the start tab. The map and its copy are shared Compose (`:feature:discover`).
+ * Discover. The map and its copy are shared Compose (`:feature:discover`).
  * This route supplies the app's info button. The shared screen takes Back first while a sheet is open. The bottom bar belongs to the shared shell
  * (`:feature:shell`).
  */
 @Composable
-fun DiscoverRoute(onAddSensor: () -> Unit, viewModel: DiscoverViewModel = hiltViewModel()) {
+fun DiscoverRoute(onAddSensor: () -> Unit, onOpenSensor: (address: String) -> Boolean, viewModel: DiscoverViewModel = hiltViewModel()) {
     val level by viewModel.level.collectAsStateWithLifecycle()
     DiscoverScreen(
         controller = viewModel.controller,
@@ -113,6 +127,7 @@ fun DiscoverRoute(onAddSensor: () -> Unit, viewModel: DiscoverViewModel = hiltVi
         modifier = Modifier.fillMaxSize(),
         infoButton = { info, modifier -> InfoButton(InfoContent(info.title, info.body), modifier) },
         units = LocalUnits.current.system,
+        onOpenSensor = { thing -> viewModel.openSensor(thing, onOpenSensor) },
     )
 }
 

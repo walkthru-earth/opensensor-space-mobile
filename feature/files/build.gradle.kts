@@ -44,6 +44,7 @@ kotlin {
             implementation(libs.androidx.core.ktx)
         }
         // Robolectric gives the Android host a real activity to recreate under an open export question.
+        getByName("androidHostTest").kotlin.srcDir(rootProject.file("tools/ui-test/android"))
         getByName("androidHostTest").dependencies {
             implementation(libs.robolectric)
         }
