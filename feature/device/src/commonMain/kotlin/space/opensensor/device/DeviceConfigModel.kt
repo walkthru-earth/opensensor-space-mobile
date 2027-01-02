@@ -20,6 +20,7 @@ import space.opensensor.data.protocol.UploadAction
 import space.opensensor.data.protocol.UploadRequests
 import space.opensensor.data.protocol.UploadStatus
 import space.opensensor.data.protocol.UploadTarget
+import space.opensensor.data.protocol.WifiState
 import space.opensensor.data.sync.GpsSight
 import space.opensensor.data.sync.SetupPlan
 import space.opensensor.model.SetupManifest
@@ -137,7 +138,12 @@ data class DeviceConfigUiState(
     val trips: TripsState = TripsState(),
     /** What the phone knows of the two stores of Walkthru.Earth for this sensor. */
     val stores: StoreChoice = StoreChoice(),
+    /** A join went out and the sensor was not read since, see [WifiFollower]. */
+    val joiningWifi: Boolean = false,
 ) {
+    /** What the sensor does on Wi-Fi. Its answer to a join still holds the state from before it. */
+    val wifiState: WifiState? get() = if (joiningWifi) WifiState.CONNECTING else snapshot.config?.config?.wifi?.wifiState
+
     /** The store that the form fills in and the button asks. */
     val store: HostedPlace get() = stores.chosen(upload.stored)
 

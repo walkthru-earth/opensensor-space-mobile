@@ -1,5 +1,6 @@
 package space.opensensor.setup
 
+import space.opensensor.data.protocol.WifiState
 import space.opensensor.data.sync.PlanStepKind
 import space.opensensor.device.DeviceConfigUiState
 import space.opensensor.model.StepId
@@ -10,12 +11,15 @@ data class SetupForms(
     val locationUnsaved: Boolean = false,
     /** A location, site or board form is sending. */
     val working: Boolean = false,
+    /** The sensor says that it is not on a Wi-Fi network now, also while it joins one and after a failed try. */
+    val offWifi: Boolean = false,
 ) {
     companion object {
         /** The forms of [config], none before the picked sensor's controller exists. */
         fun of(config: DeviceConfigUiState?): SetupForms = SetupForms(
             locationUnsaved = config?.location?.unsaved == true,
             working = config != null && (config.location.working || config.site.working || config.board.working),
+            offWifi = config?.wifiState.let { it != null && it != WifiState.CONNECTED },
         )
     }
 }
@@ -39,6 +43,14 @@ val SetupUiState.drawsAreaMap: Boolean get() {
  */
 fun mayAdvance(state: SetupUiState, forms: SetupForms): Boolean =
     state.canAdvance && !forms.working && !(forms.locationUnsaved && state.drawsAreaMap)
+
+/**
+ * Next on the Wi-Fi page waits for the join, so nobody leaves with a mistyped passphrase unseen. The way
+ * past it is Skip, which says *Go on without Wi-Fi* there. No plan requires Wi-Fi, so Skip is always there.
+ * Only the tap on Next asks this. A network lost while the bit is sent keeps nobody on the page.
+ */
+fun waitsForWifi(state: SetupUiState, forms: SetupForms): Boolean =
+    forms.offWifi && state.step?.id == StepId.WIFI
 
 /**
  * The rule again once the save or bit of Next or Retry ended, before the page moves on. That work sets

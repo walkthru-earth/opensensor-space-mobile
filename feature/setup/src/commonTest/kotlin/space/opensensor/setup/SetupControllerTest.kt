@@ -370,6 +370,22 @@ class SetupControllerTest {
     }
 
     @Test
+    fun nextWaitsForTheWifiAndSkipAndRetryDoNot() = runTest(UnconfinedTestDispatcher()) {
+        val manifest = Plans.manifest(Plans.step("location", req = true), Plans.step("wifi"))
+        val c = walking(FakePort(), Plans.plan(manifest, Plans.page(cell = Plans.CELL)))
+        c.next(ack = { true }) { SetupForms() }
+        assertEquals(SetupPage.Step(StepId.WIFI), c.at)
+        val acks = Acks()
+        c.next(ack = acks.ack) { SetupForms(offWifi = true) }
+        assertTrue(acks.sent.isEmpty(), "Next sends nothing before the sensor is on a network")
+        c.skip({ false }) { SetupForms(offWifi = true) }
+        assertTrue(c.state.value.ackFailed)
+        c.retryAck(acks.ack) { SetupForms(offWifi = true) }
+        assertEquals(1, acks.sent.size)
+        assertTrue(c.at != SetupPage.Step(StepId.WIFI))
+    }
+
+    @Test
     fun skipWaitsWhileAFormUnderThePageSends() = runTest(UnconfinedTestDispatcher()) {
         val manifest = Plans.manifest(Plans.step("location", req = true), Plans.step("wifi"))
         val c = walking(FakePort(), Plans.plan(manifest, Plans.page(cell = Plans.CELL)))

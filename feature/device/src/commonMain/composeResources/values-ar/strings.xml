@@ -96,6 +96,8 @@
     <string name="wifi_ip">عنوان IP</string>
     <string name="wifi_join">الانضمام إلى %1$s</string>
     <string name="wifi_mac">MAC</string>
+    <string name="wifi_name_label">اسم الشبكة</string>
+    <string name="wifi_name_long">الاسم ده أطول من اسم أي شبكة</string>
     <string name="wifi_network">الشبكة</string>
     <plurals name="wifi_networks_found">
         <item quantity="zero">%1$d شبكة، الأقوى أولًا</item>
@@ -111,9 +113,11 @@
     <string name="wifi_on_idle">Wi-Fi مفعّل، غير متصل</string>
     <string name="wifi_open">مفتوحة</string>
     <string name="wifi_open_network">شبكة مفتوحة، بلا كلمة مرور.</string>
+    <string name="wifi_other_network">شبكة تانية</string>
     <string name="wifi_over_lan">قد يؤدي تغيير Wi-Fi إلى قطع اتصال Wi-Fi هذا.</string>
     <string name="wifi_passphrase">كلمة المرور</string>
     <string name="wifi_passphrase_label">كلمة المرور (حتى 63 حرفًا)</string>
+    <string name="wifi_psk_if_any">سيبها فاضية لو الشبكة مفتوحة</string>
     <string name="wifi_psk_open">لا يوجد، شبكة مفتوحة</string>
     <string name="wifi_psk_storage">تنتقل كلمة المرور عبر اتصال Bluetooth المشفّر. يحفظها المستشعر دون تشفير ولا يعرضها مرة أخرى أبدًا. الشبكات المخفية لا تظهر في القائمة.</string>
     <string name="wifi_psk_stored">محفوظة على الجهاز، ولا تُعرض أبدًا</string>

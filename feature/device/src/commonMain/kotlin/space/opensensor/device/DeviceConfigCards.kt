@@ -1,16 +1,19 @@
 package space.opensensor.device
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
@@ -35,8 +38,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -49,6 +55,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.WifiScanState
@@ -60,7 +67,6 @@ import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.BodyText
 import space.opensensor.designsystem.BrandCard
 import space.opensensor.designsystem.CardHeader
-import space.opensensor.designsystem.CardTone
 import space.opensensor.designsystem.Eyebrow
 import space.opensensor.designsystem.FloatingControl
 import space.opensensor.designsystem.InfoContent
@@ -159,9 +165,7 @@ import space.opensensor.device.resources.wifi_ap_detail
 import space.opensensor.device.resources.wifi_connected
 import space.opensensor.device.resources.wifi_connecting
 import space.opensensor.device.resources.wifi_failed
-import space.opensensor.device.resources.wifi_hide_passphrase
 import space.opensensor.device.resources.wifi_ip
-import space.opensensor.device.resources.wifi_join
 import space.opensensor.device.resources.wifi_mac
 import space.opensensor.device.resources.wifi_network
 import space.opensensor.device.resources.wifi_networks_found
@@ -170,29 +174,22 @@ import space.opensensor.device.resources.wifi_none_found
 import space.opensensor.device.resources.wifi_off
 import space.opensensor.device.resources.wifi_on_idle
 import space.opensensor.device.resources.wifi_open
-import space.opensensor.device.resources.wifi_open_network
+import space.opensensor.device.resources.wifi_other_network
 import space.opensensor.device.resources.wifi_over_lan
 import space.opensensor.device.resources.wifi_passphrase
-import space.opensensor.device.resources.wifi_passphrase_label
-import space.opensensor.device.resources.wifi_psk_control
-import space.opensensor.device.resources.wifi_psk_long
 import space.opensensor.device.resources.wifi_psk_open
-import space.opensensor.device.resources.wifi_psk_short
 import space.opensensor.device.resources.wifi_psk_storage
 import space.opensensor.device.resources.wifi_psk_stored
 import space.opensensor.device.resources.wifi_rssi
-import space.opensensor.device.resources.wifi_save_connect
 import space.opensensor.device.resources.wifi_scan
 import space.opensensor.device.resources.wifi_scan_failed
 import space.opensensor.device.resources.wifi_scan_unavailable
 import space.opensensor.device.resources.wifi_scanning
 import space.opensensor.device.resources.wifi_secured
-import space.opensensor.device.resources.wifi_show_passphrase
 import space.opensensor.device.resources.wifi_switch
 import space.opensensor.device.resources.wifi_title
 import space.opensensor.device.resources.wifi_unknown
 import space.opensensor.family.air.SensorLabel
-import space.opensensor.strings.resources.action_cancel
 import space.opensensor.strings.resources.action_hide
 import space.opensensor.strings.resources.msg_secret_needs_bluetooth
 import space.opensensor.strings.resources.perm_lan_body
@@ -478,9 +475,11 @@ fun ReconnectOverBluetooth(state: DeviceConfigUiState, onReconnectBle: () -> Uni
 }
 
 /**
- * Wi-Fi on the device: state in words, scan, pick, passphrase, save and connect. The controller
- * polls the config while the device reports `connecting`. Detailed adds the IP address, Developer
- * the signal strength and MAC address. The passphrase is never echoed back.
+ * Wi-Fi on the device: state in words, scan, pick, passphrase, save and connect. [WifiFollower]
+ * keeps the state up to date after a join. Detailed adds the IP address, Developer
+ * the signal strength and MAC address. The passphrase is never echoed back. With [findsByItself] the card
+ * looks for networks once when it opens without one, as on the Wi-Fi page of setup, where that is the
+ * whole task. In Device settings a search waits for the tap, since the card is one of many there.
  */
 @Composable
 fun WifiCard(
@@ -490,17 +489,37 @@ fun WifiCard(
     onClearScan: () -> Unit,
     onJoin: (WifiJoin) -> Unit,
     modifier: Modifier = Modifier,
+    findsByItself: Boolean = false,
 ) {
     val snapshot = state.snapshot
     val wifi = snapshot.config?.config?.wifi
-    val ws = wifi?.wifiState
+    val ws = state.wifiState
     val level = state.level
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     var pickedOpen by rememberSaveable { mutableStateOf(false) }
-    // Kept in memory only, never saved with the instance state, so it does not outlive the screen.
-    var psk by remember { mutableStateOf("") }
-    var showPsk by remember { mutableStateOf(false) }
     val scan = snapshot.wifiScan
+    val scope = rememberCoroutineScope()
+    val stateLine = remember { BringIntoViewRequester() }
+    val list = remember { BringIntoViewRequester() }
+    val find by rememberUpdatedState(onScan)
+    var searched by rememberSaveable { mutableStateOf(false) }
+    if (findsByItself && !searched && state.canEdit && wifi != null) {
+        LaunchedEffect(Unit) {
+            searched = true
+            if (scan == WifiScanState.Idle && ws != WifiState.CONNECTED && ws != WifiState.CONNECTING) find()
+        }
+    }
+    // The list comes some seconds after the tap and opens below the button, often past the end of the screen.
+    var asked by remember { mutableStateOf(false) }
+    LaunchedEffect(scan) {
+        if (scan is WifiScanState.Scanning) {
+            asked = true
+        } else if (asked) {
+            asked = false
+            withFrameNanos { }
+            list.bringIntoView()
+        }
+    }
     // A network name can be Arabic or Latin, so it keeps the direction of its own first letter.
     val ssid = drawnValue(wifi?.ssid ?: "?")
 
@@ -513,7 +532,11 @@ fun WifiCard(
             onCheckedChange = onToggleWifi,
             enabled = state.canEdit && wifi != null,
         )
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.bringIntoViewRequester(stateLine),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             StatusDot(
                 when (ws) {
                     WifiState.CONNECTED -> MaterialTheme.colorScheme.secondary
@@ -526,7 +549,7 @@ fun WifiCard(
                 WifiState.CONNECTED -> stringResource(Res.string.wifi_connected, ssid)
                 WifiState.CONNECTING -> stringResource(Res.string.wifi_connecting, ssid)
                 WifiState.FAILED -> stringResource(Res.string.wifi_failed, ssid)
-                WifiState.OFF -> stringResource(if (wifi.isOn) Res.string.wifi_on_idle else Res.string.wifi_off)
+                WifiState.OFF -> stringResource(if (wifi?.isOn == true) Res.string.wifi_on_idle else Res.string.wifi_off)
                 null -> stringResource(if (wifi == null) Res.string.config_not_read else Res.string.wifi_unknown)
             }
             Text(
@@ -571,147 +594,98 @@ fun WifiCard(
                     Text(stringResource(Res.string.wifi_scanning), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            is WifiScanState.Failed -> {
+            is WifiScanState.Failed, is WifiScanState.Done -> Column(Modifier.bringIntoViewRequester(list)) {
                 Spacer(Modifier.height(10.dp))
-                WarningNote(stringResource(if (scan.unavailable) Res.string.wifi_scan_unavailable else Res.string.wifi_scan_failed))
-            }
-            is WifiScanState.Done -> {
-                Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        pluralStringResource(Res.plurals.wifi_networks_found, scan.accessPoints.size, scan.accessPoints.size),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = {
-                        onClearScan()
-                        picked = null
-                    }) { Text(stringResource(SharedRes.string.action_hide)) }
+                if (scan is WifiScanState.Failed) {
+                    WarningNote(stringResource(if (scan.unavailable) Res.string.wifi_scan_unavailable else Res.string.wifi_scan_failed))
                 }
-                if (scan.accessPoints.isEmpty()) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        PeacockIcon(PeacockExpression.CONFUSED, Modifier.size(48.dp))
-                        Text(stringResource(Res.string.wifi_none_found), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                if (scan is WifiScanState.Done) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            pluralStringResource(Res.plurals.wifi_networks_found, scan.accessPoints.size, scan.accessPoints.size),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (!findsByItself) TextButton(onClick = onClearScan) { Text(stringResource(SharedRes.string.action_hide)) }
                     }
-                }
-                // One network at a time, a group of radio buttons for screen readers.
-                Column(Modifier.selectableGroup()) {
-                    scan.accessPoints.forEach { ap ->
-                        AccessPointRow(ap, selected = picked == ap.ssid, showDetails = level.developer) {
-                            picked = ap.ssid
-                            pickedOpen = !ap.wifiAuth.secured
-                            psk = ""
+                    if (scan.accessPoints.isEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            PeacockIcon(PeacockExpression.CONFUSED, Modifier.size(48.dp))
+                            Text(stringResource(Res.string.wifi_none_found), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                         }
                     }
+                    scan.accessPoints.forEach { ap ->
+                        AccessPointRow(ap, showDetails = level.developer) {
+                            picked = ap.ssid
+                            pickedOpen = !ap.wifiAuth.secured
+                        }
+                    }
+                }
+                // A network that hides its name is in no list, so its name is typed.
+                NetworkRow(onClick = {
+                    picked = ""
+                    pickedOpen = false
+                }) {
+                    Icon(AppIcons.Wifi, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text(stringResource(Res.string.wifi_other_network), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                 }
             }
         }
 
         picked?.let { network ->
-            Spacer(Modifier.height(12.dp))
-            BrandCard(tone = CardTone.SOFT, contentPadding = PaddingValues(16.dp)) {
-                Text(stringResource(Res.string.wifi_join, network), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-                if (pickedOpen) {
-                    Text(stringResource(Res.string.wifi_open_network), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else {
-                    // Same capture rules as the PIN (#160, #164).
-                    val captured = rememberCredentialCaptureGuard(onScreenshot = { showPsk = false })
-                    // Leaving the join form or the page drops the passphrase and hides it again.
-                    DisposableEffect(Unit) {
-                        onDispose {
-                            psk = ""
-                            showPsk = false
-                        }
-                    }
-                    val revealed = showPsk && !captured
-                    Spacer(Modifier.height(6.dp))
-                    OutlinedTextField(
-                        value = psk,
-                        onValueChange = { psk = it },
-                        label = { Text(stringResource(Res.string.wifi_passphrase_label)) },
-                        singleLine = true,
-                        visualTransformation = secretMask(revealed),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        trailingIcon = {
-                            IconButton(onClick = { showPsk = !showPsk }, enabled = !captured) {
-                                Icon(
-                                    if (revealed) AppIcons.VisibilityOff else AppIcons.Visibility,
-                                    contentDescription = stringResource(if (revealed) Res.string.wifi_hide_passphrase else Res.string.wifi_show_passphrase),
-                                )
-                            }
-                        },
-                        isError = pskProblem(psk) != null,
-                        // Says why Save is off, and is read out when it appears or changes.
-                        supportingText = pskProblem(psk)?.let { problem ->
-                            {
-                                Text(
-                                    stringResource(
-                                        when (problem) {
-                                            PskProblem.SHORT -> Res.string.wifi_psk_short
-                                            PskProblem.LONG -> Res.string.wifi_psk_long
-                                            PskProblem.CONTROL -> Res.string.wifi_psk_control
-                                        },
-                                    ),
-                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                                )
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = state.canEdit,
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PillButton(
-                        stringResource(Res.string.wifi_save_connect),
-                        onClick = {
-                            onJoin(WifiJoin(network, psk, pickedOpen))
-                            picked = null
-                            psk = ""
-                        },
-                        enabled = state.canEdit && (pickedOpen || pskSavable(psk)),
-                    )
-                    TextButton(onClick = {
-                        picked = null
-                        psk = ""
-                    }) { Text(stringResource(SharedRes.string.action_cancel)) }
-                }
-            }
+            WifiJoinSheet(
+                network = network,
+                // A row without a name asks for it, and then the passphrase says whether it is open.
+                open = pickedOpen && network.isNotEmpty(),
+                state = state,
+                onJoin = {
+                    onJoin(it)
+                    picked = null
+                    // The answer stands above the list.
+                    scope.launch { stateLine.bringIntoView() }
+                },
+                onClose = { picked = null },
+            )
         }
     }
 }
 
+/** One network of the list. A tap opens the sheet that joins it. */
 @Composable
-private fun AccessPointRow(ap: Frame.WifiAp, selected: Boolean, showDetails: Boolean, onClick: () -> Unit) {
+private fun NetworkRow(onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
     Surface(
         shape = MaterialTheme.shapes.medium,
-        color = if (selected) FloatingControl.Selected else MaterialTheme.colorScheme.surface,
-        contentColor = if (selected) FloatingControl.OnSelected else MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).touchTarget().selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).touchTarget().clickable(role = Role.Button, onClick = onClick),
     ) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                if (ap.wifiAuth.secured) AppIcons.Lock else AppIcons.LockOpen,
-                contentDescription = stringResource(if (ap.wifiAuth.secured) Res.string.wifi_secured else Res.string.wifi_open),
-                tint = if (selected) FloatingControl.OnSelected else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+    }
+}
+
+@Composable
+private fun AccessPointRow(ap: Frame.WifiAp, showDetails: Boolean, onClick: () -> Unit) = NetworkRow(onClick) {
+    Icon(
+        if (ap.wifiAuth.secured) AppIcons.Lock else AppIcons.LockOpen,
+        contentDescription = stringResource(if (ap.wifiAuth.secured) Res.string.wifi_secured else Res.string.wifi_open),
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.size(18.dp),
+    )
+    Spacer(Modifier.width(12.dp))
+    Column(Modifier.weight(1f)) {
+        val network = ap.ssid.ifEmpty { null }?.let { drawnValue(it) } ?: stringResource(Res.string.wifi_no_name)
+        Text(network, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.readsPlain(network))
+        if (showDetails) {
+            Text(
+                stringResource(Res.string.wifi_ap_detail, ap.wifiAuth.label, ap.channel),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                val network = ap.ssid.ifEmpty { null }?.let { drawnValue(it) } ?: stringResource(Res.string.wifi_no_name)
-                Text(network, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.readsPlain(network))
-                if (showDetails) {
-                    Text(
-                        stringResource(Res.string.wifi_ap_detail, ap.wifiAuth.label, ap.channel),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (selected) FloatingControl.OnSelected else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            SignalBars(ap.rssi, showDbm = showDetails, onSelected = selected)
         }
     }
+    SignalBars(ap.rssi, showDbm = showDetails)
 }
 
 /**
@@ -838,4 +812,4 @@ fun SensorIdentityCard(
  * favour of SecureTextField, a move of both fields to TextFieldState that needs its own phone checks.
  */
 @Suppress("DEPRECATION")
-private fun secretMask(revealed: Boolean): VisualTransformation = if (revealed) VisualTransformation.None else PasswordVisualTransformation()
+internal fun secretMask(revealed: Boolean): VisualTransformation = if (revealed) VisualTransformation.None else PasswordVisualTransformation()

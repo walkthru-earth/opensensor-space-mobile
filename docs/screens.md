@@ -74,7 +74,8 @@ device, and nothing is asked at launch.
   the Location step while it shows does not open the way. Next, Retry and Skip stay off while a form
   sends. Next on Site or a board step saves the changed values and moves on once the sensor confirms
   them. Next and Skip then set the step's bit in `thing.setup_ack` and move on only once the sensor
-  reads it back. When it does not, the page says the sensor did not confirm the
+  reads it back. The Wi-Fi page looks for networks by itself, Next waits there until the sensor is on a network, and Skip
+  reads *Go on without Wi-Fi* until then (`waitsForWifi`). When the sensor does not read a bit back, the page says the sensor did not confirm the
   step and Retry sends only the bit again. A setup left before the sensor has what it needs resumes at the
   first step not done. What is left after that, such as Wi-Fi, is in Device settings. When Android ended the app during a setup, the wizard takes up the
   sensor it had paired (`SetupStart`). When it had shown a step, it goes on at the first one not done, also when the sensor has what it needs
@@ -368,8 +369,9 @@ The other Android hosts are `DebugScreen.kt`, `HistoryScreen.kt`, `SettingsScree
 `ScanScreen.kt`. The Android host of the shared Auto-sync card, which adds
 wake when nearby, is in `ui/device/cards/`. Previews in
 `ui/device/ScreenPreviews.kt` render light and dark at Simple and Developer from fake state.
-The Wi-Fi `connecting` poll lives in the shared `DeviceConfigController`, and the reads that follow an upload in its
-`DeviceUploadController`. Capability questions (sensor sticker,
+The board answers a join with the Wi-Fi state from before it, so `WifiFollower` of the shared `DeviceConfigController`
+always reads again after one, and goes on reading on the Wi-Fi page of setup until the sensor is connected. The reads that
+follow an upload live in its `DeviceUploadController`. Capability questions (sensor sticker,
 LIVE, configurable) come from `DeviceCapabilities.from(info)` in
 `:core:history` `commonMain`, never from schema strings in the UI. The 1 Hz clock is read only
 by leaf texts (`TickingText`, `FreshnessLabel`), and the hero uses `rememberIsFresh`, which
@@ -680,8 +682,9 @@ shows only after a change, and an empty field brings back the name of the sensor
   offline when empty and editable from Detailed. On firmware with site keys it adds the owner name,
   organisation, link, description and deployment ID with **Save site**. Without them it is **Location**
   ([device-location.md](device-location.md)).
-- **Wi-Fi** has the radio switch, the state in words, *Scan networks*, the hidden passphrase and *Save and
-  connect*. Detailed adds the network name, the IP address and whether a passphrase is stored. Developer adds
+- **Wi-Fi** has the radio switch, the state in words and *Find networks*. A tap on a network opens a sheet above
+  the keyboard with the hidden passphrase and *Save and connect* (`WifiJoinSheet`). *Another network* at the end of
+  the list asks for the name too, for a network that hides its name. Detailed adds the network name, the IP address and whether a passphrase is stored. Developer adds
   RSSI, MAC, and the security and channel of each network. While the sensor joins, the page reads the state
   every 3 seconds for up to a minute, so there is no Check again button.
 - **Bluetooth pairing** has Random code, Fixed PIN and No code, with their descriptions in the info sheet. The

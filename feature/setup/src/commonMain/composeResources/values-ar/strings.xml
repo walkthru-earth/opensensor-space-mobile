@@ -20,6 +20,7 @@
     <string name="setup_name_label">اسم مستعار</string>
     <string name="setup_location_needed">احفظ موقعًا للمتابعة</string>
     <string name="setup_wifi_title">Wi-Fi</string>
+    <string name="setup_without_wifi">كمّل من غير Wi-Fi</string>
     <string name="setup_waiting">جارٍ الاتصال بالمستشعر</string>
     <string name="setup_done_title">اكتمل الإعداد</string>
     <string name="setup_done_open">افتح المستشعر</string>

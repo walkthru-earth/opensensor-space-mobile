@@ -28,6 +28,10 @@ fun pskProblem(psk: String): PskProblem? {
 /** True when a secured network's passphrase can be sent. */
 fun pskSavable(psk: String): Boolean = psk.isNotEmpty() && pskProblem(psk) == null
 
+/** True when [ssid] can be sent, the same rule [ConfigPatch.Builder.wifiSsid] applies. It counts bytes, not letters. */
+fun ssidSavable(ssid: String): Boolean =
+    ssid.encodeToByteArray().size in 1..ConfigPatch.SSID_MAX_BYTES && ssid.none { it < ' ' || it == '\u007F' }
+
 /** Why a typed sensor sticker cannot be saved. */
 enum class StickerProblem {
     /** Not a sticker this app can read. */
