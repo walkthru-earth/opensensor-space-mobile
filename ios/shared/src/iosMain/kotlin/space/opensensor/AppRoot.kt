@@ -251,6 +251,7 @@ internal fun AppRoot(
             AppShell(
                 database = IosArchive.gate,
                 home = home,
+                hasSensor = devices::hasSensor,
                 entries = { nav ->
                     entry<DiscoverKey> {
                         DiscoverEntry(devices = devices, level = level, units = units, onAddSensor = { nav.openSetup(DiscoverKey) }) { thing ->

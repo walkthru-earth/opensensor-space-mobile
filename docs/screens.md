@@ -32,8 +32,10 @@ its screens in from `MainNavigation`, iOS from `AppRoot`. No screen draws its ow
 
 **The first page.** A phone with a sensor opens on My devices, one without on Discover (owner decision 2027-01-02, in
 place of the one of 2026-10-08, when Discover was always first). `rememberFirstTab` in `:feature:shell` reads the saved
-sensors once per start. When they cannot be read, or not within 2 seconds, the app opens on Discover. The page is kept
-while the app is in use, so a sensor added or forgotten changes only the next start. Nothing is asked at launch. My
+sensors at the start. When they cannot be read, or not within 2 seconds, the app opens on Discover. The page is kept
+while the app is in use, so a sensor added or forgotten moves nothing under the hand. Android can keep the pages for
+days, so an app that comes back to the map asks once more, and opens My devices when there is a sensor now
+(`homeAfterReturn`). Any other page stays as it was left. Nothing is asked of the person at launch. My
 devices then searches only with what is allowed already, over Bluetooth, and on the iPhone over the local network only
 after an earlier tap on Scan. The web app opens on Discover, or on the page its link names.
 

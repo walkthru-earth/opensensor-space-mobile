@@ -44,7 +44,7 @@ class TabNavigatorTest {
     @Test
     fun `with own sensors first Back ends on them and the map is a page over them`() {
         tab = TopTab.MY_DEVICES
-        val own = TabNavigator(stacks, readTab = { tab }, writeTab = { tab = it }, home = TopTab.MY_DEVICES)
+        val own = TabNavigator(stacks, readTab = { tab }, writeTab = { tab = it }, readHome = { TopTab.MY_DEVICES })
         assertEquals(listOf(TopTab.MY_DEVICES), own.visibleTabs)
         own.select(TopTab.DISCOVER)
         assertEquals(listOf(TopTab.MY_DEVICES, TopTab.DISCOVER), own.visibleTabs)
