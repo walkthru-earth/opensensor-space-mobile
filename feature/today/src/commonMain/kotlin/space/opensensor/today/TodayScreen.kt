@@ -39,6 +39,7 @@ import space.opensensor.designsystem.ConnectionBanner
 import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.GpsLine
 import space.opensensor.designsystem.MonoFamily
+import space.opensensor.designsystem.ReconnectAction
 import space.opensensor.designsystem.ScreenPadding
 import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.headingSemantics
@@ -265,7 +266,7 @@ fun TodayContent(
                         IconButton(onClick = { onAction(TodayAction.OpenDevice) }) { Icon(AppIcons.Settings, contentDescription = stringResource(Res.string.nav_device_settings)) }
                         // Reconnect and Disconnect live only here, in the thing header.
                         if (snapshot.thing.offersReconnect) {
-                            TextButton(onClick = { onAction(TodayAction.Reconnect) }) { Text(stringResource(SharedRes.string.action_reconnect)) }
+                            ReconnectAction(stringResource(SharedRes.string.action_reconnect), onClick = { onAction(TodayAction.Reconnect) })
                         } else {
                             IconButton(onClick = { onAction(TodayAction.Disconnect) }) { Icon(AppIcons.LinkOff, contentDescription = stringResource(SharedRes.string.nav_disconnect)) }
                         }

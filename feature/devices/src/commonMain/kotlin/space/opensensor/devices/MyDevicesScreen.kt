@@ -2,19 +2,15 @@ package space.opensensor.devices
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.FilledTonalButton
@@ -23,7 +19,6 @@ import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -55,6 +50,7 @@ import space.opensensor.designsystem.CardGap
 import space.opensensor.designsystem.CardTone
 import space.opensensor.designsystem.Eyebrow
 import space.opensensor.designsystem.FitText
+import space.opensensor.designsystem.FloatingActionSlot
 import space.opensensor.designsystem.FloatingControl
 import space.opensensor.designsystem.FloatingTextButton
 import space.opensensor.designsystem.InfoButton
@@ -163,8 +159,7 @@ fun MyDevicesScreen(
                     },
                 )
             },
-            // Scan floats at the end below the list, not over it. The list stops above it, so no row is
-            // ever under it, at rest or scrolled, at any font size (#146).
+            // Scan floats over the list, which goes on beside it and scrolls its end clear of it (#146).
             bottomBar = {
                 val onClick = {
                     if (showStop) {
@@ -177,13 +172,7 @@ fun MyDevicesScreen(
                         bluetooth.run(onDeclined = start, action = start)
                     }
                 }
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .windowInsetsPadding(ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                        .padding(horizontal = 16.dp, vertical = FloatingControl.Margin),
-                    contentAlignment = Alignment.CenterEnd,
-                ) {
+                FloatingActionSlot {
                     FloatingTextButton(
                         text = stringResource(if (showStop) Res.string.scan_button_stop else Res.string.scan_button_scan),
                         onClick = onClick,
@@ -196,12 +185,12 @@ fun MyDevicesScreen(
         ) { padding ->
             val list = state.list
             LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding()),
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = ScreenPadding,
                     end = ScreenPadding,
                     top = padding.calculateTopPadding() + 8.dp,
-                    bottom = 8.dp,
+                    bottom = padding.calculateBottomPadding() + 8.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(CardGap),
             ) {

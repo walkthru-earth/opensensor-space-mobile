@@ -3,6 +3,7 @@ package space.opensensor.device
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -44,6 +45,7 @@ import space.opensensor.data.sync.PlanField
 import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.CardGap
 import space.opensensor.designsystem.InfoNote
+import space.opensensor.designsystem.ReconnectAction
 import space.opensensor.designsystem.ScreenPadding
 import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.headingSemantics
@@ -558,7 +560,8 @@ fun DeviceConfigScreen(
     val listState = rememberLazyListState()
     FollowPointer(state, listState, onAction)
     Scaffold(
-        modifier = modifier,
+        // The page ends above the keyboard, so the field in use scrolls into sight.
+        modifier = modifier.imePadding(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             ThingTopBar(
@@ -570,7 +573,7 @@ fun DeviceConfigScreen(
                 subtitle = state.snapshot.name?.let { name -> { Text(name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
                 actions = {
                     if (state.snapshot.thing.offersReconnect) {
-                        TextButton(onClick = taps::reconnect) { Text(stringResource(SharedRes.string.action_reconnect)) }
+                        ReconnectAction(stringResource(SharedRes.string.action_reconnect), onClick = taps::reconnect)
                     }
                     IconButton(onClick = { onAction(DeviceConfigAction.Refresh) }, enabled = state.ready && state.isV2) {
                         Icon(AppIcons.Refresh, contentDescription = stringResource(SharedRes.string.device_refresh))

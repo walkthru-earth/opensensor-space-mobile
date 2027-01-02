@@ -21,5 +21,10 @@ kotlin {
             // System back, the Android gesture or the iOS edge swipe, asks before leaving (NavigationBackHandler).
             implementation(libs.jetbrains.navigationevent.compose)
         }
+        getByName("androidHostTest").kotlin.srcDir(rootProject.file("tools/ui-test/android"))
+        getByName("androidHostTest").dependencies {
+            implementation(libs.robolectric)
+            implementation(libs.androidx.activity.compose)
+        }
     }
 }

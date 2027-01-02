@@ -1,5 +1,6 @@
 package space.opensensor.setup
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -177,7 +179,8 @@ fun SetupScreen(
         )
     }
     Scaffold(
-        modifier = modifier,
+        // The page ends above the keyboard, so the field in use scrolls into sight.
+        modifier = modifier.imePadding(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
@@ -438,7 +441,11 @@ private fun SetupNav(s: SetupUiState, config: DeviceConfigUiState?, controller: 
     val forms = SetupForms.of(config)
     val liveForms = { SetupForms.of(device?.state?.value) }
     val mayLeave = mayAdvance(s, forms)
-    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // A bar with its own ground, or the words of a long page show through Back, Skip and a Next that waits.
+    Column(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         if (s.notSaved) {
             Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) { WarningNote(stringResource(SharedRes.string.setting_not_saved)) }
         }

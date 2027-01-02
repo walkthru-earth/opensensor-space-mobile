@@ -4,9 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
@@ -29,11 +26,10 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * The Scan button never covers Collect from all and its info button (#146). Each setup opens My
- * devices at rest, with no scroll, in viewports from 480 to 840 dp tall, so Collect from all lands
- * at many heights near the bottom edge. Then it scrolls to the end, where the info button must keep
- * its full touch target above Scan. Rendered headless on the iOS simulator at 100, 200 and 310
- * percent font, left to right and right to left, with a short and a long list, idle and scanning.
+ * At the end of My devices, Collect from all and its info button stand clear of Scan, which floats over the
+ * list (#146). The info button keeps its full touch target there. Rendered headless on the iOS simulator at
+ * 100, 200 and 310 percent font, left to right and right to left, with a short and a long list, idle and
+ * scanning. `ScanButtonTest` holds that the list goes on beside Scan.
  */
 @OptIn(ExperimentalTestApi::class)
 class ScanClearanceTest {
@@ -48,11 +44,6 @@ class ScanClearanceTest {
             }
         }
     }
-
-    private val heights = (480..840 step 24).map { it.dp }
-
-    /** Frames where the info button was on screen at rest, so the test cannot pass by never seeing it. */
-    private var seenAtRest = 0
 
     private fun state(setup: Setup): DevicesUiState {
         val rows = (1..setup.known).map {
@@ -74,7 +65,6 @@ class ScanClearanceTest {
     @Test
     fun scanNeverCoversCollectFromAll() {
         for (setup in setups) check(setup)
-        assertTrue(seenAtRest > 0, "the info button was never on screen at rest")
     }
 
     private fun ComposeUiTest.info(): Rect? =
@@ -83,10 +73,7 @@ class ScanClearanceTest {
 
     private fun ComposeUiTest.scan(): Rect = onNode(hasTestTag(SCAN_BUTTON_TAG)).fetchSemanticsNode().boundsInRoot
 
-    private fun overlaps(a: Rect, b: Rect) = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
-
     private fun check(setup: Setup) = runComposeUiTest {
-        var height by mutableStateOf(heights.first())
         setContent {
             val base = LocalDensity.current
             CompositionLocalProvider(
@@ -94,7 +81,7 @@ class ScanClearanceTest {
                 LocalLayoutDirection provides setup.direction,
             ) {
                 MaterialTheme {
-                    Box(Modifier.size(360.dp, height)) {
+                    Box(Modifier.size(360.dp, 640.dp)) {
                         MyDevicesScreen(
                             state = state(setup),
                             level = DetailLevel.SIMPLE,
@@ -106,18 +93,7 @@ class ScanClearanceTest {
                 }
             }
         }
-        // At rest. Bounds are clipped to what is on screen, so a row under Scan overlaps it.
-        for (h in heights) {
-            height = h
-            waitForIdle()
-            val info = info() ?: continue
-            if (info.height <= 0f) continue
-            seenAtRest++
-            val scan = scan()
-            assertTrue(!overlaps(info, scan), "$setup, $h at rest: info button $info is under Scan $scan")
-        }
         // Scrolled to the end. The progress row, the guide, the known header, the rows and Collect from all.
-        height = 640.dp
         waitForIdle()
         onNode(hasScrollToIndexAction()).performScrollToIndex(3 + setup.known)
         waitForIdle()

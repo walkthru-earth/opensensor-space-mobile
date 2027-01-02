@@ -319,7 +319,11 @@ palette `sensing`. `BrandTokensTest` pins every value and checks text contrast o
   `FloatingControl` shapes and tint (curved cards, Signal blue only for the selection or the one
   primary action, `primary = true`). Chips over a map take `FloatingControl.chipColors(overContent = true)`.
   A search over a map is `PlaceSearchField`, compact until tapped.
+  The action of a page with a list stands in `FloatingActionSlot`, the `bottomBar` of its Scaffold.
   The rules are in `docs/cross-platform-guide.md`, "Floating controls".
+- **Keyboard.** The Android window draws to its edges, so the system does not move a page for the
+  keyboard. The Scaffold of a page with a text field takes `Modifier.imePadding()`, and the page then
+  ends above the keyboard. Discover moves its own search instead.
 - **Mascot.** One peacock represents air moods and app states on Android and iOS. The original
   website reference (`ui/designsystem/src/commonMain/composeResources/drawable/peacock.webp`,
   from `public/mascots/`) stays the full welcome artwork. Compact, static portraits derived from

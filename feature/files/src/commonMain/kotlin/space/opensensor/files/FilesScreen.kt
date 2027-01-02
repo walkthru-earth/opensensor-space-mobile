@@ -66,6 +66,7 @@ import space.opensensor.designsystem.CardGap
 import space.opensensor.designsystem.CardTone
 import space.opensensor.designsystem.Eyebrow
 import space.opensensor.designsystem.FitText
+import space.opensensor.designsystem.FloatingActionSlot
 import space.opensensor.designsystem.FloatingTextButton
 import space.opensensor.designsystem.MascotGuide
 import space.opensensor.designsystem.MonoFamily
@@ -305,26 +306,30 @@ fun FilesScreen(
                 },
             )
         },
-        floatingActionButton = {
+        bottomBar = {
             when {
-                sync.running -> FloatingTextButton(
-                    text = stringResource(Res.string.files_stop),
-                    onClick = { onDeviceAction(DeviceFilesAction.CancelSync) },
-                    primary = false,
-                    icon = { Icon(AppIcons.Stop, contentDescription = null) },
-                )
-                plan != null && plan.missingCount > 0 && ready -> FloatingTextButton(
-                    text = pluralStringResource(Res.plurals.files_sync_all, plan.missingCount, plan.missingCount, formatBytes(plan.missingBytes)),
-                    onClick = { guard { onDeviceAction(DeviceFilesAction.SyncAll) } },
-                    icon = { Icon(AppIcons.Download, contentDescription = null) },
-                )
+                sync.running -> FloatingActionSlot {
+                    FloatingTextButton(
+                        text = stringResource(Res.string.files_stop),
+                        onClick = { onDeviceAction(DeviceFilesAction.CancelSync) },
+                        primary = false,
+                        icon = { Icon(AppIcons.Stop, contentDescription = null) },
+                    )
+                }
+                plan != null && plan.missingCount > 0 && ready -> FloatingActionSlot {
+                    FloatingTextButton(
+                        text = pluralStringResource(Res.plurals.files_sync_all, plan.missingCount, plan.missingCount, formatBytes(plan.missingBytes)),
+                        onClick = { guard { onDeviceAction(DeviceFilesAction.SyncAll) } },
+                        icon = { Icon(AppIcons.Download, contentDescription = null) },
+                    )
+                }
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding() + 96.dp),
+            contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding() + 24.dp),
             verticalArrangement = Arrangement.spacedBy(CardGap),
         ) {
             if (banner != null) item(key = "banner") { banner() }
