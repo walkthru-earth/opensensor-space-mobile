@@ -480,6 +480,7 @@ fun ReconnectOverBluetooth(state: DeviceConfigUiState, onReconnectBle: () -> Uni
  * the signal strength and MAC address. The passphrase is never echoed back. With [findsByItself] the card
  * looks for networks once when it opens without one, as on the Wi-Fi page of setup, where that is the
  * whole task. In Device settings a search waits for the tap, since the card is one of many there.
+ * [onTyping] says when the sheet for the password opens and closes.
  */
 @Composable
 fun WifiCard(
@@ -490,6 +491,7 @@ fun WifiCard(
     onJoin: (WifiJoin) -> Unit,
     modifier: Modifier = Modifier,
     findsByItself: Boolean = false,
+    onTyping: (Boolean) -> Unit = {},
 ) {
     val snapshot = state.snapshot
     val wifi = snapshot.config?.config?.wifi
@@ -507,6 +509,13 @@ fun WifiCard(
         LaunchedEffect(Unit) {
             searched = true
             if (scan == WifiScanState.Idle && ws != WifiState.CONNECTED && ws != WifiState.CONNECTING) find()
+        }
+    }
+    val tellTyping by rememberUpdatedState(onTyping)
+    if (picked != null) {
+        DisposableEffect(Unit) {
+            tellTyping(true)
+            onDispose { tellTyping(false) }
         }
     }
     // The list comes some seconds after the tap and opens below the button, often past the end of the screen.

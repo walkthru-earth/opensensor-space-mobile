@@ -2,19 +2,15 @@ package space.opensensor.device
 
 import android.content.ClipboardManager
 import android.content.Intent
-import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -29,6 +25,8 @@ import space.opensensor.designsystem.OpenSensorTheme
 import space.opensensor.model.ThingSite
 import space.opensensor.stac.CollectionPreview
 import space.opensensor.stac.ThingOwner
+import space.opensensor.uitest.Phone
+import space.opensensor.uitest.PhonePage
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -48,49 +46,37 @@ class RegistryHintTest {
     )
     private val site = ThingSite(title = "Osu roof air", provider = "Osu school", url = "https://example.org/osu", description = "Air on the school roof.")
 
-    private fun ComponentActivity.nodes(): List<SemanticsNode> = checkNotNull(composeRoot(window.decorView)).semanticsOwner.getAllSemanticsNodes(mergingEnabled = true)
-
-    private fun ComponentActivity.tap(words: String) {
-        val button = nodes().single { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == words } && SemanticsActions.OnClick in node.config }
+    private fun PhonePage.press(words: String) {
+        val button = nodes(merged = true).single { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == words } && SemanticsActions.OnClick in node.config }
         button.config[SemanticsActions.OnClick].action?.invoke()
-        settleFrames(200)
+        settle(200)
     }
 
-    private fun on(address: String?, check: (ComponentActivity) -> Unit) {
-        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-        try {
-            val preview = CollectionPreview.of(assertNotNull(ThingOwner.of(site, target)), null, OpenSensorFooter.Mobility.FIXED)
-            controller.get().showWithOwnFrames { OpenSensorTheme { Column(Modifier.verticalScroll(rememberScrollState())) { PublishPreviewPanel(preview, registryAddress = address) } } }
-            settleFrames()
-            check(controller.get())
-        } finally {
-            controller.pause().stop().destroy()
-            settleFrames()
-        }
+    private fun on(phone: Phone, address: String?, check: PhonePage.() -> Unit) {
+        val preview = CollectionPreview.of(assertNotNull(ThingOwner.of(site, target)), null, OpenSensorFooter.Mobility.FIXED)
+        PhonePage(phone) { OpenSensorTheme { Column(Modifier.verticalScroll(rememberScrollState())) { PublishPreviewPanel(preview, registryAddress = address) } } }.use { it.check() }
     }
 
-    private fun copiesAndOpens(copy: String, open: String) = on(address) { activity ->
+    private fun copiesAndOpens(phone: Phone, copy: String, open: String) = on(phone, address) {
         val clipboard = activity.getSystemService(ClipboardManager::class.java)
         assertNull(clipboard.primaryClip)
         assertNull(shadowOf(activity).nextStartedActivity)
-        activity.tap(copy)
+        press(copy)
         assertEquals(address, clipboard.primaryClip?.getItemAt(0)?.text?.toString())
-        activity.tap(open)
+        press(open)
         val opened = assertNotNull(shadowOf(activity).nextStartedActivity)
         assertEquals(Intent.ACTION_VIEW, opened.action)
         assertEquals(REGISTRY_FORM, opened.dataString)
     }
 
     @Test
-    @Config(qualifiers = "en-rUS-w411dp-h891dp-xxhdpi")
-    fun inEnglish() = copiesAndOpens("Copy the address", "Open the form")
+    fun inEnglish() = copiesAndOpens(Phone(width = 411, height = 891), "Copy the address", "Open the form")
 
     @Test
-    @Config(qualifiers = "ar-rEG-w320dp-h568dp-xhdpi", fontScale = 2f)
-    fun inArabicWithLargeTextOnASmallPhone() = copiesAndOpens("نسخ العنوان", "فتح الاستمارة")
+    fun inArabicWithLargeTextOnASmallPhone() = copiesAndOpens(Phone(arabic = true, font = 2f), "نسخ العنوان", "فتح الاستمارة")
 
     @Test
-    fun withoutAnAddressNothingIsSaid() = on(null) { activity ->
-        assertEquals(0, activity.nodes().count { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Open the form" } })
+    fun withoutAnAddressNothingIsSaid() = on(Phone(), null) {
+        assertEquals(0, nodes(merged = true).count { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Open the form" } })
     }
 }
