@@ -49,6 +49,9 @@ class DeviceListMergeTest {
         assertEquals(2, list(ActiveLink("a", "Kitchen", LinkPhase.CONNECTED)).syncCount)
         assertEquals(3, list(ActiveLink("A", "Kitchen", LinkPhase.FAILED)).syncCount)
         assertEquals(3, list(ActiveLink("X", "New", LinkPhase.CONNECTED)).syncCount)
+        val wifi = ActiveLink("wifi:OS-1a2b", "OS-1a2b", LinkPhase.CONNECTED, thing = "st-a")
+        assertEquals(2, list(wifi).syncCount, "a Wi-Fi session has its own id, so its thing says which sensor it is")
+        assertEquals(3, list(wifi.copy(thing = null)).syncCount, "a sensor without a thing is not taken for it")
     }
 
     @Test

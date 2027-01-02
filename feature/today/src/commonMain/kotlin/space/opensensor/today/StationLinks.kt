@@ -33,7 +33,7 @@ import space.opensensor.today.resources.station_files
 import space.opensensor.today.resources.station_history
 import space.opensensor.strings.resources.Res as SharedRes
 
-/** One row at the end of the Station page, the page it opens and the level that shows it. */
+/** One row of the Station page that opens another page, the page it opens and the level that shows it. */
 internal enum class StationLink(val label: StringResource, val action: TodayAction) {
     HISTORY(Res.string.station_history, TodayAction.OpenHistory),
     FILES(Res.string.station_files, TodayAction.OpenFiles),
@@ -49,11 +49,10 @@ internal enum class StationLink(val label: StringResource, val action: TodayActi
 }
 
 /**
- * The rows the Station page offers at [level]. History and Files read the phone archive, so they
- * show at every level and open without a link. Debug shows at Developer only.
+ * The rows at the end of the Station page at [level]. Files read the phone archive, so they show at every level and open without a link.
+ * [StationLink.HISTORY] has its row in the card of today, whose numbers it continues. Debug shows at Developer only.
  */
 internal fun stationLinks(level: DetailLevel): List<StationLink> = buildList {
-    add(StationLink.HISTORY)
     add(StationLink.FILES)
     if (level.developer) add(StationLink.DEBUG)
 }
@@ -78,7 +77,7 @@ internal fun StationLinksCard(level: DetailLevel, onAction: (TodayAction) -> Uni
 }
 
 @Composable
-private fun StationLinkRow(link: StationLink, onClick: () -> Unit) {
+internal fun StationLinkRow(link: StationLink, onClick: () -> Unit) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         modifier = Modifier

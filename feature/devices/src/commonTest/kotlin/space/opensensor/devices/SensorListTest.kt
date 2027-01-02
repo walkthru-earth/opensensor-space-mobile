@@ -23,10 +23,29 @@ class SensorListTest {
     fun aSensorHasOneRowAlsoWhenItIsConnectedAndNear() {
         val link = ActiveLink("b", "b", LinkPhase.CONNECTED)
         val both = list(nearby = listOf(near("B", -40)), known = listOf(known("a", 2), known("B", 1)), active = listOf(link))
-        assertEquals(listOf("b", "a"), both.added().ids())
+        assertEquals(listOf("B", "a"), both.added().ids(), "the saved id, so the row stays the same one")
         assertEquals(-40, both.added().first().row?.rssi)
         assertEquals(LinkPhase.CONNECTED, both.added().first().link?.phase)
         assertEquals(emptyList(), both.notAdded())
+    }
+
+    /** On the iPhone a Wi-Fi session has an id of its own, and both links can be open at once. */
+    @Test
+    fun aSensorOnWifiHasOneRowInThePlaceOfTheSavedOne() {
+        val saved = listOf(known("a", 2), known("b", 1)).map { it.copy(thing = "st-" + it.id) }
+        val wifi = ActiveLink("wifi:OS-1a2b", "OS-1a2b", LinkPhase.CONNECTED, thing = "st-b")
+        val own = StandingOrder()
+        assertEquals(listOf("a", "b"), own.arrange(list(known = saved).added()).ids())
+        val rows = own.arrange(list(known = saved, active = listOf(wifi)).added())
+        assertEquals(listOf("a", "b"), rows.ids())
+        assertEquals(wifi, rows.last().link)
+
+        val bluetooth = ActiveLink("b", "b", LinkPhase.CONNECTED)
+        assertEquals(listOf("b", "a"), list(known = saved, active = listOf(bluetooth, wifi)).added().ids())
+        assertEquals(bluetooth, list(known = saved, active = listOf(bluetooth, wifi)).added().first().link)
+        val syncing = wifi.copy(collecting = true)
+        assertEquals(syncing, list(known = saved, active = listOf(bluetooth, syncing)).added().first().link)
+        assertEquals(3, list(known = saved, active = listOf(wifi.copy(thing = null))).added().size, "nothing says whose it is")
     }
 
     @Test

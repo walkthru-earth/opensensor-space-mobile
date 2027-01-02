@@ -26,7 +26,9 @@ fun HistoryScreen(
         units = LocalUnits.current,
         level = level,
         topBar = {
-            HistoryTopBar(onBack = onBack, transport = transport.takeIf { level.detailed }, sensor = sensor)
+            val state by viewModel.controller.state.collectAsStateWithLifecycle()
+            // With several sensors the chips say which one is on screen.
+            HistoryTopBar(onBack = { if (!viewModel.controller.back()) onBack() }, transport = transport.takeIf { level.detailed }, sensor = sensor.takeIf { state.things.size < 2 })
         },
     )
 }

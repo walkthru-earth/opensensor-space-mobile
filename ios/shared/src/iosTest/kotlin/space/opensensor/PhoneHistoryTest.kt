@@ -71,10 +71,10 @@ class PhoneHistoryTest {
     }
 
     @Test
-    fun oneSensorShowsItsGenerations() {
+    fun oneSensorShowsItsGenerationsAndThenTheOthers() {
         val state = history(kitchen.peripheral)
-        assertEquals(listOf("st-old", "st-new"), state.things)
-        assertNull(state.boards)
+        assertEquals(listOf("st-new", "st-old", "st-other"), state.things)
+        assertEquals("st-new", state.thing)
     }
 
     @Test

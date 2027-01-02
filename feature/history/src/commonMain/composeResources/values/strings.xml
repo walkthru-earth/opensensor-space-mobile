@@ -46,6 +46,7 @@
     <string name="history_covered">%1$d % covered</string>
     <string name="history_average">average</string>
     <string name="history_peak">highest reading</string>
+    <string name="history_show_peak">Show the highest reading</string>
     <string name="history_coverage">coverage</string>
     <plurals name="history_readings">
         <item quantity="one">%1$d reading</item>

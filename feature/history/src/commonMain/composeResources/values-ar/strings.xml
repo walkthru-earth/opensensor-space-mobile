@@ -62,6 +62,7 @@
     <string name="history_covered">%1$d % مغطّى</string>
     <string name="history_average">المتوسط</string>
     <string name="history_peak">أعلى قراءة</string>
+    <string name="history_show_peak">عرض أعلى قراءة</string>
     <string name="history_coverage">التغطية</string>
     <plurals name="history_readings">
         <item quantity="zero">%1$d قراءة</item>

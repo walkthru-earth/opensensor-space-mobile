@@ -156,6 +156,7 @@ class HistoryControllerTest {
         served: ServedTemplates = ServedTemplates(catalog = MetricCatalog()),
         severalSensors: Boolean = false,
         sensorNames: Flow<Map<String, SensorName>> = flowOf(emptyMap()),
+        own: List<String>? = null,
     ): HistoryController {
         val store = Store()
         val tiers = Tiers(metricIds)
@@ -175,6 +176,7 @@ class HistoryControllerTest {
             trackWindow = trackWindow,
             severalSensors = severalSensors,
             sensorNames = sensorNames,
+            own = own?.let { flowOf(it) },
         )
     }
 
@@ -350,6 +352,83 @@ class HistoryControllerTest {
         val opened = c.state.first { it.range == HistoryRange.DAY && it.toS == lastDayEndS }
         assertTrue(opened.canPageForward)
         assertEquals(nowS, c.nowS())
+    }
+
+    @Test
+    fun backFromADayReturnsToTheMonthItWasOpenedFrom() = runTest {
+        val c = controller()
+        c.state.first { !it.initializing && it.toS == lastDayEndS }
+        assertFalse(c.back(), "a page that opened on a day closes")
+        c.setRange(HistoryRange.MONTH)
+        val month = c.state.first { it.range == HistoryRange.MONTH }.toS
+        c.openDay(1_789_862_400L)
+        c.state.first { it.range == HistoryRange.DAY }
+        assertEquals(HistoryRange.MONTH, c.openedFrom.first { it != null })
+        assertTrue(c.back())
+        assertEquals(month, c.state.first { it.range == HistoryRange.MONTH }.toS)
+        assertFalse(c.back(), "once")
+
+        c.openDay(1_789_862_400L)
+        c.setRange(HistoryRange.WEEK)
+        assertFalse(c.back(), "a range the person picked is a new start")
+    }
+
+    @Test
+    fun theLatestReadingsAreOneTapAwayFromAnEmptyDay() = runTest {
+        val c = controller()
+        c.state.first { !it.initializing && it.toS == lastDayEndS }
+        c.showNow()
+        c.state.first { it.toS == todayEndS }
+        c.showLatest()
+        assertEquals(lastDayEndS, c.state.first { it.toS == lastDayEndS }.toS)
+    }
+
+    @Test
+    fun thePageOfASensorOffersTheOthersAndOpensOnItsOwn() = runTest {
+        val index = Index(listOf(record("s2"), record("s3")))
+        val things = withOtherSensors(flowOf(listOf("s0", "s1")), index).first()
+        assertEquals(listOf("s1", "s0"), things.take(2), "the sensor of the page comes first, its newest identity before the one of before")
+        assertEquals(setOf("s2", "s3"), things.drop(2).toSet())
+
+        val c = controller(index = index, things = things, severalSensors = true, own = listOf("s0", "s1"))
+        assertEquals("s1", c.state.first { it.things.size == 4 }.thing, "it has no readings yet, and another sensor never stands in")
+        c.selectThing("s2")
+        assertEquals("s2", c.state.first { it.thing == "s2" }.thing)
+        c.selectThing(null)
+        assertEquals("s1", c.state.first { it.thing == "s1" }.thing)
+    }
+
+    @Test
+    fun aTapOnAnotherSensorKeepsTheDayOnTheScreen() = runTest {
+        val older = record("s2").copy(firstUtcNs = (lastReadingS - 30 * day) * NS_PER_S, lastUtcNs = (lastReadingS - 29 * day) * NS_PER_S)
+        val c = controller(index = Index(listOf(record("s1"), older)), things = listOf("s1", "s2"), severalSensors = true, own = listOf("s1"))
+        c.state.first { !it.initializing && it.toS == lastDayEndS }
+        c.page(1)
+        c.state.first { it.toS == lastDayEndS + day }
+        c.selectThing("s2")
+        c.state.first { !it.initializing && it.thing == "s2" }
+        runCurrent()
+        assertEquals(lastDayEndS + day, c.state.value.toS, "did the other one see it too?")
+        c.showLatest()
+        assertEquals(lastDayEndS - 29 * day, c.state.first { it.toS < lastDayEndS }.toS, "one tap away")
+        c.selectThing("s1")
+        c.state.first { !it.initializing && it.thing == "s1" }
+        runCurrent()
+        assertEquals(lastDayEndS - 29 * day, c.state.value.toS, "also on the way back")
+    }
+
+    @Test
+    fun theChipsOfNamedSensorsReadNoFileList() = runTest {
+        val named = record("s2").copy(dictionarySha256 = soil.key.dict, templateSha256 = soil.key.desc)
+        val index = Index(listOf(record("s1"), named, named.copy(thing = "s3"), record("s4").copy(utcRows = 0, firstUtcNs = null, lastUtcNs = null)))
+        val served = ServedTemplates(catalog = MetricCatalog()).apply { add(soil.copy(title = "Acme Soil with a probe")) }
+        val things = withOtherSensors(flowOf(listOf("s1")), index)
+        assertEquals(listOf("s1", "s2", "s3"), things.first(), "one without a time has no chip")
+        val names = mapOf("s1" to SensorName("Kitchen"), "s2" to SensorName("Balcony"))
+        val c = controller(index = index, things = things.first(), served = served, severalSensors = true, sensorNames = flowOf(names), own = listOf("s1"))
+        val s = c.state.first { !it.initializing && it.boards?.get("s3") != null }
+        assertEquals(mapOf("s1" to null, "s2" to null, "s3" to "Acme Soil"), s.boards)
+        assertEquals(0, index.allObserved)
     }
 
     @Test

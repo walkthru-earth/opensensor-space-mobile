@@ -53,18 +53,17 @@ class StationLinksTest {
 
     @Test
     fun historyAndFilesShowAtEveryLevelAndDebugOnlyAtDeveloper() {
-        assertEquals(listOf(StationLink.HISTORY, StationLink.FILES), stationLinks(DetailLevel.SIMPLE))
-        assertEquals(listOf(StationLink.HISTORY, StationLink.FILES), stationLinks(DetailLevel.DETAILED))
-        assertEquals(listOf(StationLink.HISTORY, StationLink.FILES, StationLink.DEBUG), stationLinks(DetailLevel.DEVELOPER))
+        assertEquals(listOf(StationLink.FILES), stationLinks(DetailLevel.SIMPLE))
+        assertEquals(listOf(StationLink.FILES), stationLinks(DetailLevel.DETAILED))
+        assertEquals(listOf(StationLink.FILES, StationLink.DEBUG), stationLinks(DetailLevel.DEVELOPER))
     }
 
     @Test
-    fun simpleOffersHistoryAndFilesAndEachRowSendsItsAction() = runComposeUiTest {
+    fun simpleOffersFilesAndTheRowSendsItsAction() = runComposeUiTest {
         val actions = mutableListOf<TodayAction>()
         val labels = mutableMapOf<String, String>()
         setContent {
             MaterialTheme {
-                labels["history"] = stringResource(Res.string.station_history)
                 labels["files"] = stringResource(Res.string.station_files)
                 labels["debug"] = stringResource(SharedRes.string.nav_debug)
                 StationLinksCard(DetailLevel.SIMPLE, onAction = { actions += it })
@@ -73,9 +72,8 @@ class StationLinksTest {
         // Each row says where it leads, so the card needs no heading.
         onAllNodes(isHeading, useUnmergedTree = true).assertCountEquals(0)
         onAllNodesWithText(labels.getValue("debug"), useUnmergedTree = true).assertCountEquals(0)
-        onNodeWithText(labels.getValue("history"), useUnmergedTree = true).performClick()
         onNodeWithText(labels.getValue("files"), useUnmergedTree = true).performClick()
-        assertEquals(listOf<TodayAction>(TodayAction.OpenHistory, TodayAction.OpenFiles), actions)
+        assertEquals(listOf<TodayAction>(TodayAction.OpenFiles), actions)
     }
 
     @Test
@@ -112,14 +110,15 @@ class StationLinksTest {
         waitForIdle()
         onNodeWithContentDescription(back).performClick()
         onNodeWithContentDescription(gear).performClick()
-        // These rows close the Station page list, after every reading card.
+        // History stands in the card of today. These rows close the Station page list, after every reading card.
         val list = onNode(hasScrollToKeyAction())
+        list.performScrollToKey(TodayCard.TODAY_SO_FAR.key)
+        onNodeWithText(history, useUnmergedTree = true).performClick()
         list.performScrollToKey(STATION_LINKS_KEY)
         // No item follows it, so the list refuses to scroll one index past them.
         val config = list.fetchSemanticsNode().config
         val more = config[SemanticsProperties.IndexForKey](STATION_LINKS_KEY)
         assertFailsWith<IllegalArgumentException> { runOnIdle { config[SemanticsActions.ScrollToIndex].action?.invoke(more + 1) } }
-        onNodeWithText(history, useUnmergedTree = true).performClick()
         assertEquals(listOf(TodayAction.OpenDevices, TodayAction.OpenDevice, TodayAction.OpenHistory), actions)
     }
 }

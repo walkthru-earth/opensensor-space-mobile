@@ -1,9 +1,13 @@
 package space.opensensor.history
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
@@ -76,6 +80,15 @@ fun archiveThings(files: List<ArchiveRecord>): List<String> = files.groupBy { it
     .sortedWith(compareBy<Pair<String, Long?>, Long?>(nullsFirst()) { it.second }.thenBy { it.first })
     .map { it.first }
 
+/**
+ * The chips on the History page of one sensor: its [own] generations, the newest first, then the other sensors on this phone, the
+ * one with the newest reading first. So the sensor of the page is always the first chip, with the others beside it. Another
+ * sensor without a reading that has a time has no chip.
+ */
+fun withOtherSensors(own: Flow<List<String>>, index: ArchiveIndex): Flow<List<String>> = combine(own, index.observeLatestTimed()) { mine, latest ->
+    mine.asReversed() + (latest.keys - mine.toSet()).sortedWith(compareByDescending<String, Long?>(nullsFirst()) { latest[it] }.thenBy { it })
+}.distinctUntilChanged()
+
 /** The board of each Thing in [files] by the template its newest file names, null where none is known. */
 internal fun boardNames(files: List<ArchiveRecord>, templates: FileTemplates): Map<String, String?> =
     files.groupBy { it.thing }.mapValues { (_, own) -> boardName(templates.newestOf(own)?.title) }
@@ -88,6 +101,31 @@ fun observeBoards(index: ArchiveIndex, templates: FileTemplates = FileTemplates.
     combine(index.observeAll(), catalog.unionOver(templates)) { records, _ -> boardNames(records, templates) }
         .distinctUntilChanged()
         .catch { emit(emptyMap()) }
+
+/**
+ * The boards of [things] for their chips. It reads the files only of those without a name in [names], as the others show their name.
+ * A board comes again when a template arrives after its files.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun chipBoards(
+    things: Flow<List<String>>,
+    names: Flow<Map<String, SensorName>>,
+    index: ArchiveIndex,
+    templates: FileTemplates,
+    catalog: MetricCatalog,
+): Flow<Map<String, String?>> = combine(things, names) { list, known -> list.associateWith { known[it]?.name.isNullOrBlank() } }
+    .distinctUntilChanged()
+    .flatMapLatest { unnamed ->
+        val none: Map<String, String?> = unnamed.mapValues { null }
+        val read = unnamed.filterValues { it }.keys.map(index::observeThing)
+        if (read.isEmpty()) {
+            flowOf(none)
+        } else {
+            combine(combine(read) { it.toList().flatten() }, catalog.unionOver(templates)) { records, _ -> none + boardNames(records, templates) }
+                .catch { emit(none) }
+        }
+    }
+    .distinctUntilChanged()
 
 /** The start of a Thing id, which its export carries in its name too. */
 private const val ID_CHARS = 8

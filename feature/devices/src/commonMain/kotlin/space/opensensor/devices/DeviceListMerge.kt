@@ -86,14 +86,16 @@ object DeviceListMerge {
             }
         val knownThings = known.mapNotNull { it.thing }.toSet()
         val wifiOnly = wifi.filter { it.thing == null || it.thing !in knownThings }.distinctBy { it.name }.sortedBy { it.name }
-        val linked = active.filter { it.phase != LinkPhase.FAILED }.mapTo(HashSet()) { it.id.lowercase() }
+        val open = active.filter { it.phase != LinkPhase.FAILED }
+        val linkedIds = open.mapTo(HashSet()) { it.id.lowercase() }
+        val linkedThings = open.mapNotNullTo(HashSet()) { it.thing }
         return DeviceList(
             active = active.filter { it.phase != LinkPhase.FAILED }.distinctBy { it.id }.map { it.copy(nickname = nicknames.nicknameOf(it.id)) },
             nearby = nearbyRows,
             known = knownRows,
             wifiOnly = wifiOnly,
             knownCount = known.distinctBy { it.id }.size,
-            syncCount = known.distinctBy { it.id }.count { it.id.lowercase() !in linked },
+            syncCount = known.distinctBy { it.id }.count { it.id.lowercase() !in linkedIds && it.thing !in linkedThings },
         )
     }
 }

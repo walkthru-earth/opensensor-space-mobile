@@ -559,7 +559,12 @@ private fun HistoryEntry(address: String, devices: DevicesBridge, units: UnitSys
         controller = controller,
         units = remember(units) { UnitFormatter(units) },
         level = level,
-        topBar = { HistoryTopBar(onBack = onBack, transport = devices.transportFor(address).takeIf { level.detailed }, sensor = sensorName(address, devices)) },
+        topBar = {
+            val state by controller.state.collectAsState()
+            // With several sensors the chips say which one is on screen.
+            val sensor = sensorName(address, devices).takeIf { state.things.size < 2 }
+            HistoryTopBar(onBack = { if (!controller.back()) onBack() }, transport = devices.transportFor(address).takeIf { level.detailed }, sensor = sensor)
+        },
     )
 }
 

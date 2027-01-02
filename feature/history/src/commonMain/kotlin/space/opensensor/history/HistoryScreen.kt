@@ -1,5 +1,6 @@
 package space.opensensor.history
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +43,7 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -54,6 +56,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.datetime.TimeZone
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
@@ -62,6 +67,7 @@ import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.history.ChartAxes
 import space.opensensor.data.history.Columns
 import space.opensensor.data.history.HistoryColumn
+import space.opensensor.data.history.HistoryPoint
 import space.opensensor.data.history.HistoryRange
 import space.opensensor.data.history.HistorySeries
 import space.opensensor.data.history.HistoryWindow
@@ -142,6 +148,7 @@ import space.opensensor.history.resources.history_range_week
 import space.opensensor.history.resources.history_range_year
 import space.opensensor.history.resources.history_read_failed
 import space.opensensor.history.resources.history_readings
+import space.opensensor.history.resources.history_show_peak
 import space.opensensor.history.resources.history_span_utc
 import space.opensensor.history.resources.history_tap_day
 import space.opensensor.history.resources.history_thing_chip
@@ -184,6 +191,9 @@ fun HistoryScreen(
     val state by controller.state.collectAsState()
     val track by controller.track.collectAsState()
     val noValue = stringResource(Res.string.history_no_value)
+    // System back from a day goes to the month it was opened from, as the arrow of the header does.
+    val openedFrom by controller.openedFrom.collectAsState()
+    NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None), isBackEnabled = openedFrom != null, onBackCompleted = { controller.back() })
     val pickable = pickerMetrics(state.availableMetrics, level)
     // Simple shows corrected PM2.5 only, so a raw choice made in Detailed moves to corrected.
     LaunchedEffect(pickable, state.metric) {
@@ -242,7 +252,7 @@ fun HistoryScreen(
                 if (state.availableMetrics.isEmpty()) {
                     HistoryStateMessage(stringResource(if (state.files.untimed > 0) Res.string.history_untimed else Res.string.history_nothing_indexed))
                 } else {
-                    ChartCard(state, units, controller.nowS(), level, onOpenDay = controller::openDay)
+                    ChartCard(state, units, controller.nowS(), level, onOpenDay = controller::openDay, onLatest = controller::showLatest)
                 }
             }
             // The track of the span on screen only, never one still loading for the span before.
@@ -308,7 +318,8 @@ fun historyTitle(): String = stringResource(Res.string.history_title)
  * Thing generations as chips. The newest is "Current", older ones "Earlier", and Developer adds
  * the first characters of the thing id and reads the full id. Simple and Detailed read the label only.
  * Chips of different sensors ([HistoryUiState.boards]) name the sensor instead ([thingLabel]). A chip is
- * never wider than the row, so the end of a long name, which can be all that tells two apart, stays in view.
+ * never wider than most of the row, so the end of a long name, which can be all that tells two apart, stays in view and a piece
+ * of the next chip shows that there are more.
  *
  * The row scrolls to the selected chip when it is first shown, and again when another one is selected or the names change its
  * width. It moves nothing but itself, and not again when the list around it brings it back on the screen.
@@ -347,13 +358,16 @@ internal fun ThingChips(state: HistoryUiState, level: DetailLevel, onSelect: (St
                     label = { FitText(drawnParts(label), Modifier.semantics { text = AnnotatedString(label) }) },
                     shape = FloatingControl.SmallShape,
                     colors = FloatingControl.chipColors(),
-                    modifier = Modifier.widthIn(max = rowWidth)
+                    modifier = Modifier.widthIn(max = rowWidth * CHIP_SHARE)
                         .then(if (state.thing == thing) spoken.onPlaced { chip -> chosen = chip.spanInRow(rtl) } else spoken),
                 )
             }
         }
     }
 }
+
+/** How much of the row one chip may take. */
+private const val CHIP_SHARE = 0.8f
 
 private fun LayoutCoordinates.spanInRow(rtl: Boolean): IntRange {
     val left = positionInParent().x.roundToInt()
@@ -461,7 +475,7 @@ internal fun ChartHeader(label: String, unit: String, covered: String?) {
  * month or a year a calendar of days plus daily or weekly columns. Touch a column to read it.
  */
 @Composable
-private fun ChartCard(state: HistoryUiState, units: UnitFormatter, nowS: Long, level: DetailLevel, onOpenDay: (Long) -> Unit) {
+private fun ChartCard(state: HistoryUiState, units: UnitFormatter, nowS: Long, level: DetailLevel, onOpenDay: (Long) -> Unit, onLatest: () -> Unit) {
     // Simple charts and judges the step on the rows that passed the stored checks, and names no flag (#91).
     val s = remember(state.series, level.detailed) { if (level.detailed) state.series else state.series?.withoutFlagged() }
     val zone = state.zone
@@ -477,7 +491,7 @@ private fun ChartCard(state: HistoryUiState, units: UnitFormatter, nowS: Long, l
         when {
             state.thing == null -> HistoryStateMessage(stringResource(historyCopy.noThing))
             s == null -> HistoryStateMessage(stringResource(Res.string.history_loading_short), PeacockExpression.WORKING)
-            s.isEmpty -> EmptySpan(state)
+            s.isEmpty -> EmptySpan(state, onLatest)
             else -> {
                 val columns = remember(s, zone) {
                     when (state.range) {
@@ -534,7 +548,14 @@ private fun ChartCard(state: HistoryUiState, units: UnitFormatter, nowS: Long, l
                 )
                 SelectedColumn(selected, columns, state, units, level.detailed)
                 Spacer(Modifier.height(8.dp))
-                Summary(s, units, level.detailed)
+                Summary(s, units, level.detailed, zone) { top ->
+                    // A day or a week has the column on screen, a month or a year opens the day.
+                    if (state.range == HistoryRange.DAY || state.range == HistoryRange.WEEK) {
+                        selected = columns.firstOrNull { top.startS >= it.startS && top.startS < it.endS }
+                    } else {
+                        onOpenDay(top.startS)
+                    }
+                }
                 if (level.detailed && s.flags != 0) QcFlagLine(s.flags, Modifier.padding(top = 4.dp), rows = s.flaggedRows)
             }
         }
@@ -602,7 +623,7 @@ internal fun SelectedColumn(c: HistoryColumn?, columns: List<HistoryColumn>, sta
 
 /** The figures of the span. They wrap at a large text. A day says how much of it has readings at its ring, so only the count stands here. */
 @Composable
-internal fun Summary(s: HistorySeries, units: UnitFormatter, stepNamed: Boolean) {
+internal fun Summary(s: HistorySeries, units: UnitFormatter, stepNamed: Boolean, zone: TimeZone = TimeZone.currentSystemDefault(), onTop: ((HistoryPoint) -> Unit)? = null) {
     // Moods and colours read the SI value. Only the printed number converts.
     val noValue = stringResource(Res.string.history_no_value)
     // The value colours carry the step, so each figure also states it in words.
@@ -624,7 +645,10 @@ internal fun Summary(s: HistorySeries, units: UnitFormatter, stepNamed: Boolean)
             )
         }
         val peak = s.max?.let { s.metric.valueText(it, units) } ?: noValue
-        Column(Modifier.padding(end = 12.dp).figureSemantics(stringResource(Res.string.history_peak), peak, peakState)) {
+        val top = remember(s) { highestPoint(s) }
+        val time = top?.let { formatEpoch(it.startS, zone, topPattern(s.range)) }
+        val open = if (top == null || onTop == null) Modifier else Modifier.clickable(onClickLabel = stringResource(Res.string.history_show_peak), role = Role.Button) { onTop(top) }
+        Column(Modifier.padding(end = 12.dp).then(open).figureSemantics(stringResource(Res.string.history_peak), peak, peakState, time)) {
             Eyebrow(stringResource(Res.string.history_peak))
             val drawn = drawnNumbers(peak)
             Text(
@@ -633,6 +657,12 @@ internal fun Summary(s: HistorySeries, units: UnitFormatter, stepNamed: Boolean)
                 style = MaterialTheme.typography.headlineSmall,
                 color = s.metric.valueTextColor(s.max?.decimal()),
             )
+            if (time != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(time, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (onTop != null) Icon(AppIcons.ChevronRight, contentDescription = null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
         Column(Modifier.semantics(mergeDescendants = true) {}) {
             if (s.range != HistoryRange.DAY) {
@@ -645,26 +675,39 @@ internal fun Summary(s: HistorySeries, units: UnitFormatter, stepNamed: Boolean)
     if (s.coverage < 0.5f) InfoNote(stringResource(Res.string.history_low_coverage))
 }
 
+/** The point that holds the highest reading of [s], null when none on screen does. */
+internal fun highestPoint(s: HistorySeries): HistoryPoint? {
+    val max = s.max ?: return null
+    return s.points.firstOrNull { (if (s.metric.envelope) it.max ?: it.mean else it.mean) == max }
+}
+
+/** When the highest reading was, as fine as the points of the [range] are. */
+private fun topPattern(range: HistoryRange): String = when (range) {
+    HistoryRange.DAY -> "HH:mm"
+    HistoryRange.WEEK -> "EEE HH:mm"
+    HistoryRange.MONTH, HistoryRange.YEAR -> "EEE d MMM"
+}
+
 /**
  * One stop for a figure of the summary, its label, its value and its step as the state. A value with a sign
  * beside a bound is read with a word for the sign instead of the shown text.
  */
 @Composable
-private fun Modifier.figureSemantics(label: String, value: String, state: String?): Modifier {
+private fun Modifier.figureSemantics(label: String, value: String, state: String?, time: String? = null): Modifier {
     val spoken = spokenValues()(value)
     val separator = listSeparator()
     return if (spoken == value) {
         semantics(mergeDescendants = true) { state?.let { stateDescription = it } }
     } else {
         clearAndSetSemantics {
-            contentDescription = spokenList(listOf(label, spoken), separator)
+            contentDescription = spokenList(listOfNotNull(label, spoken, time), separator)
             state?.let { stateDescription = it }
         }
     }
 }
 
 @Composable
-internal fun EmptySpan(state: HistoryUiState) {
+internal fun EmptySpan(state: HistoryUiState, onLatest: () -> Unit = {}) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         PeacockIcon(PeacockExpression.CONFUSED, Modifier.size(48.dp))
         Column(Modifier.weight(1f)) {
@@ -673,11 +716,9 @@ internal fun EmptySpan(state: HistoryUiState) {
             val lastDay = state.days.lastDayS
             if (lastDay != null && localDateOf(lastDay, state.zone) < localDateOf(state.window.fromS, state.zone)) {
                 Spacer(Modifier.height(4.dp))
-                Text(
-                    stringResource(Res.string.history_latest, formatEpoch(lastDay, TimeZone.UTC, UTC_DAY)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                FilledTonalButton(onClick = onLatest, shape = FloatingControl.SmallShape, modifier = Modifier.touchTarget()) {
+                    BodyText(stringResource(Res.string.history_latest, formatEpoch(lastDay, TimeZone.UTC, UTC_DAY)), style = MaterialTheme.typography.labelLarge)
+                }
             }
         }
     }
