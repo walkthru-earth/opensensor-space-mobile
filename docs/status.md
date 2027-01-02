@@ -398,7 +398,9 @@ Other checks owed, with no open issue of their own.
   tests, save a key of it and run a test upload. Then the list must be off with the reason, also after *Forget storage* and after the app was closed. Before a test or a file the other store can still be chosen.
   Once more with a board that sent files to a store of its owner. Save the store for tests, leave the screen and open it again with no restart of the board. The list must still be on. Do it while the board sends files too, and wait for a minute after the save.
   A native reader checks the Arabic.
-- **Before the button for a place goes out.** Not run on any phone. Tests on a computer against a stand in for the desk only
+- **Before the page for a place opens on the public network and before an app goes to a store.** The button is on `main` and in the rolling Android build
+  by a decision of the owner of 2027-01-02, so no merge waits for this. Three things are still needed, this list, a lawyer who reads the privacy policy and the
+  [store answers](store-compliance.md), and a native reader of the Arabic. Not run on any phone. Tests on a computer against a stand in for the desk only
   (`HostedPlaceControllerTest`, `PlaceBlockTest`, `EncryptedPlaceVaultTest`), and the Keychain store of the iPhone was only compiled.
   Set the level to Developer and choose the store for tests on the card, and the desk and the gateway for tests are open since 2027-01-01. A debug build asks the same desks as a release. Run the whole list once on an Android phone and
   once on an iPhone. The board is paired over Bluetooth, set to Fixed, with a location and no storage. Use a board whose files may
@@ -435,7 +437,8 @@ Other checks owed, with no open issue of their own.
      reader checks the Arabic (`place_offer_title` to `place_on`) and the two parts about the service in
      [privacy-policy-ar.md](privacy-policy-ar.md), which are machine drafted.
   Record the date, commit, phone, board and firmware commit, and the result of each step. Turn upload off at the end.
-- **Before the button for public trips goes out.** Not run on any phone. Tests on a computer against a stand in for the desk only (`TripsControllerTest`, `PlaceBlockTest`).
+- **Before a page for public trips opens on the public network and before an app goes to a store.** The same decision and the same three things as for a place,
+  with this list. Not run on any phone. Tests on a computer against a stand in for the desk only (`TripsControllerTest`, `PlaceBlockTest`).
   The public network has no trips. Use a board with a GNSS receiver and firmware v0.3.0 or later, whose trips may all be public, choose the store for tests and pair over Bluetooth.
   The app offers the same page for one hour and then again a day after it was opened first. So a new try on the same board with a page needs that hour or the next day.
   1. **A board with no storage.** Open the page, say yes and come back. The card shows two times, upload is off and the sensor is still on Fixed.
