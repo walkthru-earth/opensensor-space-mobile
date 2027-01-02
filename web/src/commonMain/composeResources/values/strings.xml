@@ -14,6 +14,12 @@
     <string name="web_add_stopped">Stopped. Files added before that are kept.</string>
     <string name="web_add_failed">Adding stopped with an error. Files added before that are kept. Add the rest again.</string>
     <string name="web_add_more">and %1$d more</string>
+    <!-- Shown while this browser holds no recording. The names in it are those of the phone app. -->
+    <string name="web_phone_title">Get the files from your phone</string>
+    <string name="web_phone_step1">In the phone app, open your sensor in My devices, then Files.</string>
+    <string name="web_phone_step2">Tap the three dots, then Save zip to… or Share archive as zip.</string>
+    <string name="web_phone_step3">Bring the zip to this device and choose it here.</string>
+    <string name="web_phone_only">A sensor can only be reached with the phone app.</string>
     <string name="web_here">Kept in this browser</string>
     <string name="web_keep_body">Your browser may delete these files when space runs low, and Safari after 7 days of use without a visit here. Keep the exported zip.</string>
     <string name="web_keep_ask">Ask the browser to keep them</string>

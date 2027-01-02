@@ -60,7 +60,8 @@ sensor, so there is no My devices tab and no Developer level. [My files](#my-fil
 
 A person chooses or drops the zip or the recordings that the phone app exported. `ArchiveImporter` ([sync-engine.md](sync-engine.md)) checks each
 file, and the page says for each reason which files were left out. History and Files are the shared screens over the whole archive. Nothing
-leaves the browser, and there is no export.
+leaves the browser, and there is no export. While the browser holds no recording the page lists the three steps that bring one from the
+phone app, in the words of its buttons (`theWebPageNamesTheButtonsOfThePhoneApp`), and says that a sensor is reached with the phone app only.
 
 - **Opening.** `WebArchive` opens nothing before a page that needs the recordings is shown, so Discover and Settings keep no other tab
   out. While another tab has them the page says so and goes on by itself once that one closes. It asks every second.

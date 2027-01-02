@@ -31,6 +31,23 @@ class TranslationsTest {
 
     private fun translation(default: File, language: String) = File(default.parentFile?.parentFile, "values-$language/strings.xml")
 
+    /** The web page sends people to buttons of the phone app, so it names them as they are there. */
+    @Test
+    fun theWebPageNamesTheButtonsOfThePhoneApp() {
+        for (folder in listOf("values", "values-ar")) {
+            fun words(module: String) = Catalogues.parse(File(Catalogues.root, "$module/src/commonMain/composeResources/$folder/strings.xml"))
+            val web = words("web")
+            val files = words("feature/files")
+            val steps = listOf(
+                "web_phone_step1" to words("ui/strings").getValue("tab_my_devices"),
+                "web_phone_step1" to files.getValue("files_title"),
+                "web_phone_step2" to files.getValue("files_save_zip"),
+                "web_phone_step2" to files.getValue("files_share_zip"),
+            )
+            for ((step, name) in steps) assertTrue(name in web.getValue(step), "$folder $step does not say $name")
+        }
+    }
+
     @Test
     fun theLanguageListIsTheCataloguesThereAre() {
         val folders = defaults().flatMap { file -> file.parentFile?.parentFile?.listFiles().orEmpty().toList() }

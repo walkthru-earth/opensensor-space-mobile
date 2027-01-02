@@ -80,6 +80,26 @@ class MyFilesScreenTest {
 
     private val two = Here(listOf(sensor("aaaaaaaa-1", "Board A", 2), sensor("bbbbbbbb-2", null, 1)))
 
+    /** Without a recording the page says how to get one. With the first one it is gone. */
+    @Test
+    fun anEmptyPageSaysHowTheFilesGetHere() = renderTests {
+        for (language in listOf("en" to listOf("My devices", "Save zip to…", "only be reached with the phone app"), "ar" to listOf("أجهزتي", "حفظ ملف zip في…", "إلا من تطبيق الهاتف"))) {
+            inLanguage(language.first) {
+                render {
+                    var here by mutableStateOf<Here?>(null)
+                    val deleting = Deleting(scope) { DeleteResult.DONE }
+                    setContent { OpenSensorTheme { MyFilesScreen(MyFiles(scope, { _, _ -> everyReason }), deleting, null, here, {}, {}, {}, Keeping({ true }, { true })) { _, _ -> {} } } }
+                    awaitContent()
+                    assertFalse(language.second.first() in words(), "it waits until the files are read")
+                    here = Here(emptyList())
+                    awaitUntil { language.second.all { it in words() } }
+                    here = two
+                    awaitUntil { language.second.none { it in words() } }
+                }
+            }
+        }
+    }
+
     @Test
     fun aDeletionIsConfirmedFirstAndItsWordsStay() = renderTests {
         render {
