@@ -435,13 +435,8 @@ outlive the tab. A browser may still clear them, for example Safari after seven 
 `SettingsKeys` is the storage contract and names every key. `SettingsRepository.forgetSensor` removes
 what the file holds for a sensor when the owner forgets it.
 
-The sensors whose Add sensor wizard opened by itself and was closed are in a small Preferences DataStore of their
-own, `not-backed-up/dismissed_setups.preferences_pb` (`DismissedSetupStore`), under the same directories as the
-settings. Its one key `setup_dismissed` holds the lowercase ids with a comma between them, the newest last, at most 64
-([sync-engine.md](sync-engine.md#thing-setup)). They can be of sensors of other people, so the file is in no
-backup, and they are never sent to a sensor and never logged. A file that cannot be read counts as an empty list. Forgetting
-a sensor does not change the list. A sensor that was added in the wizard is not on it, so after Forget the wizard may open
-by itself for that sensor again.
+An older version kept the sensors whose Add sensor wizard had opened by itself and was closed in a file of their own, in the folder
+`not-backed-up/`. No wizard opens by itself now, so both apps delete that folder when they start (`SettingsKeys.OLD_DISMISSED_DIR`).
 
 Android keeps a second Preferences DataStore, `datastore/discover.preferences_pb` (`DiscoverStore`).
 It holds what the Discover map remembers, the last camera (`camera_lat`, `camera_lng`,
@@ -456,7 +451,6 @@ archive-partial/<thing>/<name>.partial(.meta)    in-progress downloads          
 clock-anchors/                                   boot clock receipts                             (time-reconciliation)
 storage-tmp/.ostmp-*                             temps of the atomic writes below
 datastore/                                       the two Preferences files above, on iOS the mark `places-installed`
-not-backed-up/                                   the dismissed sensors, in no backup
 ```
 
 Derived day files live in the OS cache directory, Android `cacheDir/derived/v1/` and
@@ -479,7 +473,7 @@ zip stays the byte-exact mirror and the derived zip is the small analysis-ready 
 | Durable | `archive/`, the Room database, `clock-anchors/` (iOS `SensorArchive/`, `SensorArchive-clock-anchors/`) | never deletes |
 | Rebuildable | `cacheDir/derived/v1/` (iOS `Library/Caches/derived/v1/`), the map tile cache `cacheDir/maplibre-cache.db`, the feed block cache `cacheDir/feed-blocks/` (iOS `Library/Caches/feed-blocks/`), the board template cache `cacheDir/board-templates/` (iOS `Library/Caches/board-templates/`) | the derived quota, day files only. The map and feed block caches have caps of their own, and the template cache keeps the newest 16 (`BoardDescriptors.MAX_TEMPLATES`) |
 | Scratch | `archive-partial/`, `storage-tmp/`, `cache/export/` (iOS `tmp/opensensor-export/`) | temps after 1 h (derived builds stream into theirs), released export runs after 1 h (a leased run stays, `ExportRuns`), partials of an unknown thing after 1 h, any partial after 30 days |
-| Settings | `datastore/`, `not-backed-up/` | never deletes |
+| Settings | `datastore/` | never deletes |
 
 Every writer goes through `AtomicFiles`. Temps are `storage-tmp/.ostmp-*` beside the roots, on the
 same volume. `commitNoReplace` refuses an existing destination with `AlreadyCommitted` and leaves

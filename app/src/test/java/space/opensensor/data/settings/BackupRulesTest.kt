@@ -3,6 +3,7 @@ package space.opensensor.data.settings
 import android.app.Application
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -10,13 +11,13 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.xmlpull.v1.XmlPullParser
 import space.opensensor.app.R
+import space.opensensor.settings.SettingsKeys
 import space.opensensor.settings.ThemeChoice
 import java.io.File
 
 /**
  * `res/xml/data_extraction_rules.xml` against the files the app really writes. A section with an
- * include lets only the included paths leave the phone, so the file of the dismissed sensors, which can
- * belong to other people, must not be under one.
+ * include lets only the included paths leave the phone.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [31], application = Application::class)
@@ -51,16 +52,20 @@ class BackupRulesTest {
     }
 
     @Test
-    fun theSettingsLeaveThePhoneAndTheDismissedSensorsDoNot() = runBlocking {
+    fun theSettingsLeaveThePhone() = runBlocking {
         SettingsModule.provideSettingsRepository(context).setTheme(ThemeChoice.DARK)
-        SettingsModule.provideDismissedSetupStore(context).set("AA:BB", true)
-
         val written = context.filesDir.walk().filter(File::isFile).toList()
-        assertEquals("one file each", 2, written.size)
-        assertEquals("the ids are in one file", 1, written.count { "aa:bb" in it.readText() })
-
         val leaving = includes().mapValues { (_, paths) -> written.filter { file -> paths.any(file::startsWith) }.map { it.name } }
         val settingsOnly = listOf("settings.preferences_pb")
         assertEquals(mapOf("cloud-backup" to settingsOnly, "device-transfer" to settingsOnly), leaving)
+    }
+
+    @Test
+    fun theListOfSensorsNearbyOfAnEarlierVersionGoes() {
+        val old = File(context.filesDir, "${SettingsKeys.OLD_DISMISSED_DIR}/dismissed_setups.preferences_pb")
+        old.parentFile!!.mkdirs()
+        old.writeText("aa:bb")
+        SettingsModule.provideSettingsRepository(context)
+        assertFalse(old.exists())
     }
 }

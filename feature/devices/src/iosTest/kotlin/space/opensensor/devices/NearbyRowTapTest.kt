@@ -6,8 +6,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import space.opensensor.permissions.AccessKind
@@ -48,12 +50,17 @@ class NearbyRowTapTest {
         // Scan start and stop come from the screen's lifecycle, only the taps matter here.
         fun taps() = sent.filter { it is DevicesAction.Add || it is DevicesAction.Open }
 
-        onNode(hasClickAction() and hasText(fresh.name!!)).performClick()
-        waitForIdle()
+        // A sensor that is not added stands below the added ones, so the page is scrolled to each.
+        fun tap(name: String) {
+            onNode(hasScrollToIndexAction()).performScrollToNode(hasText(name))
+            onNode(hasClickAction() and hasText(name)).performClick()
+            waitForIdle()
+        }
+
+        tap(fresh.name!!)
         assertEquals(listOf<DevicesAction>(DevicesAction.Add(fresh.id, fresh.name)), taps())
 
-        onNode(hasClickAction() and hasText(added.name!!)).performClick()
-        waitForIdle()
+        tap(added.name!!)
         assertEquals(
             listOf(DevicesAction.Add(fresh.id, fresh.name), DevicesAction.Open(added.id, added.name, connect = bluetooth.ready)),
             taps(),

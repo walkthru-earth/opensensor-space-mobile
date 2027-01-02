@@ -34,6 +34,8 @@ data class TodayArchive(
     val files: Int = 0,
     val estimatedRows: Long = 0,
     val unplacedRows: Long = 0,
+    /** When the newest file came from the sensor to this phone. A file that a person added by hand does not count. */
+    val lastSyncedMs: Long? = null,
 ) {
     companion object {
         /**
@@ -47,6 +49,7 @@ data class TodayArchive(
                 files = files.size,
                 estimatedRows = files.filter { it.hasEstimatedUtc }.sumOf { it.rows ?: 0L },
                 unplacedRows = files.filter { !it.hasUtc && !it.hasEstimatedUtc }.sumOf { it.rows ?: 0L },
+                lastSyncedMs = records.filter { it.sourceDevice != ArchiveRecord.IMPORTED }.maxOfOrNull { it.syncedAtEpochMs },
             )
         }
     }
@@ -80,6 +83,10 @@ data class TodaySnapshot(
     val heldInBackground: Boolean = false,
     /** This phone reads the sensor's file list, as it does after a connect. It holds the link, so a sync waits. */
     val listing: Boolean = false,
+    /** How many files of the sensor this phone does not have, from its last file list. Null without one. */
+    val newFiles: Int? = null,
+    /** When this phone read the last whole file list of the sensor. Null without one. */
+    val listedAtMs: Long? = null,
 ) {
     /** The status every thing page reads, see [ThingStatus]. */
     val thing: ThingStatus get() = ThingStatus(connection, reconnecting != null, sync.running, heldInBackground, listing)
@@ -260,9 +267,33 @@ fun todayCards(state: TodayUiState): List<TodayCard> = buildList {
  * is [STOPPED] (the user, another action or the OS ended it) or [FAILED], never caught up.
  * [LISTING] is the file list read after a connect, or by a running sync until its total is known.
  */
-enum class SyncMood { RUNNING, LISTING, CAUGHT_UP, SOME_FAILED, STOPPED, FAILED, READY, EMPTY }
+enum class SyncMood { RUNNING, LISTING, NEW, CAUGHT_UP, SOME_FAILED, STOPPED, FAILED, AWAY, READY, EMPTY }
 
-fun syncMood(sync: SyncProgress, archive: TodayArchive, listing: Boolean = false): SyncMood {
+/** How long a run or a list proves that all files are here. The boards close a file about every quarter of an hour. */
+internal const val ALL_HERE_MS = 15 * 60_000L
+
+/**
+ * True while this phone knows that it has every file of the sensor: after a run that saved all of them, or a whole list
+ * that left nothing to copy ([newFiles] is 0), for [ALL_HERE_MS].
+ */
+fun allFilesHere(sync: SyncProgress, newFiles: Int?, listedAtMs: Long?, nowMs: Long): Boolean {
+    // The clock of the page can be a second behind. A time further ahead is from a clock that was set back.
+    fun recent(atMs: Long?) = atMs != null && nowMs - atMs in -60_000 until ALL_HERE_MS
+    return (sync.savedAll && !sync.running && recent(sync.finishedAtEpochMs)) || (newFiles == 0 && recent(listedAtMs))
+}
+
+/**
+ * What the one line of sync says. [newFiles] is what the last file list left to copy, null without a list, and [allHere]
+ * comes from [allFilesHere]. Without a link, when the sensor is [away], a list of before says nothing any more.
+ */
+fun syncMood(
+    sync: SyncProgress,
+    archive: TodayArchive,
+    listing: Boolean = false,
+    newFiles: Int? = null,
+    away: Boolean = false,
+    allHere: Boolean = false,
+): SyncMood {
     val reason = sync.endReason
     return when {
         sync.listing -> SyncMood.LISTING
@@ -271,7 +302,9 @@ fun syncMood(sync: SyncProgress, archive: TodayArchive, listing: Boolean = false
         reason == SyncEndReason.STOPPED || reason == SyncEndReason.INTERRUPTED -> SyncMood.STOPPED
         reason != null && reason != SyncEndReason.COMPLETED -> SyncMood.FAILED
         sync.finishedAtEpochMs != null && sync.failures.isNotEmpty() -> SyncMood.SOME_FAILED
-        sync.finishedAtEpochMs != null -> SyncMood.CAUGHT_UP
+        away -> SyncMood.AWAY
+        newFiles != null && newFiles > 0 -> SyncMood.NEW
+        allHere -> SyncMood.CAUGHT_UP
         archive.files > 0 -> SyncMood.READY
         else -> SyncMood.EMPTY
     }

@@ -443,7 +443,7 @@ class DeviceFacadeTest {
         h.until { h.repo.plan.value != null && !h.repo.busy.value }
         assertTrue("connecting reads no page 1 for setup", needs.first().isEmpty())
         h.repo.readLocation()
-        assertEquals(listOf(ADDRESS), needs.first().map { it.id })
+        assertEquals(listOf(ADDRESS), needs.first())
         val plan = SetupPlan.of(SetupPlan.manifestOf(h.repo.info.value, emptyList()), null)
         h.repo.writeLocation(
             ConfigPatch.build {
@@ -2294,6 +2294,36 @@ class DeviceFacadeTest {
         assertEquals(0, h.repo.sync.value.filesDone)
         h.repo.cancelSync()
         h.until { !h.repo.busy.value }
+    }
+
+    @Test
+    fun `only a run over the whole sensor says that it saved all files`() = harnessTest { h ->
+        h.repo.syncOne(h.device.files.first().name)
+        h.until { !h.repo.collectionState.value.active && !h.repo.busy.value && h.repo.sync.value.finishedAtEpochMs != null }
+        assertEquals(SyncEndReason.COMPLETED, h.repo.sync.value.endReason)
+        assertFalse(h.repo.sync.value.savedAll)
+
+        h.repo.syncAll()
+        h.until { !h.repo.collectionState.value.active && !h.repo.busy.value && h.archived.rows.size == h.device.files.size }
+        h.until { h.repo.sync.value.savedAll }
+    }
+
+    @Test
+    fun `a disconnect long after a sync keeps the time the sync ended`() = harnessTest { h ->
+        h.repo.connect(ADDRESS, "OS-6b40", demo = true)
+        h.until { h.repo.plan.value != null }
+        h.repo.syncAll()
+        h.until { !h.repo.collectionState.value.active && !h.repo.busy.value && h.repo.sync.value.finishedAtEpochMs != null }
+        val ended = h.repo.sync.value.finishedAtEpochMs
+
+        h.clockEpochOffset += 3 * 3_600_000L
+        h.repo.disconnect()
+        h.until { h.repo.session.value == null }
+        assertEquals(ended, h.repo.sync.value.finishedAtEpochMs)
+
+        h.repo.syncAll()
+        h.until { !h.repo.collectionState.value.active && !h.repo.busy.value && h.repo.sync.value.finishedAtEpochMs != ended }
+        assertTrue("a new run has its own time", h.repo.sync.value.finishedAtEpochMs!! > ended!!)
     }
 
     @Test

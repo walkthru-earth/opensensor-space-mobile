@@ -76,17 +76,13 @@
     <string name="clock_none_explain">Readings are not saved until the sensor knows the time. A restart before that loses them.</string>
     <string name="clock_generation">anchor generation %1$d</string>
     <string name="clock_last_sample">last sample at %1$s</string>
-    <string name="sync_title">Smart Sync</string>
-    <string name="sync_explain">Smart Sync copies the files this phone is missing, checks each one and updates the charts.</string>
-    <plurals name="sync_running">
-        <item quantity="one">Syncing %1$d of %2$d file…</item>
-        <item quantity="other">Syncing %1$d of %2$d files…</item>
+    <string name="sync_explain">Sync copies the files this phone is missing, checks each one and updates the charts.</string>
+    <plurals name="sync_new">
+        <item quantity="one">%1$d new file</item>
+        <item quantity="other">%1$d new files</item>
     </plurals>
-    <string name="sync_caught_up">All caught up. Everything is safe on this phone.</string>
-    <plurals name="sync_ready">
-        <item quantity="one">%1$d verified file on this phone</item>
-        <item quantity="other">%1$d verified files on this phone</item>
-    </plurals>
+    <string name="sync_last">Synced %1$s</string>
+    <string name="sync_away">New files come when the sensor is connected.</string>
     <string name="sync_empty">Copy the sensor’s files to this phone and check them.</string>
     <plurals name="sync_unplaced_detail">
         <item quantity="one">%1$d reading has no trusted time. It is kept and exportable.</item>
@@ -97,8 +93,6 @@
         <item quantity="one">%1$d earlier reading got its time from a later clock setting.</item>
         <item quantity="other">%1$d earlier readings got their time from a later clock setting.</item>
     </plurals>
-    <string name="sync_button_running">Syncing…</string>
-    <string name="sync_button">Sync now</string>
     <string name="sync_stop">Stop</string>
     <string name="readings_title">More particle sizes</string>
     <string name="readings_absent">Particle values are missing (shown as empty, not zero)</string>
@@ -164,7 +158,7 @@
     <string name="today_more">More options</string>
     <string name="today_forget">Forget sensor</string>
     <string name="today_forget_title">Forget %1$s?</string>
-    <string name="today_forget_body">Removes it from this app. Collected files stay. To unpair it fully, also forget it in Bluetooth settings on your phone.</string>
+    <string name="today_forget_body">Removes it from this app. Synced files stay. To unpair it fully, also forget it in Bluetooth settings on your phone.</string>
     <string name="today_forget_goes_on">Only this phone forgets it. The sensor keeps its place, its Wi-Fi and its other settings. If its upload is on, it goes on uploading.</string>
     <string name="today_forget_bond_ios">iOS keeps the Bluetooth pairing. Remove it in Settings, Bluetooth.</string>
     <string name="today_forget_button">Forget sensor</string>

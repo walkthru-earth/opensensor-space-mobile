@@ -7,7 +7,7 @@
 <resources>
     <string name="settings_title">Settings</string>
     <string name="info_settings_body1">The detail level changes only what you see. Every level reads the same data, and nothing is hidden from the archive or the export.</string>
-    <string name="info_settings_body2">Smart Sync never rewrites raw files. Finalizing buffered rows stays a separate confirmed action.</string>
+    <string name="info_settings_body2">Sync never rewrites raw files. Finalizing buffered rows stays a separate confirmed action.</string>
 
     <string name="settings_detail_level">Detail level</string>
     <string name="level_simple">Simple</string>

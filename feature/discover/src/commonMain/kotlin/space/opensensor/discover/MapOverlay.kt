@@ -157,14 +157,14 @@ internal fun peekHeight(height: Dp, fontScale: Float, top: Dp, searching: Boolea
  * move the map, [zoom] and [nearMe]. One layout measures them all and places each where nothing
  * else is, so a large font never puts one over another (#114).
  *
- * With room, the search and the add button share the first row, then the chips. The legend, the zoom
+ * With room, the search is the first row, then the chips. The legend, the zoom
  * pair over Near me and the credit fill the bottom, the time pill sits between. In a short window, in
  * this order, the zoom pair lies beside Near me, the legend folds to its title and colours, and the pill moves down
  * beside the credit. On a phone on its side the controls make one row on top and one below.
  *
  * A split screen can be too short even for that. Then controls give way, whole and in this order.
  * First the chips move into the first row. Then the legend and the zoom
- * pair, a pinch still zooms. Then the first row, the search, the add button and the chips. Last the
+ * pair, a pinch still zooms. Then the first row, the search and the chips. Last the
  * time pill and Near me, where the credit cannot be read in full beside them. The credit always
  * stays, on one line at no less than the floor of a label.
  *
@@ -187,7 +187,6 @@ internal fun MapOverlay(
     onSearching: (Boolean) -> Unit,
     infoButton: @Composable (InfoText, Modifier) -> Unit,
     sources: List<String>,
-    onAddSensor: (() -> Unit)?,
     onPlace: (Place) -> Unit,
     onProperty: (String) -> Unit,
     onMore: () -> Unit,
@@ -267,13 +266,6 @@ internal fun MapOverlay(
                 )
             }
             if (!searching) {
-                if (onAddSensor != null) {
-                    Control(Slot.ADD) {
-                        FloatingIconButton(onClick = onAddSensor, contentDescription = strings.addSensor, primary = true) {
-                            Icon(DiscoverIcons.Sensors, contentDescription = null)
-                        }
-                    }
-                }
                 Control(Slot.CHIPS) { Chips(state, strings, onProperty, onMore) }
             }
             // Off, there is no reading to pick a window for.
@@ -316,7 +308,7 @@ private fun Modifier.onEscapeKey(enabled: Boolean, onEscape: () -> Unit): Modifi
 }
 
 /** The controls over the map, in the order a screen reader goes through them. One of the two credits shows at a time. */
-private enum class Slot { SEARCH, ADD, CHIPS, WINDOW, LEGEND, ZOOM, NEAR_ME, CREDIT, FOLDED_CREDIT }
+private enum class Slot { SEARCH, CHIPS, WINDOW, LEGEND, ZOOM, NEAR_ME, CREDIT, FOLDED_CREDIT }
 
 @Composable
 private fun Control(slot: Slot, hidden: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
@@ -389,15 +381,14 @@ private class OverlayPolicy(
         val zoomLong = 2 * size + 1.dp.roundToPx()
 
         val search = measure(Slot.SEARCH, maxHeight = if (field == null) height else free - creditRow)
-        val add = measure(Slot.ADD)
         val near = measure(Slot.NEAR_ME)
         val pill = measure(Slot.WINDOW)
         val nearHeight = near?.height ?: 0
         val pillRoom = pill?.let { it.width + gap } ?: 0
 
         // The top. Open, the search field is the first row and its matches move nothing.
-        val firstRow = maxOf(size, add?.height ?: 0, field?.roundToPx() ?: 0)
-        val between = room - (search?.width ?: 0) - (add?.width ?: 0) - 2 * gap
+        val firstRow = maxOf(size, field?.roundToPx() ?: 0)
+        val between = room - (search?.width ?: 0) - gap
         val stacked = firstRow + chipRow.roundToPx() + gap + size + creditRow
         val chipsBeside = wide || stacked > height
         val chips = measure(Slot.CHIPS, if (chipsBeside) between else width)
@@ -409,7 +400,7 @@ private class OverlayPolicy(
         val oneRow = !wide && topEnd + gap + size + creditRow > height
         if (oneRow) hidden += setOf(Slot.LEGEND, Slot.ZOOM)
         val oneRowOnly = (wide || oneRow) && topEnd + gap + size > height
-        if (oneRowOnly) hidden += setOf(Slot.ADD, Slot.CHIPS)
+        if (oneRowOnly) hidden += Slot.CHIPS
         if (oneRowOnly && field == null) hidden += Slot.SEARCH
 
         val mainBottom = if (wide || oneRow) height else height - creditRow
@@ -456,7 +447,6 @@ private class OverlayPolicy(
         }
 
         val end = width - margin
-        val addX = end - (add?.width ?: 0)
         val nearY = mainBottom - nearHeight
         val legendY = mainBottom - (legend?.height ?: 0)
         val at = mutableMapOf<Slot, Pair<Placeable, IntOffset>>()
@@ -464,7 +454,6 @@ private class OverlayPolicy(
             if (placeable != null && slot !in hidden) at[slot] = placeable to IntOffset(x, y)
         }
         put(Slot.SEARCH, search, margin, 0)
-        put(Slot.ADD, add, addX, 0)
         if (chipsBeside) {
             put(Slot.CHIPS, chips, margin + (search?.width ?: 0), (rowHeight - chipsHeight) / 2)
         } else {

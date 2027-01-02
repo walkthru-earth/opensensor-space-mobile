@@ -168,8 +168,6 @@ class MapOverlayLayoutTest {
 
     private var overlay by mutableStateOf(IntSize.Zero)
     private var peek = 0.dp
-    private var adds = 0
-    private var canAdd = true
 
     // What the test's window has under the scene. A keyboard inset counts from the window's end.
     private var underScene by mutableStateOf(0)
@@ -192,9 +190,9 @@ class MapOverlayLayoutTest {
                             state = state(setup), strings = discoverStrings(thisYear = 2026), now = 7_200_000L, simple = setup.simple, attributionOpen = setup.credit,
                             searching = searching, onSearching = { searching = it },
                             infoButton = { info, m -> DefaultInfoButton(info, m) }, sources = emptyList(),
-                            onAddSensor = { adds++; Unit }.takeIf { canAdd }, onPlace = { places += it.name }, onProperty = {}, onMore = {}, onWindow = {},
+                            onPlace = { places += it.name }, onProperty = {}, onMore = {}, onWindow = {},
                             zoom = { ZoomPair({}, {}) },
-                            nearMe = { FloatingIconButton(onClick = {}, contentDescription = NEAR_ME) { Icon(DiscoverIcons.Sensors, contentDescription = null) } },
+                            nearMe = { FloatingIconButton(onClick = {}, contentDescription = NEAR_ME) { Icon(DiscoverIcons.Close, contentDescription = null) } },
                             peek = peek, keyboard = WindowInsets(bottom = if (setup.keyboard > 0) underScene + setup.keyboard else 0),
                         )
                     }
@@ -360,18 +358,6 @@ class MapOverlayLayoutTest {
         assertTrue(broken.isEmpty(), "${broken.size} broken in $checked windows, first ${broken.firstOrNull()}")
     }
 
-    /** A browser cannot add a sensor. Nothing offers it and everything else stays. */
-    @Test
-    fun withoutAWayToAddASensorOnlyItsButtonGoes() = runComposeUiTest {
-        canAdd = false
-        val setup = Setup(390, 760, 1f)
-        show(setup)
-        assertEquals(emptyList(), brokenRules(setup, searching = false))
-        val names = controls().map { it.name }
-        assertTrue(names.none { it == "Add your sensor" }, "$names")
-        assertEquals(emptyList(), listOf("Search places", "PM10", "Time window", "Zoom in", NEAR_ME).filter { it !in names })
-    }
-
     @Test
     fun aControlThatIsNotShownHasNoFocus() = runComposeUiTest {
         var setup by mutableStateOf(Setup(412, 700, 1f))
@@ -382,7 +368,7 @@ class MapOverlayLayoutTest {
         }
         awaitContent()
         runOnIdle { input.requestInputMode(InputMode.Keyboard) }
-        for (name in listOf("Add your sensor", "Zoom in", "Search places")) {
+        for (name in listOf("Zoom in", "Search places")) {
             setup = Setup(412, 700, 1f)
             awaitContent()
             onNodeWithContentDescription(name).requestFocus()
@@ -399,7 +385,6 @@ class MapOverlayLayoutTest {
                 onNode(isFocused()).assertExists("a hidden control took the focus after $it more tabs from $name")
             }
         }
-        assertEquals(0, adds)
     }
 
     @Test
@@ -563,7 +548,7 @@ class MapOverlayLayoutTest {
     @Test
     fun controlsGiveWayInOneOrderAndTheCreditNever() = renderTests {
         // From the last to give way to the first. The time pill, Near me and the credit never do.
-        val firstRow = setOf("Search places", "Add your sensor", "PM10")
+        val firstRow = setOf("Search places", "PM10")
         val legendAndZoom = setOf("PM2.5 raw µg/m³", "Zoom in", "Zoom out")
         val always = setOf("Time window", NEAR_ME, "OpenAQ")
         val steps = listOf(always, always + firstRow, always + firstRow + legendAndZoom)
@@ -633,7 +618,7 @@ class MapOverlayLayoutTest {
                 // Each control in the group that sets its place in the order.
                 fun SemanticsNode.place(): Float = generateSequence(this) { it.parent }.firstNotNullOf { it.config.getOrNull(SemanticsProperties.TraversalIndex) }
                 val spoken = controls().sortedBy { it.place() }.map { it.name }
-                val first = listOf("Search places", "Add your sensor", "PM2.5", "Time window", "PM2.5", "Zoom in", NEAR_ME, "OpenAQ, data to 8 Oct")
+                val first = listOf("Search places", "PM2.5", "Time window", "PM2.5", "Zoom in", NEAR_ME, "OpenAQ, data to 8 Oct")
                 var from = 0
                 for (name in first) {
                     val at = spoken.drop(from).indexOfFirst { it.startsWith(name) }
@@ -789,7 +774,7 @@ class MapOverlayLayoutTest {
 
         /** Width, height and keyboard. */
         val KEYBOARDS = listOf(Triple(320, 568, 253), Triple(412, 915, 335), Triple(393, 852, 336), Triple(568, 320, 199), Triple(844, 390, 209), Triple(800, 1000, 350))
-        const val CREDIT = 7
+        const val CREDIT = 6
         const val RAMP = "ramp"
         const val SCENE = "scene"
         val TABS = listOf("Discover", "My devices", "Settings")

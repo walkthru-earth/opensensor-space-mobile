@@ -16,6 +16,9 @@ object SettingsKeys {
      */
     const val RELATIVE_PATH: String = "datastore/settings.preferences_pb"
 
+    /** Where earlier versions kept the sensors nearby whose Add sensor page was closed. Both phones remove it at the start. */
+    const val OLD_DISMISSED_DIR: String = "not-backed-up"
+
     /** The [DetailLevel] name. */
     val DETAIL_LEVEL: Preferences.Key<String> = stringPreferencesKey("detail_level")
 

@@ -1,9 +1,6 @@
 package space.opensensor
 
 import androidx.compose.runtime.snapshots.Snapshot
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.emptyPreferences
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -22,8 +19,6 @@ import space.opensensor.data.DeviceMessage
 import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.history.LatestDay
 import space.opensensor.data.protocol.Advertisement
-import space.opensensor.data.sync.DismissedSetups
-import space.opensensor.data.sync.ThingSetupWatch
 import space.opensensor.devices.ActiveLink
 import space.opensensor.devices.ArchiveGlance
 import space.opensensor.devices.DeviceListMerge
@@ -31,10 +26,8 @@ import space.opensensor.devices.DevicesAction
 import space.opensensor.devices.KnownSensor
 import space.opensensor.devices.LinkPhase
 import space.opensensor.devices.NearbySensor
-import space.opensensor.devices.SetupRequest
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
-import space.opensensor.settings.DismissedSetupStore
 import space.opensensor.strings.UiText
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -79,7 +72,6 @@ class DevicesBridgeTest {
             now = { now },
             startScan = {},
             tapScan = {},
-            findScan = {},
             stopScan = {},
             forget = { p, d -> calls.forgotten += p to d },
             collect = { id, wifi -> calls.collected += id to wifi },
@@ -87,7 +79,7 @@ class DevicesBridgeTest {
             forgetSettings = { calls.settingsForgotten += it },
         )
 
-    @Test fun setupFindScansOverBluetoothOnlyAndNeverBrowsesTheLocalNetwork() {
+    @Test fun onlyATapOnScanBrowsesTheLocalNetwork() {
         val scans = mutableListOf<String>()
         val bridge = DevicesBridge(
             state = CompanionState(),
@@ -96,84 +88,36 @@ class DevicesBridgeTest {
             now = { 5 },
             startScan = { scans += "screen" },
             tapScan = { scans += "tap" },
-            findScan = { scans += "bluetooth" },
             stopScan = { scans += "stop" },
             forget = { _, _ -> },
             collect = { _, _ -> },
         )
-        bridge.startFind()
-        bridge.stopFind()
-        assertEquals(listOf("bluetooth", "stop"), scans, "setup Find never runs the browse that may ask for local network")
+        bridge.stopSearch()
         bridge.scanTapped()
-        assertEquals("tap", scans.last(), "only a Scan tap on My devices browses")
+        assertEquals(listOf("stop", "tap"), scans)
     }
 
-    @Test fun aSensorAskingForSetupOpensTheWizardOncePerForegroundSession() = runTest {
+    @Test fun aSensorAsksForSetupAgainOnlyWhenItIsHeardAgain() = runTest {
         var heard = 5L
         val state = CompanionState().apply {
             clock = { heard }
             deviceFound(b, "OS-b", -50, advertFlags = Advertisement.FLAG_SETUP)
         }
         // The list waits for the archive index, so this one emits an empty index.
-        val bridge = DevicesBridge(state, flowOf(emptyList()), MemoryStorage(), { 6 }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> })
+        val bridge = DevicesBridge(state, flowOf(emptyList()), MemoryStorage(), { 6 }, {}, {}, {}, { _, _ -> }, { _, _ -> })
         val controller = bridge.controller(backgroundScope)
-        val opens = mutableListOf<SetupRequest>()
-        backgroundScope.launch { controller.setupOpens.collect { opens += it } }
-        val asking = controller.state.first { s -> s.list.nearby.any { it.needsSetup } }
-        assertEquals(1, asking.setupCount)
-        runCurrent()
-        assertEquals(listOf(SetupRequest(b, "OS-b", known = false, auto = true)), opens)
+        controller.state.first { s -> s.list.nearby.any { it.needsSetup } }
         bridge.endSetupSession()
-        // An advert from the last session claims nothing, so the row loses its flag and nothing opens.
-        val cleared = controller.state.first { s -> s.list.nearby.none { it.needsSetup } }
-        assertEquals(0, cleared.setupCount)
+        // An advert from the last session claims nothing, so the row loses its flag.
+        controller.state.first { s -> s.list.nearby.none { it.needsSetup } }
         heard = 7
         state.deviceFound(b, "OS-b", -50, advertFlags = Advertisement.FLAG_SETUP)
         Snapshot.sendApplyNotifications()
         controller.state.first { s -> s.list.nearby.any { it.needsSetup } }
-        runCurrent()
-        assertEquals(2, opens.size, "the next session opens once it hears the sensor again")
-    }
-
-    @Test fun aDismissedSensorStaysClosedAfterARestartUntilItIsAdded() = runTest {
-        val store = object : DataStore<Preferences> {
-            override val data = MutableStateFlow(emptyPreferences())
-            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences) = transform(data.value).also { data.value = it }
-        }
-
-        /** The app from its start. Returns the sensors whose wizard opened by itself and the setup watch. */
-        suspend fun start(vararg near: String): Pair<List<String>, ThingSetupWatch> {
-            val saved = DismissedSetupStore(store)
-            val state = CompanionState().apply {
-                clock = { 5 }
-                near.forEach { deviceFound(it, "OS", -50, advertFlags = Advertisement.FLAG_SETUP) }
-            }
-            val bridge = DevicesBridge(
-                state, flowOf(emptyList()), MemoryStorage(), { 6 }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> },
-                dismissedSetups = DismissedSetups(saved.ids, backgroundScope, saved::set),
-            )
-            val controller = bridge.controller(backgroundScope)
-            val opens = mutableListOf<String>()
-            backgroundScope.launch { controller.setupOpens.collect { opens += it.id } }
-            controller.state.first { s -> s.list.nearby.count { it.needsSetup } == near.size }
-            runCurrent()
-            return opens to bridge.setup
-        }
-
-        val (first, watch) = start(b)
-        assertEquals(listOf(b), first)
-        watch.offerClosed(b)
-        runCurrent()
-        assertEquals(emptyList(), start(b).first, "a restart leaves it closed")
-        val (withAnother, later) = start(b, a)
-        assertEquals(listOf(a), withAnother, "another new sensor still opens")
-        later.added(b)
-        runCurrent()
-        assertEquals(listOf(b), start(b).first, "an added sensor left the list")
     }
 
     @Test fun theSavedNameOfASensorFollowsEachConnection() = runTest {
-        val bridge = DevicesBridge(CompanionState(), flowOf(emptyList()), MemoryStorage(), { 5 }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> })
+        val bridge = DevicesBridge(CompanionState(), flowOf(emptyList()), MemoryStorage(), { 5 }, {}, {}, {}, { _, _ -> }, { _, _ -> })
         val names = mutableListOf<String?>()
         backgroundScope.launch { bridge.savedNames(a.lowercase()).collect { names += it } }
         runCurrent()
@@ -227,7 +171,7 @@ class DevicesBridgeTest {
             override suspend fun forget(peripheral: String) = Unit
             override suspend fun things(peripheral: String): List<String> = emptyList()
         }
-        val bridge = DevicesBridge(CompanionState(), emptyFlow(), slow, { 5 }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, forgetScope = backgroundScope)
+        val bridge = DevicesBridge(CompanionState(), emptyFlow(), slow, { 5 }, {}, {}, {}, { _, _ -> }, { _, _ -> }, forgetScope = backgroundScope)
         assertTrue(bridge.knownNow().isEmpty(), "the bridge is built before the read answers")
 
         val early = bridge.sensorOpened(a, "Other", "st-other", "112233445566")
@@ -254,7 +198,7 @@ class DevicesBridgeTest {
             override suspend fun forget(peripheral: String) = Unit
             override suspend fun things(peripheral: String): List<String> = emptyList()
         }
-        val bridge = DevicesBridge(CompanionState(), emptyFlow(), slow, { 5 }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, forgetScope = backgroundScope)
+        val bridge = DevicesBridge(CompanionState(), emptyFlow(), slow, { 5 }, {}, {}, {}, { _, _ -> }, { _, _ -> }, forgetScope = backgroundScope)
         val opened = mutableListOf<SensorOpenResult>()
         bridge.afterRecordsRead { opened += bridge.sensorOpened(a, "Other", "st-other", "112233445566") }
         runCurrent()
@@ -279,7 +223,7 @@ class DevicesBridgeTest {
             override suspend fun forget(peripheral: String) = Unit
             override suspend fun things(peripheral: String): List<String> = emptyList()
         }
-        val bridge = DevicesBridge(CompanionState(), emptyFlow(), slow, { 5 }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, forgetScope = backgroundScope)
+        val bridge = DevicesBridge(CompanionState(), emptyFlow(), slow, { 5 }, {}, {}, {}, { _, _ -> }, { _, _ -> }, forgetScope = backgroundScope)
         val opened = mutableListOf<SensorOpenResult>()
         bridge.afterRecordsRead { opened += bridge.sensorOpened(a, "Kitchen", "st-a", "aabbccddeeff") }
         advanceTimeBy(DevicesBridge.RECORDS_WAIT_MS - 1)
@@ -306,7 +250,7 @@ class DevicesBridgeTest {
     @Test
     fun theSavedSensorsComeBackOnceALaterReadWorks() = runTest {
         val storage = FailsOnce(listOf(KnownRecord(a, "Kitchen", "st-a", "aabbccddeeff", 10)))
-        val bridge = DevicesBridge(CompanionState(), emptyFlow(), storage, { 5 }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, forgetScope = backgroundScope)
+        val bridge = DevicesBridge(CompanionState(), emptyFlow(), storage, { 5 }, {}, {}, {}, { _, _ -> }, { _, _ -> }, forgetScope = backgroundScope)
         runCurrent()
         assertTrue(bridge.sensorOpened(b, "Porch", "st-b", "112233445566").accepted)
 
@@ -399,7 +343,6 @@ class DevicesBridgeTest {
             now = { 5 },
             startScan = {},
             tapScan = {},
-            findScan = {},
             stopScan = {},
             forget = { _, _ -> },
             collect = { _, _ -> },
@@ -644,7 +587,7 @@ class DevicesBridgeTest {
     @Test fun aForgetThatLeavesSomethingBehindCanRunAgain() = runTest {
         val storage = MemoryStorage()
         var fails = true
-        val bridge = DevicesBridge(CompanionState(), emptyFlow(), storage, { 5 }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, forgetPlaces = { check(!fails) }, forgetScope = backgroundScope)
+        val bridge = DevicesBridge(CompanionState(), emptyFlow(), storage, { 5 }, {}, {}, {}, { _, _ -> }, { _, _ -> }, forgetPlaces = { check(!fails) }, forgetScope = backgroundScope)
         bridge.sensorOpened(a, "Kitchen", "st-a", "aabbccddeeff")
         assertTrue(runCatching { bridge.forgetNow(a) }.isFailure)
         assertEquals(listOf(a), bridge.knownNow().map { it.id })
@@ -666,7 +609,6 @@ class DevicesBridgeTest {
             now = { 5 },
             startScan = {},
             tapScan = {},
-            findScan = {},
             stopScan = {},
             forget = { _, _ -> },
             collect = { _, _ -> },
@@ -696,7 +638,6 @@ class DevicesBridgeTest {
             now = { 5 },
             startScan = {},
             tapScan = {},
-            findScan = {},
             stopScan = {},
             forget = { p, d -> calls.forgotten += p to d },
             collect = { _, _ -> },
@@ -773,7 +714,6 @@ class DevicesBridgeTest {
             now = { 5 },
             startScan = {},
             tapScan = {},
-            findScan = {},
             stopScan = {},
             forget = { p, d -> calls.forgotten += p to d },
             collect = { id, wifi -> calls.collected += id to wifi },
@@ -852,7 +792,7 @@ class DevicesBridgeTest {
     @Test fun theListShowsAHeardNameThenTheSavedOneThenTheHeldOne() = runTest {
         val state = CompanionState()
         // The list waits for the archive index, so this one emits an empty index.
-        val bridge = DevicesBridge(state, flowOf(emptyList()), MemoryStorage(), { 6 }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> })
+        val bridge = DevicesBridge(state, flowOf(emptyList()), MemoryStorage(), { 6 }, {}, {}, {}, { _, _ -> }, { _, _ -> })
         bridge.sensorOpened(a, "OS-5566", "st-a", "112233445566", "fw-2")
         state.deviceFound(a, null, -40, heldName = "OS-eeff")
         state.deviceFound(b, null, -50, heldName = "OS-held")

@@ -60,8 +60,8 @@
     <!-- These two are for the sync notification. ui/strings/repeated-keys.txt says why they repeat. -->
     <string name="files_stop">Stop</string>
     <string name="files_bytes_of">%1$s of %2$s</string>
-    <string name="files_autosync_event_on">Auto-sync is on, about every %1$s min.</string>
-    <string name="files_autosync_event_off">Auto-sync is off for this sensor.</string>
+    <string name="files_autosync_event_on">Sync by itself is on, about every %1$s min.</string>
+    <string name="files_autosync_event_off">Sync by itself is off for this sensor.</string>
     <string name="chart_by_file">Chart by file</string>
     <plurals name="chart_by_file_summary">
         <item quantity="one">%1$s file, %2$s</item>

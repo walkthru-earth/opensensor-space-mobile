@@ -61,6 +61,14 @@ sealed interface ManifestState {
         }
     }
 
+    /** How many files the last list left to copy, 0 only when [confirmsAllSynced], and null when that is not known. */
+    fun newFiles(plan: SyncPlan?): Int? = when {
+        last == null || plan == null -> null
+        plan.missingCount > 0 -> plan.missingCount
+        confirmsAllSynced(plan) -> 0
+        else -> null
+    }
+
     /** Transition: a refresh starts. The previous listing is kept. */
     fun refreshing(): ManifestState = Loading(last)
 

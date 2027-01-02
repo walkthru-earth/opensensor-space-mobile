@@ -320,7 +320,6 @@ class FilesViewModel @AssistedInject constructor(
 
     fun syncOne(name: String) = repository.syncOne(name)
     fun cancelSync() = repository.cancelSync()
-    fun disconnect() = repository.disconnect()
 
     companion object {
         /** Columns per page of the "chart by file" strip: a day of 15-min files, tappable at phone width. */

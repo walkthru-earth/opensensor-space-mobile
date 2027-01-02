@@ -26,23 +26,18 @@ private val ThisProcess: String = UUID.randomUUID().toString()
  * How a wizard starts. [resume] is a sensor that was paired before. With [goesOn] that wizard had shown a step,
  * and this one goes on with the steps left even when the sensor has what it needs by now.
  */
-internal data class SetupStart(val resume: String?, val pick: String?, val pickName: String?, val offer: Boolean, val goesOn: Boolean = false) {
+internal data class SetupStart(val resume: String?, val pick: String?, val pickName: String?, val goesOn: Boolean = false) {
     /**
-     * This start when the page comes back after Android ended the process, or null when it must not. [paired] is
-     * the sensor the wizard had paired by then, and the wizard takes that one up and does not begin at Find again. [walking]
-     * says that it had shown a step of its setup. Without one, a sensor that is set up opens its own page as ever. A
-     * page that opened by itself and was never used stays closed, as My devices offers the sensor again if it
-     * still asks for setup.
+     * This start when the page comes back after Android ended the process. [paired] is the sensor the wizard had
+     * paired by then, and the wizard takes that one up and does not pair again. [walking] says that it had shown a
+     * step of its setup. Without one, a sensor that is set up opens its own page as ever.
      */
-    fun restored(paired: String?, walking: Boolean): SetupStart? = when {
-        paired != null -> SetupStart(resume = paired, pick = null, pickName = null, offer = false, goesOn = walking)
-        offer -> null
-        else -> this
-    }
+    fun restored(paired: String?, walking: Boolean): SetupStart =
+        if (paired == null) this else SetupStart(resume = paired, pick = null, pickName = null, goesOn = walking)
 }
 
-/** One run of the wizard. [start] is null when its page must close at once. [note] keeps how far it came. */
-internal class SetupRun(val start: SetupStart?, val note: (SetupUiState) -> Unit)
+/** One run of the wizard, which begins with [start]. [note] keeps how far it came. */
+internal class SetupRun(val start: SetupStart, val note: (SetupUiState) -> Unit)
 
 /** The run [asked] for, or the one that takes over when another [process] had saved this page ([SetupStart.restored]). */
 @Composable
@@ -68,16 +63,15 @@ fun SetupRoute(
     resume: String?,
     pick: String?,
     pickName: String?,
-    offer: Boolean,
     onClose: () -> Unit,
     onOpenSensor: (String) -> Unit,
 ) {
-    val run = rememberSetupRun(SetupStart(resume, pick, pickName, offer))
-    if (run.start == null) LaunchedEffect(Unit) { onClose() } else SetupRoute(run.start, run.note, onClose, onOpenSensor)
+    val run = rememberSetupRun(SetupStart(resume, pick, pickName))
+    SetupRoute(run.start, run.note, onClose, onOpenSensor)
 }
 
 /**
- * Android entry for the shared wizard. Bluetooth is asked for from Look for sensors and local network
+ * Android entry for the shared wizard. Bluetooth is asked for only from Try again and local network
  * from Turn on Wi-Fi sync, never up front. Once a sensor is picked, Location and Wi-Fi run on the
  * same [DeviceViewModel] controller the Device page uses for that address.
  */
@@ -88,7 +82,7 @@ private fun SetupRoute(
     onClose: () -> Unit,
     onOpenSensor: (String) -> Unit,
     viewModel: SetupViewModel = hiltViewModel<SetupViewModel, SetupViewModel.Factory>(
-        creationCallback = { it.create(start.resume, start.pick, start.pickName, start.offer, start.goesOn) },
+        creationCallback = { it.create(start.resume, start.pick, start.pickName, start.goesOn) },
     ),
 ) {
     val controller = viewModel.controller

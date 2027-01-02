@@ -157,6 +157,20 @@ class CompanionTodaySourceTest {
         assertEquals(7, source.snapshot.value.sync.filesTotal)
     }
 
+    @Test fun onlyAWholeRunWithoutAFailureSavedAllFiles() = runTest {
+        val state = connected()
+        state.bluetoothSyncStarted()
+        assertFalse(state.runFor("device", "st").savedAll)
+        state.bluetoothSyncFinished(SyncResult(SyncEnd.COMPLETE, 1, 1, 0, whole = false))
+        assertFalse(state.runFor("device", "st").savedAll, "one file from Files")
+        state.bluetoothSyncStarted()
+        state.bluetoothSyncFinished(SyncResult(SyncEnd.COMPLETE, 53, 53, 0))
+        assertTrue(state.runFor("device", "st").savedAll)
+        state.bluetoothSyncStarted()
+        state.bluetoothSyncFinished(SyncResult(SyncEnd.FILES_NOT_SAVED, 53, 51, 2))
+        assertFalse(state.runFor("device", "st").savedAll)
+    }
+
     @Test fun theSyncThatEndedLastShowsWhileBothLinksAreOpen() = runTest {
         val state = connected()
         val source = source(state, Calls(), mutableListOf(), thingFor = { "st" })

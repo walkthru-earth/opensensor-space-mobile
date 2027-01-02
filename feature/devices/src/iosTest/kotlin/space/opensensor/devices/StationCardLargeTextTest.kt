@@ -115,16 +115,23 @@ class StationCardLargeTextTest {
     @Test
     fun aKnownCardKeepsItsDayLineAndSetupChipWholeAtDoubleText() = runComposeUiTest {
         show { KnownRow(row.copy(rssi = null, needsSetup = true), DetailLevel.DETAILED, onClick = {}) }
-        // The seen line and the day line that ends with the synced age are both on the card.
+        // The status line with the seen age and the day line that ends with the synced age are both on the card.
         onAllNodes(hasTextMatching(Regex("\\d+\u00A0min\u00A0ago")), useUnmergedTree = true).assertCountEquals(2)
-        assertEveryTextFits(minTexts = 5)
+        assertEveryTextFits(minTexts = 4)
     }
 
     @Test
-    fun aNearbyCardKeepsItsTagsAndDayLineWholeAtDoubleText() = runComposeUiTest {
-        show { NearbyRow(row, DetailLevel.DETAILED, onClick = {}) }
-        onAllNodes(hasTextMatching(Regex("synced \\d+\u00A0min\u00A0ago")), useUnmergedTree = true).assertCountEquals(1)
+    fun aNewSensorKeepsItsTagsWholeAtDoubleText() = runComposeUiTest {
+        show { NearbyRow(row.copy(known = false, archive = null, needsSetup = true), DetailLevel.DETAILED, onClick = {}) }
+        // Its name and the tags paired, on Wi-Fi and new.
         assertEveryTextFits(minTexts = 4)
+    }
+
+    @Test
+    fun aKnownCardThatIsNearKeepsItsDayLineWholeAtDoubleText() = runComposeUiTest {
+        show { KnownRow(row, DetailLevel.DETAILED, onClick = {}) }
+        onAllNodes(hasTextMatching(Regex("synced \\d+\u00A0min\u00A0ago")), useUnmergedTree = true).assertCountEquals(1)
+        assertEveryTextFits(minTexts = 3)
     }
 
     @Test
@@ -133,7 +140,7 @@ class StationCardLargeTextTest {
             runComposeUiTest {
                 show { if (nearby) NearbyRow(row.copy(failed = true), DetailLevel.DETAILED, onClick = {}) else KnownRow(row.copy(rssi = null, failed = true), DetailLevel.DETAILED, onClick = {}) }
                 onAllNodes(hasTextMatching(Regex("^Could not connect")), useUnmergedTree = true).assertCountEquals(1)
-                assertEveryTextFits(minTexts = 4)
+                assertEveryTextFits(minTexts = 3)
             }
         }
     }

@@ -4,7 +4,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -18,8 +17,6 @@ import space.opensensor.data.local.database.KnownDeviceDao
 import space.opensensor.data.local.database.ThingEpoch
 import space.opensensor.data.local.database.ThingEpochDao
 import space.opensensor.data.protocol.Advertisement
-import space.opensensor.data.sync.DismissedSetups
-import space.opensensor.settings.iosDismissedSetupStore
 
 /**
  * The known records in the Room `known_device` table Android uses (#303). Names, things and ids
@@ -185,7 +182,6 @@ fun devicesBridge(
     sync: SensorSync,
     startScan: () -> Unit,
     tapScan: () -> Unit,
-    findScan: () -> Unit,
     stopScan: () -> Unit,
     forget: (peripheral: String, device: String?) -> Unit,
     collect: (id: String, wifiName: String?) -> Unit,
@@ -196,7 +192,6 @@ fun devicesBridge(
     now = { (NSDate().timeIntervalSince1970 * 1000.0).toLong() },
     startScan = startScan,
     tapScan = tapScan,
-    findScan = findScan,
     stopScan = stopScan,
     forget = forget,
     collect = collect,
@@ -205,8 +200,6 @@ fun devicesBridge(
     thingGone = { HostedPlaceIos.receipts.forget(it) },
     forgetSettings = settingsRepository::forgetSensor,
     nicknames = settingsRepository.nicknames,
-    // Built once per process, so its scope and its file live as long as the app.
-    dismissedSetups = iosDismissedSetupStore().let { DismissedSetups(it.ids, MainScope(), it::set) },
 )
 
 /**

@@ -49,7 +49,12 @@ class SyncResult internal constructor(
      * [end] stays the coarse class the native adapters branch on.
      */
     val endReason: SyncEndReason = end.reason,
+    /** The run asked for every file of the sensor, not for one. */
+    val whole: Boolean = true,
 ) {
+    /** Every file of the sensor is on this phone, as far as this run saw. */
+    internal val savedAll: Boolean get() = whole && end == SyncEnd.COMPLETE
+
     /** The link is still usable afterwards, so the session can stay open. */
     val keepsLink: Boolean get() = when (end) {
         SyncEnd.COMPLETE, SyncEnd.FILES_NOT_SAVED, SyncEnd.STORAGE_FAILED, SyncEnd.IN_USE, SyncEnd.FAILED -> true

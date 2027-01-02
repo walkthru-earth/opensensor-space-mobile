@@ -1,7 +1,8 @@
 package space.opensensor.devices
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -12,7 +13,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeTopAppBar
@@ -25,24 +28,26 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.designsystem.AppIcons
@@ -70,12 +75,11 @@ import space.opensensor.devices.resources.scan_button_scan
 import space.opensensor.devices.resources.scan_button_stop
 import space.opensensor.devices.resources.scan_collect_all
 import space.opensensor.devices.resources.scan_collect_running
-import space.opensensor.devices.resources.scan_connections
 import space.opensensor.devices.resources.scan_failed
 import space.opensensor.devices.resources.scan_known
 import space.opensensor.devices.resources.scan_local_network_denied
 import space.opensensor.devices.resources.scan_nearby
-import space.opensensor.devices.resources.scan_setup_many
+import space.opensensor.devices.resources.scan_new_sensors
 import space.opensensor.devices.resources.scan_unnamed
 import space.opensensor.permissions.RuntimeAccess
 import space.opensensor.settings.DetailLevel
@@ -98,10 +102,9 @@ data class DevicesPlatform(
  * nearby and the sensors on the Wi-Fi this phone does not know yet. Stateless, the route owns the
  * controller and the permission dialogs.
  *
- * Bluetooth is asked for only from a tap on Scan or Collect from all. Opening a sensor never asks,
- * see [openThing]. Once it is allowed and the radio is on, the screen scans while it is visible
- * and stops when it leaves. [units] shows the archive day means in the owner's unit system.
- * [setupOpens] is the controller's one shot automatic setup open (#272).
+ * It is the one place to add a sensor. Once Bluetooth is allowed and the radio is on, the screen scans
+ * while it is visible and stops when it leaves. Bluetooth is asked for only from a tap on Scan, on the
+ * button of the [NearbyGuide] or on Sync for all sensors. Opening a sensor never asks, see [openThing]. [units] shows the archive day means in the owner's unit system.
  */
 @Composable
 fun MyDevicesScreen(
@@ -115,13 +118,15 @@ fun MyDevicesScreen(
     onScanTap: (() -> Unit)? = null,
     onOpenLocalNetworkSettings: (() -> Unit)? = null,
     units: UnitFormatter = UnitFormatter.Metric,
-    setupOpens: Flow<SetupRequest> = emptyFlow(),
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var explicitScan by remember { mutableStateOf(false) }
     LaunchedEffect(state.scanning) { if (!state.scanning) explicitScan = false }
     val looked = rememberLooked(state.scanning)
-    var tapped by rememberSaveable { mutableStateOf(false) }
+    val addedOrder = remember { StandingOrder() }
+    val nearbyOrder = remember { StandingOrder() }
+    val scroll = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     val showStop = state.scanning && (onScanTap == null || explicitScan)
 
     val latestOnAction by rememberUpdatedState(onAction)
@@ -130,20 +135,30 @@ fun MyDevicesScreen(
         onStopOrDispose { latestOnAction(DevicesAction.StopScan) }
     }
 
-    // The wizard opens by itself at most once per foreground session (#272), and only while this
-    // screen collects. Each request is a one shot event, so a recomposition cannot send it twice.
-    LaunchedEffect(setupOpens) { setupOpens.collect { latestOnAction(DevicesAction.FinishSetup(it)) } }
-
     // Scan and the buttons of the two Bluetooth cases do the same.
     val scan = {
         explicitScan = true
-        tapped = true
         // A declined Bluetooth request still allows a local Wi-Fi browse.
         val start = { if (onScanTap == null) onAction(DevicesAction.StartScan) else onScanTap() }
         bluetooth.run(onDeclined = start, action = start)
     }
 
     fun open(id: String, name: String?) = openThing(id, name, bluetooth, onAction)
+
+    val list = state.list
+    val added = addedOrder.arrange(list.added())
+    val notAdded = nearbyOrder.arrange(list.notAdded())
+    val newOnes = notAdded.filter { it.row?.setUp == false }
+    // How many entries the list has from the first new one to its end, with the sensors on the Wi-Fi and their heading.
+    val fromNew by rememberUpdatedState(
+        if (newOnes.isEmpty()) {
+            0
+        } else {
+            val onWifi = if (list.wifiOnly.isEmpty()) 0 else list.wifiOnly.size + 1
+            notAdded.size - notAdded.indexOf(newOnes.first()) + onWifi
+        },
+    )
+    val newBelow by remember { derivedStateOf { fromNew > 0 && scroll.layoutInfo.totalItemsCount - fromNew > scroll.lastSeen() } }
 
     CompositionLocalProvider(LocalArchiveUnits provides units) {
         Scaffold(
@@ -178,20 +193,31 @@ fun MyDevicesScreen(
                     }
                 }
                 FloatingActionSlot {
-                    FloatingTextButton(
-                        text = stringResource(if (showStop) Res.string.scan_button_stop else Res.string.scan_button_scan),
-                        onClick = onClick,
-                        modifier = Modifier.testTag(SCAN_BUTTON_TAG),
-                        primary = !showStop,
-                        icon = { Icon(if (showStop) AppIcons.Stop else AppIcons.Radar, contentDescription = null) },
-                    )
+                    // A new sensor stands last, so this leads to it when the page is longer than the screen.
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (newBelow) {
+                            FloatingTextButton(
+                                text = pluralStringResource(Res.plurals.scan_new_sensors, newOnes.size, newOnes.size),
+                                onClick = { scope.launch { scroll.animateScrollToItem((scroll.layoutInfo.totalItemsCount - fromNew).coerceAtLeast(0)) } },
+                                modifier = Modifier.testTag(NEW_BUTTON_TAG).semantics { liveRegion = LiveRegionMode.Polite },
+                                primary = false,
+                            )
+                        }
+                        FloatingTextButton(
+                            text = stringResource(if (showStop) Res.string.scan_button_stop else Res.string.scan_button_scan),
+                            onClick = onClick,
+                            modifier = Modifier.testTag(SCAN_BUTTON_TAG),
+                            primary = !showStop,
+                            icon = { Icon(if (showStop) AppIcons.Stop else AppIcons.Radar, contentDescription = null) },
+                        )
+                    }
                 }
             },
         ) { padding ->
-            val list = state.list
-            val guide = nearbyGuide(state, granted = bluetooth.granted, radioOn = bluetooth.radioOn, tapped = tapped, looked = looked)
+            val guide = nearbyGuide(state, granted = bluetooth.granted, radioOn = bluetooth.radioOn, looked = looked)
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
+                state = scroll,
                 contentPadding = PaddingValues(
                     start = pageSides(),
                     end = pageSides(),
@@ -200,14 +226,9 @@ fun MyDevicesScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(CardGap),
             ) {
-                if (list.active.isNotEmpty()) {
-                    item(key = "active-header") { Eyebrow(stringResource(Res.string.scan_connections), heading = true) }
-                    items(list.active, key = { "a:" + it.id }) { link ->
-                        ActiveRow(link, onClick = { open(link.id, link.name) })
-                    }
-                }
+                // Always there, so a search that starts or ends moves no row.
                 item(key = "progress") {
-                    AnimatedVisibility(visible = state.scanning) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                    Box(Modifier.fillMaxWidth().height(4.dp)) { if (state.scanning) LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 }
                 // The guide says the same with a button.
                 state.scanProblem?.takeUnless { it == ScanProblem.BLUETOOTH_OFF && guide == NearbyGuide.BLUETOOTH_OFF }?.let { problem ->
@@ -237,41 +258,54 @@ fun MyDevicesScreen(
                     }
                 }
 
-                if (state.setupCount >= 2) {
-                    item(key = "setup-many") {
-                        SetupChip(
-                            pluralStringResource(Res.plurals.scan_setup_many, state.setupCount, state.setupCount),
-                            onClick = { onAction(DevicesAction.SetupMany) },
+                // What only the person can change stands on top. The search says what it finds below the sensors of this phone,
+                // so they stay where they are when it does.
+                val onTop = guide == NearbyGuide.NOT_ALLOWED || guide == NearbyGuide.BLUETOOTH_OFF
+                val guideItem = { guide?.let { item(key = "guide") { NearbyGuideCard(it, platform.turnsBluetoothOn, onBluetooth = scan) } } }
+                if (onTop) guideItem()
+
+                if (added.isNotEmpty()) {
+                    item(key = "known-header") { Eyebrow(stringResource(Res.string.scan_known), heading = true) }
+                    items(added, key = { "k:" + it.id }) { sensor ->
+                        val row = sensor.row
+                        if (row != null) {
+                            KnownRow(
+                                row = row,
+                                level = level,
+                                onClick = { open(row.id, row.name) },
+                                onSetup = { onAction(DevicesAction.FinishSetup(row.id)) },
+                                link = sensor.link,
+                            )
+                        } else {
+                            sensor.link?.let { link -> ActiveRow(link, onClick = { open(link.id, link.name) }) }
+                        }
+                    }
+                }
+
+                // Several sensors, one pass over all of them, Wi-Fi first, then Bluetooth, one link per thing.
+                if (state.showCollectAll) {
+                    item(key = "collect") {
+                        CollectAllRow(
+                            count = list.syncCount,
+                            known = list.knownCount,
+                            running = state.collecting,
+                            inBackground = platform.collectInBackground,
+                            onClick = {
+                                // Bluetooth steps need the permission. Declining still runs the Wi-Fi steps.
+                                bluetooth.run(onDeclined = { onAction(DevicesAction.CollectAll) }) { onAction(DevicesAction.CollectAll) }
+                            },
                         )
                     }
                 }
 
-                // The peacock guides the empty moments.
-                guide?.let { item(key = "guide") { NearbyGuideCard(it, platform.turnsBluetoothOn, onBluetooth = scan) } }
-                if (list.nearby.isNotEmpty()) {
-                    item(key = "nearby-header") { Eyebrow(stringResource(Res.string.scan_nearby), heading = true) }
-                }
-                items(list.nearby, key = { "n:" + it.id }) { row ->
-                    NearbyRow(
-                        row = row,
-                        level = level,
-                        onClick = { openNearby(row, bluetooth, onAction) },
-                        onSetup = { onAction(DevicesAction.FinishSetup(SetupRequest(row.id, row.name, known = true))) },
-                    )
-                }
-
-                if (list.known.isNotEmpty()) {
-                    item(key = "known-header") {
+                if (!onTop) guideItem()
+                if (notAdded.isNotEmpty()) {
+                    item(key = "nearby-header") {
                         Spacer(Modifier.height(8.dp))
-                        Eyebrow(stringResource(Res.string.scan_known), heading = true)
+                        Eyebrow(stringResource(Res.string.scan_nearby), heading = true)
                     }
-                    items(list.known, key = { "k:" + it.id }) { row ->
-                        KnownRow(
-                            row = row,
-                            level = level,
-                            onClick = { open(row.id, row.name) },
-                            onSetup = { onAction(DevicesAction.FinishSetup(SetupRequest(row.id, row.name, known = true))) },
-                        )
+                    items(notAdded, key = { "n:" + it.id }) { sensor ->
+                        sensor.row?.let { row -> NearbyRow(row, level, onClick = { onAction(DevicesAction.Add(row.id, row.name)) }, link = sensor.link) }
                     }
                 }
 
@@ -282,21 +316,6 @@ fun MyDevicesScreen(
                     }
                     items(list.wifiOnly, key = { "w:" + it.name }) { sensor -> WifiOnlyRow(sensor, level) }
                 }
-
-                // Several sensors, one pass over all of them, Wi-Fi first, then Bluetooth, one link per thing.
-                if (state.showCollectAll) {
-                    item(key = "collect") {
-                        CollectAllRow(
-                            count = list.knownCount,
-                            running = state.collecting,
-                            inBackground = platform.collectInBackground,
-                            onClick = {
-                                // Bluetooth steps need the permission. Declining still runs the Wi-Fi steps.
-                                bluetooth.run(onDeclined = { onAction(DevicesAction.CollectAll) }) { onAction(DevicesAction.CollectAll) }
-                            },
-                        )
-                    }
-                }
             }
         }
     }
@@ -304,6 +323,15 @@ fun MyDevicesScreen(
 
 /** Test tag of the Scan button. */
 internal const val SCAN_BUTTON_TAG = "devices-scan"
+
+/** Test tag of the button that leads to a new sensor below the screen. */
+internal const val NEW_BUTTON_TAG = "devices-new"
+
+/** The last entry with its upper half in sight above the buttons. */
+private fun LazyListState.lastSeen(): Int {
+    val end = layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding
+    return layoutInfo.visibleItemsInfo.lastOrNull { it.offset + it.size / 2 <= end }?.index ?: -1
+}
 
 /**
  * Opens a thing from My devices. It never asks for Bluetooth, so a Deny is never asked again on
@@ -315,13 +343,9 @@ internal fun openThing(id: String, name: String?, bluetooth: RuntimeAccess, onAc
     onAction(DevicesAction.Open(id, name, connect = bluetooth.ready))
 }
 
-/** A nearby row. A new sensor goes through the Add sensor wizard, so setup always comes before Today. */
-internal fun openNearby(row: DeviceRow, bluetooth: RuntimeAccess, onAction: (DevicesAction) -> Unit) {
-    if (row.known) openThing(row.id, row.name, bluetooth, onAction) else onAction(DevicesAction.Add(row.id, row.name))
-}
-
+/** Syncs [count] of the [known] sensors. It keeps the height of the words for all of them, so a sensor that connects moves no row below. */
 @Composable
-private fun CollectAllRow(count: Int, running: Boolean, inBackground: Boolean, onClick: () -> Unit) {
+private fun CollectAllRow(count: Int, known: Int, running: Boolean, inBackground: Boolean, onClick: () -> Unit) {
     val title = pluralStringResource(Res.plurals.scan_collect_all, count, count)
     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         FilledTonalButton(
@@ -332,11 +356,14 @@ private fun CollectAllRow(count: Int, running: Boolean, inBackground: Boolean, o
         ) {
             Icon(AppIcons.CloudSync, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            // Polite, so the switch to "Collecting" is read out after the tap.
-            Text(
-                if (running) stringResource(Res.string.scan_collect_running) else title,
-                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
+            Box(contentAlignment = Alignment.Center) {
+                Text(pluralStringResource(Res.plurals.scan_collect_all, known, known), Modifier.alpha(0f).clearAndSetSemantics {})
+                // Polite, so the switch to "Syncing" is read out after the tap.
+                Text(
+                    if (running) stringResource(Res.string.scan_collect_running) else title,
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
         }
         InfoButton(
             InfoContent(

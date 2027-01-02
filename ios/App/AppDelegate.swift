@@ -70,7 +70,6 @@ final class AppServices {
         state: bluetooth.state, sync: engine,
         startScan: { [weak self] in self?.scanDevices(tapped: false) },
         tapScan: { [weak self] in self?.scanDevices(tapped: true) },
-        findScan: { [weak self] in self?.bluetooth.scan() },
         stopScan: { [weak self] in self?.stopDeviceScan() },
         forget: { [weak self] peripheral, device in self?.forget(peripheral: peripheral, device: device) },
         collect: { [weak self] id, wifiName in self?.collect(id: id, wifiName: wifiName) }
@@ -540,7 +539,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         services.bluetooth.suspend()
         services.lan.enterBackground()
         services.autoSync.enteredBackground()
-        // The next foreground session may open the setup wizard by itself again, not for a dismissed sensor (#272).
+        // A sensor asks for setup on My devices only when it is heard again (#272).
         services.devices.endSetupSession()
     }
     func sceneDidBecomeActive(_ scene: UIScene) {

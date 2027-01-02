@@ -2,44 +2,40 @@
 <!-- My devices, shared by Android and iOS. Keys and words follow app/src/main/res where they exist. -->
 <resources>
     <string name="scan_known">Known sensors</string>
-    <string name="scan_welcome_title">Hello, I am your guide</string>
-    <string name="scan_welcome_body">Turn on your sensor, keep this phone close and tap Scan.</string>
     <string name="scan_none_nearby_title">Nothing nearby yet</string>
     <string name="scan_looking_title">Looking for your sensors…</string>
     <string name="scan_not_allowed_title">Bluetooth is not allowed yet</string>
     <string name="scan_off_title">Bluetooth is off</string>
     <string name="scan_turn_on_bluetooth">Turn on Bluetooth</string>
     <string name="scan_turn_on_by_hand">Open the Control Center and tap the Bluetooth sign.</string>
-    <string name="scan_none_nearby_body">Move closer to connect. Saved history stays below.</string>
-    <string name="scan_nearby">Nearby</string>
-    <string name="scan_connections">Connected now</string>
+    <string name="scan_none_nearby_body">Switch the sensor on and hold this phone close to it.</string>
+    <string name="scan_ended_body">Switch the sensor on, hold this phone close to it and tap Scan.</string>
+    <string name="scan_no_new">No new sensor nearby. To add one, switch it on, hold this phone close to it and tap Scan.</string>
+    <plurals name="scan_new_sensors">
+        <item quantity="one">%1$d new sensor</item>
+        <item quantity="other">%1$d new sensors</item>
+    </plurals>
+    <string name="scan_nearby">Nearby, not added yet</string>
     <string name="scan_button_scan">Scan</string>
     <string name="scan_button_stop">Stop</string>
     <string name="scan_unnamed">Unnamed sensor</string>
     <string name="scan_tag_paired">paired</string>
-    <string name="scan_tag_known">known</string>
     <string name="scan_tag_on_lan">on Wi-Fi</string>
     <string name="scan_tag_on_lan_no_token">on Wi-Fi, no token</string>
-    <string name="scan_tag_setup">needs setup</string>
+    <string name="scan_tag_new">new</string>
+    <string name="scan_tag_set_up">set up already</string>
     <string name="scan_finish_setup">Finish setup</string>
-    <plurals name="scan_setup_many">
-        <item quantity="one">%1$d sensor needs setup</item>
-        <item quantity="other">%1$d sensors need setup</item>
-    </plurals>
-    <plurals name="scan_collecting">
-        <item quantity="one">Collecting %1$d of %2$d file</item>
-        <item quantity="other">Collecting %1$d of %2$d files</item>
-    </plurals>
-    <string name="scan_background">Collecting in the background</string>
+    <string name="scan_background">Syncing in the background</string>
     <plurals name="scan_collect_all">
-        <item quantity="one">Collect from %1$d device</item>
-        <item quantity="other">Collect from all %1$d devices</item>
+        <item quantity="one">Sync %1$d sensor</item>
+        <item quantity="other">Sync %1$d sensors</item>
     </plurals>
-    <string name="scan_collect_running">Collecting…</string>
+    <string name="scan_collect_running">Syncing…</string>
     <plurals name="scan_no_clock">
         <item quantity="one">%1$d file saved, no clock yet</item>
         <item quantity="other">%1$d files saved, no clock yet</item>
     </plurals>
+    <string name="scan_near_now">near now</string>
     <string name="scan_seen">seen %1$s</string>
     <string name="scan_synced">synced %1$s</string>
     <string name="scan_failed">Could not scan. Try again.</string>
@@ -66,7 +62,7 @@
     <string name="info_connect_title">Connect a sensor</string>
     <string name="info_connect_body1">Turn on your sensor and keep this phone close. It appears here in a few seconds.</string>
     <string name="info_connect_body2">On the first connection the phone asks for a 6 digit code. Read it on the sensor screen. A sensor without a screen uses the PIN its owner set over USB.</string>
-    <string name="info_collect_body">Collects from your known sensors over Wi-Fi when it can, otherwise over Bluetooth. Sensors with an open connection are skipped.</string>
+    <string name="info_collect_body">Syncs your known sensors over Wi-Fi when it can, otherwise over Bluetooth. Sensors with an open connection are skipped.</string>
     <string name="info_collect_background">Up to two run at once with a notification, so you can leave the app.</string>
     <string name="info_collect_foreground">One runs at a time while the app is open.</string>
     <string name="info_wifi_only">The token comes over Bluetooth only. Connect it over Bluetooth once to sync over Wi-Fi.</string>

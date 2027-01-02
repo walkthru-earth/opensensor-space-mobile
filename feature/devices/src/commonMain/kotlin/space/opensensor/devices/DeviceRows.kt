@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ColorScheme
@@ -20,14 +21,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -73,16 +78,16 @@ import space.opensensor.devices.resources.scan_archive_coverage
 import space.opensensor.devices.resources.scan_archive_day
 import space.opensensor.devices.resources.scan_archive_day_plain
 import space.opensensor.devices.resources.scan_background
-import space.opensensor.devices.resources.scan_collecting
 import space.opensensor.devices.resources.scan_finish_setup
+import space.opensensor.devices.resources.scan_near_now
 import space.opensensor.devices.resources.scan_no_clock
 import space.opensensor.devices.resources.scan_seen
 import space.opensensor.devices.resources.scan_synced
-import space.opensensor.devices.resources.scan_tag_known
+import space.opensensor.devices.resources.scan_tag_new
 import space.opensensor.devices.resources.scan_tag_on_lan
 import space.opensensor.devices.resources.scan_tag_on_lan_no_token
 import space.opensensor.devices.resources.scan_tag_paired
-import space.opensensor.devices.resources.scan_tag_setup
+import space.opensensor.devices.resources.scan_tag_set_up
 import space.opensensor.devices.resources.scan_unnamed
 import space.opensensor.family.air.WhoStep
 import space.opensensor.family.air.citesWho
@@ -99,6 +104,7 @@ import space.opensensor.strings.resources.conn_pairing
 import space.opensensor.strings.resources.conn_ready
 import space.opensensor.strings.resources.scan_files
 import space.opensensor.strings.resources.sync_listing
+import space.opensensor.strings.resources.sync_running
 import space.opensensor.strings.text
 import space.opensensor.units.UnitFormatter
 import space.opensensor.units.decimal
@@ -113,7 +119,7 @@ private fun SensorNames(nickname: String?, own: String?, style: TextStyle) {
     }
 }
 
-/** A link open now, its phase and, while a sync runs, the file count. */
+/** A link to a sensor that is in no list yet, so there is nothing else to say about it. */
 @Composable
 internal fun ActiveRow(link: ActiveLink, onClick: () -> Unit) {
     Column(
@@ -124,13 +130,21 @@ internal fun ActiveRow(link: ActiveLink, onClick: () -> Unit) {
     ) {
         SensorNames(link.nickname, link.name, MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
+        LinkLines(link)
+    }
+}
+
+/** The phase of an open link and, while a sync runs, the file count. */
+@Composable
+private fun LinkLines(link: ActiveLink) {
+    Column {
         PhaseLine(link.phase)
         if (link.listing || link.counting) {
             Text(
                 if (link.listing) {
                     stringResource(SharedRes.string.sync_listing)
                 } else {
-                    pluralStringResource(Res.plurals.scan_collecting, link.filesTotal, link.filesDone, link.filesTotal)
+                    pluralStringResource(SharedRes.plurals.sync_running, link.filesTotal, link.filesDone, link.filesTotal)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 // The sync progress line, read out politely as files arrive.
@@ -159,11 +173,11 @@ private fun PhaseLine(phase: LinkPhase, failure: DeviceMessage? = null) {
 }
 
 /**
- * A nearby row. A known sensor that asks for setup shows the compact [SetupChip], [onSetup]. A new
- * one shows a tag, as its own tap already opens the wizard.
+ * A sensor near that this phone has not added. It says whether it is new or was set up by somebody before, when its
+ * advert tells. A tap opens the wizard.
  */
 @Composable
-internal fun NearbyRow(row: DeviceRow, level: DetailLevel, onClick: () -> Unit, onSetup: () -> Unit = {}) {
+internal fun NearbyRow(row: DeviceRow, level: DetailLevel, onClick: () -> Unit, link: ActiveLink? = null) {
     BrandCard(
         tone = CardTone.SOFT,
         contentPadding = PaddingValues(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 16.dp),
@@ -177,13 +191,15 @@ internal fun NearbyRow(row: DeviceRow, level: DetailLevel, onClick: () -> Unit, 
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     if (level.developer) Mono(row.id)
                     if (row.bonded) Tag(stringResource(Res.string.scan_tag_paired))
-                    if (row.known) Tag(stringResource(Res.string.scan_tag_known))
                     row.wifi?.let { Tag(wifiTagText(it, level)) }
-                    if (row.needsSetup && !row.known) Tag(stringResource(Res.string.scan_tag_setup))
+                    if (row.needsSetup) Tag(stringResource(Res.string.scan_tag_new))
+                    if (row.setUp) Tag(stringResource(Res.string.scan_tag_set_up))
                 }
-                if (row.failed) PhaseLine(LinkPhase.FAILED, row.failure)
-                ArchiveLine(row.archive, level)
-                if (row.needsSetup && row.known) SetupChip(stringResource(Res.string.scan_finish_setup), onSetup)
+                if (link != null) {
+                    LinkLines(link)
+                } else if (row.failed) {
+                    PhaseLine(LinkPhase.FAILED, row.failure)
+                }
             }
             Spacer(Modifier.width(12.dp))
             row.rssi?.let { SignalBars(it, showDbm = level.developer) }
@@ -192,9 +208,61 @@ internal fun NearbyRow(row: DeviceRow, level: DetailLevel, onClick: () -> Unit, 
     }
 }
 
-/** A known row. When the sensor asks for setup it shows the compact [SetupChip], [onSetup]. */
+/**
+ * How a sensor of this phone is, in one line that is always there, so a row keeps its height while a search hears the
+ * sensor or a link opens. The line says the running sync, the link, that the sensor is near or when it was last seen.
+ * Only a sentence that asks for something, such as a failure or a code to type, takes the lines it needs.
+ */
 @Composable
-internal fun KnownRow(row: DeviceRow, level: DetailLevel, onClick: () -> Unit, onSetup: () -> Unit = {}) {
+private fun StatusLine(row: DeviceRow, level: DetailLevel, link: ActiveLink?) {
+    val style = MaterialTheme.typography.bodyMedium
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    val comma = listSeparator()
+    val extras = listOfNotNull(
+        stringResource(Res.string.scan_tag_paired).takeIf { row.bonded && level.detailed },
+        row.wifi?.let { wifiTagText(it, level) },
+    )
+    val phase = link?.phase ?: LinkPhase.FAILED.takeIf { row.failed }
+    // A text that shrinks to fit is lower than a whole line, so the line is measured.
+    val whole = rememberTextMeasurer().measure(stringResource(Res.string.scan_near_now), style, maxLines = 1).size.height
+    val lineHeight = with(LocalDensity.current) { whole.toDp() }
+    Row(Modifier.heightIn(min = lineHeight), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        when {
+            phase == LinkPhase.PAIRING || phase == LinkPhase.RECONNECTING || phase == LinkPhase.FAILED -> PhaseLine(phase, row.failure.takeIf { link == null })
+            link != null -> {
+                StatusDot(if (link.phase == LinkPhase.CONNECTED) MaterialTheme.colorScheme.primary else quiet)
+                val sync = when {
+                    link.listing -> stringResource(SharedRes.string.sync_listing)
+                    link.counting -> pluralStringResource(SharedRes.plurals.sync_running, link.filesTotal, link.filesDone, link.filesTotal)
+                    link.background -> stringResource(Res.string.scan_background)
+                    else -> null
+                }
+                val words = stringResource(if (link.phase == LinkPhase.CONNECTED) SharedRes.string.conn_ready else SharedRes.string.conn_connecting)
+                // The sync progress is read out politely as files arrive.
+                FitText(
+                    sync ?: spokenList(listOf(words) + extras, comma),
+                    Modifier.semantics { if (link.listing || link.counting) liveRegion = LiveRegionMode.Polite },
+                    style = style,
+                    maxLines = 1,
+                )
+            }
+            row.nearby -> FitText(spokenList(listOf(stringResource(Res.string.scan_near_now)) + extras, comma), style = style, color = quiet, maxLines = 1)
+            row.lastSeenMs != null -> {
+                val seen = stringResource(Res.string.scan_seen)
+                val ago = rememberAgoFormatter()
+                TickingText({ now -> spokenList(listOf(DeviceText.fill(seen, ago(now - row.lastSeenMs))) + extras, comma) }, style = style, maxLines = 1)
+            }
+            extras.isNotEmpty() -> FitText(spokenList(extras, comma), style = style, color = quiet, maxLines = 1)
+        }
+    }
+}
+
+/**
+ * A sensor of this phone, near or not. Its [link], its signal and how it is ([StatusLine]) change in place. When it asks
+ * for setup it shows the compact [SetupChip], [onSetup].
+ */
+@Composable
+internal fun KnownRow(row: DeviceRow, level: DetailLevel, onClick: () -> Unit, onSetup: () -> Unit = {}, link: ActiveLink? = null) {
     BrandCard(
         contentPadding = PaddingValues(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
         modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
@@ -203,24 +271,26 @@ internal fun KnownRow(row: DeviceRow, level: DetailLevel, onClick: () -> Unit, o
             Column(Modifier.weight(1f)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     SensorNames(row.nickname, row.ownName, MaterialTheme.typography.titleMedium)
-                    row.wifi?.let { Tag(wifiTagText(it, level)) }
+                    if (level.developer) Mono(row.id)
                 }
-                if (row.failed) PhaseLine(LinkPhase.FAILED, row.failure)
-                row.lastSeenMs?.let { seen ->
-                    val seenTemplate = stringResource(Res.string.scan_seen)
-                    val ago = rememberAgoFormatter()
-                    TickingText({ now -> DeviceText.fill(seenTemplate, ago(now - seen)) }, style = MaterialTheme.typography.bodySmall)
-                }
+                StatusLine(row, level, link)
                 if (level.developer && row.archive == null) row.thing?.let { Mono(it.take(8)) }
                 ArchiveLine(row.archive, level)
                 if (row.needsSetup) SetupChip(stringResource(Res.string.scan_finish_setup), onSetup)
             }
+            Spacer(Modifier.width(12.dp))
+            // The bars keep their room while the sensor is away, or a long name would take another line once it is heard.
+            SignalBars(row.rssi ?: FAR_DBM, if (row.nearby) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}, showDbm = level.developer)
+            Spacer(Modifier.width(4.dp))
             // Opens the sensor's page, where Forget lives.
             Icon(AppIcons.ChevronRight, contentDescription = null, tint = knownChevronTint(MaterialTheme.colorScheme))
             Spacer(Modifier.width(12.dp))
         }
     }
 }
+
+/** As wide as any signal a phone hears. */
+private const val FAR_DBM = -100
 
 /** The known card surface, the plain [BrandCard] tone. Its chevron is the card's only open cue, so [knownChevronTint] keeps 3.0 contrast on it (#117). */
 internal fun knownCardColor(scheme: ColorScheme): Color = scheme.surfaceContainerLow

@@ -4,12 +4,8 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
-import kotlinx.coroutines.CoroutineScope
-import space.opensensor.data.coroutines.ApplicationScope
-import space.opensensor.data.sync.DismissedSetups
 import space.opensensor.data.sync.ThingSetupWatch
 import space.opensensor.family.registry.AppFamilies
-import space.opensensor.settings.DismissedSetupStore
 import space.opensensor.thing.ThingKinds
 import javax.inject.Singleton
 
@@ -28,10 +24,8 @@ object ThingModule {
     /**
      * The one watch of which sensors ask for setup (#272). The scan feeds it in My devices, page 1
      * reads in [space.opensensor.data.DeviceLinkOwner], and MainActivity ends its session in onStop.
-     * [DismissedSetupStore] keeps the sensors whose wizard the owner closed.
      */
     @Provides
     @Singleton
-    fun provideThingSetupWatch(saved: DismissedSetupStore, @ApplicationScope scope: CoroutineScope): ThingSetupWatch =
-        ThingSetupWatch(DismissedSetups(saved.ids, scope, saved::set))
+    fun provideThingSetupWatch(): ThingSetupWatch = ThingSetupWatch()
 }

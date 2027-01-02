@@ -19,9 +19,9 @@ flowchart LR
   Today <--> Device["DeviceKey"]
   Today -. Developer .-> Debug["DebugKey"]
   Files -. Detailed .-> Metrics["FileMetricsKey(thing, name)"]
-  Discover -. Add your sensor .-> Setup["SetupKey(resume, pick, offer)<br/>Add sensor wizard"]
+  Discover -. Add your sensor .-> Scan
   Discover -. Your sensors .-> Today
-  Scan -. a sensor asks for setup .-> Setup
+  Scan -. tap on a new sensor, or Finish setup .-> Setup["SetupKey(resume, pick)<br/>Add sensor wizard"]
   Setup --> Today
 ```
 
@@ -60,8 +60,12 @@ after an earlier tap on Scan. The web app opens on Discover, or on the page its 
   with their own back arrow.
 - A tap on an own sensor in the sheet of Discover opens its page over the My devices root (`openSensor`), so
   there is one page of a sensor and Back goes to My devices, then to the map.
-- "Add your sensor" on Discover opens the Add sensor wizard over the My devices root, so closing it
-  lands on My devices. A device screen that loses its session returns there too. Settings is reached only from the bottom bar.
+- There is one way to add a sensor. "Add your sensor" on the first card of Discover opens My devices, which searches at
+  once when it may, and says to tap Scan when a search ended and nothing is near. Without the permission or with Bluetooth off it shows one sentence and one button (`NearbyGuide`). A tap on a sensor
+  that this phone does not have opens the wizard, which connects to exactly that sensor. Its first page shows the name, the connecting
+  and the help for the code, and after a failure the reason and Try again. Closing it lands on My devices and ends a connection that
+  still pairs, as the tapped sensor can be the wrong one. The wizard never searches
+  and never opens by itself. A device screen that loses its session returns to My devices too. Settings is reached only from the bottom bar.
   After pairing the wizard waits for page 1. A sensor that says there that it is set up, with another phone or an
   older app for example, shows no step, its Station page takes the place of the wizard. Any other walks its `SetupPlan`
   ([sync-engine.md](sync-engine.md#thing-setup)), one page per step in the board template's order.
@@ -90,29 +94,23 @@ after an earlier tap on Scan. The web app opens on Discover, or on the page its 
   by then, or on the last page when none is left. Each opening of the wizard is a page of its own (`SetupKey.opening`), so one opened
   again while the last one fades out is not that closed one.
   After pairing, the close arrow and system back both ask
-  "Leave setup?" first. It says to tap Add your sensor again while the sensor still asks for setup, and that the other steps are in
-  Device settings once it does not. Old firmware fails on Find with the update message. A sensor under Nearby
-  on My devices that this phone has not added opens the wizard with it picked, so pairing and a missing setup
-  come first on both platforms. Find lists the picked sensor with its Pairing state before
-  the wizard's own scan hears it.
-- My devices opens the wizard by itself when exactly one sensor asks for setup (#272), at most once
-  per foreground session and never again for a sensor whose offer was closed. The shared `ThingSetupWatch` in `:core:sync` applies `ThingSetupPolicy` to
-  the advert flags of the foreground Bluetooth scan (bit 6) and to the last page 1 the phone read
-  from that sensor. Only the board says that it needs setup. Steps of its template that no phone marked as done never
-  ask, as a sensor set up before with an older app or another phone has none. No wizard opens by itself after one that
-  was shown in the same session, so going back from Add sensor never opens it again. One that opened by itself and was
-  not used does not come back when Android starts the app again. The automatic open lands on Find with the sensor
-  offered at the top, and nothing connects until the user taps it. Leaving that wizard without adding the sensor, also with Open sensor
-  after another one was added, dismisses it, also after the app was left or restarted. A wizard opened by a tap dismisses nothing when it closes. The dismissed sensor stays in the list, where
-  the row keeps a compact "Finish setup" chip (added) or a "needs setup" tag (not added). A tap on
-  "Finish setup" resumes an added sensor at its first step not done. A tap on a dismissed sensor, or Look for sensors, still adds it,
-  and that takes it off the list of dismissed ones. When two or more sensors ask, My devices shows
-  one "N sensors need setup" chip that opens Find. The wizard opens by itself only when exactly one of them was not dismissed. Leaving the
-  foreground ends the session (Android `MainActivity.onStop`, iOS `sceneDidEnterBackground`). The
+  "Leave setup?" first. It says to tap Finish setup on My devices while the sensor still asks for setup, and that the other
+  steps are in Device settings once it does not. Old firmware fails on the first page with the update message.
+- My devices has one row for each sensor. Those of this phone come first, then the ones nearby that are not added, then sensors that are
+  only on the Wi-Fi. `StandingOrder` keeps each row where it first stood while the page is open, new ones join at the end. The row of a
+  sensor of this phone has one line for its state (`StatusLine`), which says the running sync, the link, "near now" or when it was last
+  seen, and keeps its height through all of these. Only a sentence that asks for something, such as a failure or a code to type, takes
+  more lines. A new sensor below the screen is named in a button beside Scan, "1 new sensor", and a tap scrolls to it. A sensor that is not added says *new* when it asks for setup and *set up
+  already* when its advert says that it does not, and nothing when its advert has no flags.
+- A sensor that asks for setup opens nothing by itself (#272). Its row keeps a compact "Finish setup" chip (added), which resumes at the
+  first step not done, or the tag *new* (not added). The shared `ThingSetupWatch` in `:core:sync` applies `ThingSetupPolicy` to
+  the advert flags of the foreground Bluetooth scan (bit 6) and to the last page 1 the phone read from that sensor. Only the board says
+  that it needs setup. Steps of its template that no phone marked as done never ask, as a sensor set up before with an older app or
+  another phone has none. Leaving the foreground ends the session (Android `MainActivity.onStop`, iOS `sceneDidEnterBackground`). The
   watch only reads, so it sends nothing to the sensor.
-- Each thing action has one home. Today holds Smart Sync, its Stop, Reconnect or Disconnect in the
-  header, Forget in the header menu, and Debug at Developer. Files holds the archive list and Sync all. Device holds the sensor
-  settings, Wi-Fi access, paired phones and Auto-sync. Every thing page reads one
+- Each thing action has one home. Today holds Sync, its Stop, Reconnect or Disconnect in the
+  header, Forget in the header menu, and Debug at Developer. Files holds the archive list and Sync for all missing files. Device holds the sensor
+  settings, Wi-Fi access, paired phones and **Sync by itself**, which code and docs call Auto-sync. Every thing page reads one
   `ThingStatus` (connection, reconnecting, sync running, held in background). Today alone also sets that the file list is read. A page held by a
   background worker or Collect all says so and waits, it never offers Reconnect.
 
@@ -162,11 +160,11 @@ Detailed and Developer on both.
 
 | Screen | Simple | Detailed adds | Developer adds |
 | --- | --- | --- | --- |
-| Devices (Scan) | Name, paired and known tags, signal bars, archive line (mood for a banded metric, primary metric, day, synced ago), peacock guide when nothing is nearby (`NearbyGuide`, which tells a missing Bluetooth permission and a radio that is off apart, each with its button, from a search that found nothing), connect and privacy notes behind the top bar info button | Coverage percent and file count on the archive line | MAC address, RSSI dBm, thing prefix |
+| Devices (Scan) | Name, paired and known tags, signal bars, archive line (mood for a banded metric, primary metric, day, synced ago), peacock guide when nothing is nearby (`NearbyGuide`, which tells a missing Bluetooth permission and a radio that is off apart, each with its button, from a search that found nothing, and is one quiet line when only sensors of this phone are near), connect and privacy notes behind the top bar info button | Coverage percent and file count on the archive line | MAC address, RSSI dBm, thing prefix |
 | Connection banner | Connected, Connecting, Setting up the link, pairing repair message | Failure reason | Service discovery, MTU, LAN authentication steps, reconnect reason and attempt count |
-| Today | Hero by the family of the Thing (the peacock expression, number, mood pill, advice and snapshot note in its info sheet on air boards, the first primary reading, unit and scale step name on other things), today so far, temperature and humidity on ambient boards, Smart Sync, the sensor's notice line. The sensor clock is set automatically and not shown | Readings since midnight, placed and unplaced counts, Finalize, PM10 and PM1, particles, every other measured column no card shows (CO2, PM4), board and battery with its state, storage (problem counters only when not zero) with Finalize, device card | Thing in the top bar, sample number, CF=1 raw, raw counts, mV and USB mV, codec, partials, uptime, heap, dropped, errors and missed always, anchor generation, last sample instant on the read only Clock card, metrics left out and checks not run, schema, IDs, dictionary, max_read, payload |
-| Device | Device name and link in words and wake when nearby (Android), Auto-sync one line, Wi-Fi state, scan and join. The pairing card only when it needs attention (default PIN, pending restart). Wi-Fi sync stays on and its token renews by itself | Firmware and protocol, sensor sticker card, pairing mode and Restart, paired phones and Clear, Bluetooth reachability line, network name, passphrase state, IP address, phone installation record (Android). Cloud upload host fields and uploaded count | Display flag, RSSI, MAC, access point security and channel. Cloud upload error detail, plain HTTP and CA. The Sync over Wi-Fi card with its switch, server line, mDNS host, port, clients, discovered address, discovery errors, token held, Get token and Replace token. The Wi-Fi token line on Auto-sync and the no-token tag on My devices. IDs, endpoint, settings read age |
-| Files | Local time per file, friendly size, state, Sync all, peacock when all synced, file count | Chart by file (Android), Metrics inspector, transfer rate, current file progress | LIST failure reason, file names, UTC folder subtitles, partial and microSD counts, FILE frame mismatch, resumed offsets, recovered windows |
+| Today | Hero by the family of the Thing (the peacock expression, number, mood pill, advice and snapshot note in its info sheet on air boards, the first primary reading, unit and scale step name on other things), today so far, temperature and humidity on ambient boards, Sync, the sensor's notice line. The sensor clock is set automatically and not shown | Readings since midnight, placed and unplaced counts, Finalize, PM10 and PM1, particles, every other measured column no card shows (CO2, PM4), board and battery with its state, storage (problem counters only when not zero) with Finalize, device card | Thing in the top bar, sample number, CF=1 raw, raw counts, mV and USB mV, codec, partials, uptime, heap, dropped, errors and missed always, anchor generation, last sample instant on the read only Clock card, metrics left out and checks not run, schema, IDs, dictionary, max_read, payload |
+| Device | Device name and link in words and wake when nearby (Android), Sync by itself in one line, Wi-Fi state, scan and join. The pairing card only when it needs attention (default PIN, pending restart). Wi-Fi sync stays on and its token renews by itself | Firmware and protocol, sensor sticker card, pairing mode and Restart, paired phones and Clear, Bluetooth reachability line, network name, passphrase state, IP address, phone installation record (Android). Cloud upload host fields and uploaded count | Display flag, RSSI, MAC, access point security and channel. Cloud upload error detail, plain HTTP and CA. The Sync over Wi-Fi card with its switch, server line, mDNS host, port, clients, discovered address, discovery errors, token held, Get token and Replace token. The Wi-Fi token line on Auto-sync and the no-token tag on My devices. IDs, endpoint, settings read age |
+| Files | Local time per file, friendly size, state, Sync, peacock when all files are here, file count | Refresh, Sync for one file, Chart by file (Android), Metrics inspector, transfer rate, current file progress | LIST failure reason, file names, UTC folder subtitles, partial and microSD counts, FILE frame mismatch, resumed offsets, recovered windows |
 | Metrics (Detailed only) | n/a | Size, rows, columns, UTC first and last, valid particle rows, column min and max | Footer, codec, schema, writer, statistics, index source, decode time, uptime span, sequence, boot, row groups, column types and footer agreement, key value metadata |
 | History | Chart, range, chips of the primary metrics, archive summary, mood in words, Current and Earlier thing chips when a sensor has more than one identity, in the History of the whole phone on iOS and in the browser the own name of each sensor, else its board, with Earlier on an identity a saved sensor had before and the start of the Thing ID where names are the same, with the selected chip in view | Chips of every metric with data, WHO wording and step names, flagged rows with their reasons, scale sources | Thing ID on chips, UTC span of the archive, Developer source card |
 | Debug | Not reachable | Not reachable | Whole screen (pops itself when the level drops) |
@@ -199,12 +197,12 @@ in `ui/strings/repeated-values.txt`, which may only shrink.
 
 | Screen | Behind the info button |
 | --- | --- |
-| Devices | How to connect, the pairing code, the privacy note. Collect from all |
-| Today | Right now (NowCast or live, its averaging line, mood cues), Smart Sync, Clock at Developer (automatic UTC) |
-| Device | Auto-sync and wake when nearby, Wi-Fi (passphrase storage), Sync over Wi-Fi at Developer (token, local network), pairing modes, paired phones, sensor sticker |
+| Devices | How to connect, the pairing code, the privacy note. Sync all |
+| Today | Right now (NowCast or live, its averaging line, mood cues), Sync, Clock at Developer (automatic UTC) |
+| Device | Sync by itself and wake when nearby, Wi-Fi (passphrase storage), Sync over Wi-Fi at Developer (token, local network), pairing modes, paired phones, sensor sticker |
 | Files | Chart by file legend (Android, from Detailed) |
 | History | Valid readings, coverage, earlier things |
-| Settings | What a detail level changes, Smart Sync never rewrites files |
+| Settings | What a detail level changes, Sync never rewrites files |
 
 ### Theme
 
@@ -274,9 +272,9 @@ iOS has no Local Network status API (TN3179), so it stays unknown until the brow
 
 | Permission | Android trigger | iOS trigger | Without it |
 | --- | --- | --- | --- |
-| Bluetooth (`BLUETOOTH_SCAN` neverForLocation, `BLUETOOTH_CONNECT`; iOS Core Bluetooth) | Scan, Collect from all, Reconnect, Reconnect over Bluetooth. Turning the adapter on uses the system dialog from the same tap. Opening a sensor never asks, it opens on its archive and connects only over a ready link (#147). Once held, Devices scans while visible | My devices Scan or Collect from all tap, and Reconnect on a sensor page or in Device settings. With existing access it also scans on tab entry. First access creates `CBCentralManager` | Archive views (History, Files) still open. A sensor opens without a link until Reconnect |
+| Bluetooth (`BLUETOOTH_SCAN` neverForLocation, `BLUETOOTH_CONNECT`; iOS Core Bluetooth) | Scan, Sync all, Reconnect, Reconnect over Bluetooth. Turning the adapter on uses the system dialog from the same tap. Opening a sensor never asks, it opens on its archive and connects only over a ready link (#147). Once held, Devices scans while visible | My devices Scan or Sync all tap, and Reconnect on a sensor page or in Device settings. With existing access it also scans on tab entry. First access creates `CBCentralManager` | Archive views (History, Files) still open. A sensor opens without a link until Reconnect |
 | Local network (`ACCESS_LOCAL_NETWORK`, API 37+; iOS Local Network) | My devices Scan tap, and Allow local network or the Sync over Wi-Fi switch on the Developer card. Setup, the token and background runs never ask. Discovery runs only once held | My devices Scan or an automatic scan with existing Bluetooth access starts `NWBrowser`; Allow local network on the Developer Sync over Wi-Fi card also starts a browse | Bluetooth sync works. The token fetch still runs |
-| Notifications (`POST_NOTIFICATIONS`, API 33+) | Sync now, Sync all, file sync, Collect from all, Auto-sync on, Set up wake when nearby. Asked once per screen | Auto-sync on, only while iOS has never asked | The sync runs, its notification is hidden |
+| Notifications (`POST_NOTIFICATIONS`, API 33+) | Sync, file sync, Sync all sensors, Sync by itself on, Set up wake when nearby. Asked once per screen | Auto-sync on, only while iOS has never asked | The sync runs, its notification is hidden |
 | Camera (iOS only, AVFoundation video) | Not requested. Google Code Scanner runs in Play services with no camera permission | Scan on the sensor sticker card in Device settings, straight to the system prompt with no rationale. A later tap after a denial offers Settings. Restricted gets a note only | Typing the sticker always works |
 | Location (`ACCESS_COARSE_LOCATION` only, never fine) | Discover **Near me** only moves the map. The **Use phone location** button of the area map (setup Location and Device settings) obtains a one-shot fix, converts it to a resolution 8 cell and moves the map there. With no cell chosen yet that cell is drafted. A tap on a cell picks it, and **Save** sends only that cell and the country, which is filled offline when empty. No exact fix is stored or sent | Same explicit taps, When In Use with reduced accuracy | The map opens on the last area or the time zone region |
 
@@ -328,7 +326,7 @@ palette `sensing`. `BrandTokensTest` pins every value and checks text contrast o
   Icons are `AppIcons`, the Material vectors the apps use, vendored node for node so neither app
   ships `material-icons-extended`.
 - **Floating controls.** Anything over the map or a list uses `FloatingSurface`,
-  `FloatingIconButton` or `FloatingTextButton` (the Scan and Sync all actions) and the
+  `FloatingIconButton` or `FloatingTextButton` (the Scan and Sync actions) and the
   `FloatingControl` shapes and tint (curved cards, Signal blue only for the selection or the one
   primary action, `primary = true`). Chips over a map take `FloatingControl.chipColors(overContent = true)`.
   A search over a map is `PlaceSearchField`, compact until tapped.
@@ -349,7 +347,7 @@ palette `sensing`. `BrandTokensTest` pins every value and checks text contrast o
   WHO thresholds, step colours and chart scales retain their scientific meaning. An image beside
   a label that already explains its state is decorative (`contentDescription = null`).
   Today uses one prominent portrait, 176 dp or 136 dp on narrow screens. Its head, crest and
-  wing gesture extend above a smaller white backplate. The daily average and Smart Sync cards
+  wing gesture extend above a smaller white backplate. The daily average and Sync cards
   add their own values or state without repeating the character or the live mood label.
 
 | Situation | Peacock expression |
@@ -393,7 +391,7 @@ flips once when a reading goes stale.
 | Screen | Behaviour | Data path |
 | --- | --- | --- |
 | **Discover** | Public H3 map. Simple speaks in moods (mood legend, mood strip of areas, mood cell sheet). Detailed and Developer show the steps of the scale, WHO for PM2.5 and PM10. The scale is the published one, or the one the app ships when the Collection does not list the column. A property without a scale is drawn neutral at every level, with no mood ([Scales in the feed](devices-and-discovery.md#scales-in-the-feed)). PM2.5 is labelled PM2.5 raw, because the feed's pre-aggregated means carry no humidity to correct with. The one feed is OpenAQ, read only with Show public sensors on. The data credit at the bottom says "OpenAQ, data to 8 Oct", or "OpenAQ, data to 8 Oct, cached 2 h ago" when it shows the kept index offline. The sheet starts with "Your sensors", and a tap opens the sensor. It has no 1h window, and a failed read with nothing kept shows Retry. With the switch off the sheet says so and offers a button that turns it on. The info of the credit and the legend lists each source with its date. Own pins are local only, and each "Your sensors" row shows the newest local reading with Live while linked, else its age. Simple reads that value from the rows that passed the stored checks (#91). Detailed and Developer show it as measured, with one flag line and an info icon when its quarter had flagged rows. A cell sheet says "Includes your sensor" only for a feed that folds in shared sensors once that sensor has uploaded. A moving sensor's pin says how old its place is, as in "12 min ago" (#263, `device-location.md`). See `devices-and-discovery.md` | `DiscoverController` over `OpenAqAggregatesFeed`, following `showPublicSensors` from settings on both apps. `observeOwnStatus` over the history tiers, the links and `ArchiveIndex.observeUploadedThings` |
-| **Devices** (Home) | Scans for service UUID `255f595e-0001-…`, lists each board by the name the person gave it, else by its advertised name (`OS-xxxx` today), with RSSI + bond state, remembers known devices. Active controller rows show per-device connection/progress and open that controller. A sensor whose connection failed has no link, so it stands with the nearby or known sensors and its row says that it could not connect, or why when its identity was refused. Each known device's card shows what the **phone archive** holds (files, last sync, last UTC day with valid readings of the thing's main metric as average + coverage by the average decimals rule ([history-pipeline.md](history-pipeline.md)) in the owner's units, from `LatestDays`, with a mood when that metric has a WHO scale and the step name of any other scale, PM2.5 corrected when that day has corrected buckets, else PM2.5 raw), no link needed. ≥ 2 known devices → **Collect from all N devices** (one worker pass, LAN if discovered + token else bond, up to two concurrent devices, missing files only; each already-owned device is skipped). One shared screen for both apps (`:feature:devices`, `MyDevicesScreen` over `DevicesController`). It merges nearby, known and Wi-Fi sensors into one list. Opening a sensor never asks for Bluetooth. It opens on the phone archive and connects only when Bluetooth is allowed and on, or over Wi-Fi when it has a link, and Reconnect in the thing header asks (#147). The Scan button floats at the end below the list, and the list stops above it, so no row is ever under it, at rest or scrolled, at any font size (#146). Existing access allows discovery while My devices is visible; Scan starts both searches and asks for missing Bluetooth and Local Network access from that tap. Either radio can still show results when the other is unavailable. A Wi-Fi result without a saved token first needs Bluetooth enrollment. Android collects in its worker. iOS collects one sensor at a time while the app is open. iOS cards show the same day line from its archive tiers. iOS link rows show connecting, connected and reconnecting (a dropped link under a run, or a paused Wi-Fi run). A lost bond shows as a failed connection on the nearby or known row, and a pairing the owner cancelled shows no message there. iOS also shows the Auto-sync mark. iOS has no pairing phase. | Ports `KnownDeviceStore`, `DeviceRadio`, `CollectAllPort`. Android `ScanViewModel` over `BleScanner`, `KnownDeviceDao`, `metric_bucket` DAY tier, `AutoSyncScheduler.collectAll`. iOS `DevicesBridge` over `CompanionState`, saved known records, `LanCredentials.list`, the Room index and `LatestDays.observe` over the archive tiers |
+| **Devices** (Home) | Scans for service UUID `255f595e-0001-…`, lists each board by the name the person gave it, else by its advertised name (`OS-xxxx` today), with RSSI + bond state, remembers known devices. Active controller rows show per-device connection/progress and open that controller. A sensor whose connection failed has no link, so it stands with the nearby or known sensors and its row says that it could not connect, or why when its identity was refused. Each known device's card shows what the **phone archive** holds (files, last sync, last UTC day with valid readings of the thing's main metric as average + coverage by the average decimals rule ([history-pipeline.md](history-pipeline.md)) in the owner's units, from `LatestDays`, with a mood when that metric has a WHO scale and the step name of any other scale, PM2.5 corrected when that day has corrected buckets, else PM2.5 raw), no link needed. ≥ 2 known devices → **Sync all N devices** (one worker pass, LAN if discovered + token else bond, up to two concurrent devices, missing files only; each already-owned device is skipped). One shared screen for both apps (`:feature:devices`, `MyDevicesScreen` over `DevicesController`). It merges nearby, known and Wi-Fi sensors into one list. Opening a sensor never asks for Bluetooth. It opens on the phone archive and connects only when Bluetooth is allowed and on, or over Wi-Fi when it has a link, and Reconnect in the thing header asks (#147). The Scan button floats at the end below the list, and the list stops above it, so no row is ever under it, at rest or scrolled, at any font size (#146). Existing access allows discovery while My devices is visible; Scan starts both searches and asks for missing Bluetooth and Local Network access from that tap. Either radio can still show results when the other is unavailable. A Wi-Fi result without a saved token first needs Bluetooth enrollment. Android collects in its worker. iOS collects one sensor at a time while the app is open. iOS cards show the same day line from its archive tiers. iOS link rows show connecting, connected and reconnecting (a dropped link under a run, or a paused Wi-Fi run). A lost bond shows as a failed connection on the nearby or known row, and a pairing the owner cancelled shows no message there. iOS also shows the Auto-sync mark. iOS has no pairing phase. | Ports `KnownDeviceStore`, `DeviceRadio`, `CollectAllPort`. Android `ScanViewModel` over `BleScanner`, `KnownDeviceDao`, `metric_bucket` DAY tier, `AutoSyncScheduler.collectAll`. iOS `DevicesBridge` over `CompanionState`, saved known records, `LanCredentials.list`, the Room index and `LatestDays.observe` over the archive tiers |
 | **Today** | The Station page of one sensor, live values, today so far and sync. See [Today page](#today-page) | Port `TodaySource`. Android `TodayViewModel` over `DeviceFacade`, `live`/`status` pushes, `DeviceCapabilities.reading(live)` + `NowReading.of(reading, nowCast, liveFlags)`, `HistoryRepository` for Today so far and the NowCast. iOS `CompanionTodaySource` over `CompanionState`, `IosArchive` and `BluetoothCompanion.command` |
 | **History** | Day, Week, Month or Year of one logger from the phone archive. See [History page](#history-page) | `HistoryController` → `HistoryWindow` → `HistorySeriesReader.observe` → rows (Day) or tiers (Week/Month/Year); `Columns.rebinHours/rebinLocalDays/rebinLocalWeeks`. See [history-pipeline.md](history-pipeline.md#shared-screen-featurehistory-18) |
 | **Files › Chart by file** | Android only, from Detailed. See [Files page](#files-page) | `HistoryRepository.fileSummaries` → `FileSummary`, chips from `fileChartMetrics` |
@@ -433,7 +431,7 @@ The Station page of one sensor, shared by both apps.
 1. Hero.
 2. Today so far.
 3. Temperature and humidity, on boards that measure ambient air.
-4. Smart Sync.
+4. Sync.
 5. Clock, read only, at Developer only. No other level shows a clock state.
 6. From Detailed, PM10 and PM1, particle counts, other measured columns, **Other sensors**, board,
    storage and device. **Finalize buffered rows** is a button in the storage card, needs a link and asks
@@ -487,12 +485,18 @@ The Station page of one sensor, shared by both apps.
   its first primary column. The card names the metric it averages. Without a set clock it says that no timed readings are there yet and that the
   phone sets the clock. The average is the largest text. Below it, small, stands how much of the day so far has readings. Detailed adds the readings since midnight.
 - **Smart Sync** checks clock quality, synchronizes UTC by itself, downloads and verifies missing files.
+  Its card is called **Sync**, and one line says how the files stand (`syncMood`): "12 new files" or "All files are on this phone" when the last file list says so (`ManifestState.newFiles`),
+  else when the last file came. "All files are on this phone" shows for 15 minutes after a whole list with nothing left, or after a run over
+  the whole sensor that left no file out (`allFilesHere`). Later the line says when the last file came, as the sensor goes on writing.
+  iOS reads no list for Today, so there only such a run says it. Files that a person added by hand do not count as a sync.
+  When the sensor is away it says when the last file came and that new ones come when it is connected. The
+  button shows only when it can start something, quiet while nothing is known to be missing.
   When readings cannot be placed in time, Simple says "Some readings have no time yet" and Detailed gives
   their count. When all have a place, Detailed gives the count of those placed by an estimate, if any.
   The bar uses the byte total of the run, over Bluetooth and Wi-Fi on both phones, and moves without one
   only until the total is known. Stop shows for a run started here, not for one held in the background.
   Android reads the file list after each connect, and the list holds the link. Until it ends or fails the card says
-  "Reading the file list…" with a moving bar, and Sync now and Finalize are off. A running sync shows the same
+  "Reading the file list…" with a moving bar, and Sync and Finalize are off. A running sync shows the same
   words and bar until its total is known, with Stop, and then its count. This is one rule in common code
   (`readsFileList`), which the sync card of Files and the row of an open link on My devices use too. A list with
   no files ends as caught up. iOS reads no list for Today. A sync tapped there while Files reads its list starts
@@ -595,21 +599,21 @@ needs no link.
   of that sensor. On iOS the Files button on My devices lists the whole phone archive.
 - A file is not synced, partial, syncing, synced (verified), removed from phone, mismatch or an invalid name.
   A `data_` file without a slot name is not shown and not synced.
-- **Sync all** shows on a ready link while files are missing, and downloads them with progress per file and
-  overall. **Stop** takes its place during a run. Until the total is known the card shows no count.
+- **Sync** shows on a ready link while files are missing, at Simple always when nothing runs, as there is no Refresh, and downloads them with progress per file and
+  overall. The progress card goes after a run without failures, as the page then says that all files are on this phone. **Stop** takes its place during a run. Until the total is known the card shows no count.
 - A file the user removed in Settings is not downloaded again and counts as done.
-- A new `LIST` runs by hand, after connecting and after a sync, on Android only when a listed file is still missing
+- A new `LIST` runs by hand from Detailed, after connecting and after a sync, on Android only when a listed file is still missing
   ([sync-engine.md](sync-engine.md#ui-progress-and-terminal-state)). The last listing stays on screen meanwhile
   and after a failure. The red card with **Try again** shows only when there is no listing yet. The words
   are plain, and the technical reason shows at Developer only.
 - Rows have no tap of their own. Each action is a 48 dp button that names the file. **Share** shows when the
-  file is synced, and **Metrics** too from Detailed. **Sync** shows for a file that is not synced, partial or
-  a mismatch, while the link is ready and no sync runs.
+  file is synced, and **Metrics** too from Detailed. **Sync** shows from Detailed for a file that is not synced,
+  partial or a mismatch, while the link is ready and no sync runs.
 - Share and Metrics resolve the exact file by thing and name. A file without a known owner is refused, never
   taken from another sensor.
 - Byte counts read KB, MB and GB in steps of 1024 (`byteSize` in `:core:units`), rounded before the unit is
   chosen.
-- Auto-sync is only in Device settings.
+- Sync by itself is only in Device settings, and Disconnect in the headers of the Station page and Device settings.
 
 **Chart by file** is on Android only and from Detailed only. It is off until its switch is turned on. It has one
 column per synced file in file order, not time, so a file of three rows is as visible as a full one. Files
@@ -722,7 +726,7 @@ shows only after a change, and an empty field brings back the name of the sensor
 
 **Cards**
 
-- **Auto-sync** is a switch per sensor. On Android it also has the line about waking when nearby at every level,
+- **Sync by itself** (Auto-sync in code and in the other docs) is a switch per sensor. On Android it also has the line about waking when nearby at every level,
   with *Set up wake when nearby* (one system dialog, a Bluetooth session is dropped for it and restored) and
   *Turn off*. The Bluetooth line is from Detailed and the Wi-Fi token line at Developer.
 - **Location and site** has Fixed or Moving where the firmware reports it, at Simple only on a board that has a receiver or is set to Moving, the area, and the country, filled

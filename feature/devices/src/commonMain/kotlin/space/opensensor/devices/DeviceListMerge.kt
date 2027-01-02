@@ -1,5 +1,6 @@
 package space.opensensor.devices
 
+import space.opensensor.data.protocol.Advertisement
 import space.opensensor.settings.nicknameOf
 
 /**
@@ -55,6 +56,7 @@ object DeviceListMerge {
                 lastSeenMs = k?.lastSeenMs,
                 archive = k?.thing?.let(archive::get),
                 needsSetup = n.id.lowercase() in setup,
+                setUp = n.id.lowercase() !in setup && n.advertFlags?.let { it and Advertisement.FLAG_SETUP == 0 } == true,
                 wifiName = if (name == null) wifiName(k?.thing) else null,
                 failed = n.id.lowercase() in failed,
                 failure = failed[n.id.lowercase()],
@@ -84,12 +86,14 @@ object DeviceListMerge {
             }
         val knownThings = known.mapNotNull { it.thing }.toSet()
         val wifiOnly = wifi.filter { it.thing == null || it.thing !in knownThings }.distinctBy { it.name }.sortedBy { it.name }
+        val linked = active.filter { it.phase != LinkPhase.FAILED }.mapTo(HashSet()) { it.id.lowercase() }
         return DeviceList(
             active = active.filter { it.phase != LinkPhase.FAILED }.distinctBy { it.id }.map { it.copy(nickname = nicknames.nicknameOf(it.id)) },
             nearby = nearbyRows,
             known = knownRows,
             wifiOnly = wifiOnly,
             knownCount = known.distinctBy { it.id }.size,
+            syncCount = known.distinctBy { it.id }.count { it.id.lowercase() !in linked },
         )
     }
 }

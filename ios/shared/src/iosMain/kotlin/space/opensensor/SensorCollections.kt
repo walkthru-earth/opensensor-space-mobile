@@ -313,20 +313,20 @@ class SensorCollections internal constructor(
     }
 
     private fun resultOf(terminal: CollectionState, request: Request): SyncResult = when (terminal) {
-        is CollectionState.Done -> resultOf(terminal.summary)
+        is CollectionState.Done -> resultOf(terminal.summary, whole = request.onlyName == null)
         // The shared reason, so a stop by the OS reads INTERRUPTED and one by the user or app STOPPED.
         is CollectionState.Stopped -> partialResult(SyncEnd.STOPPED, request.listed, request.outcomes, terminal.endReason() ?: SyncEndReason.STOPPED)
         is CollectionState.Failed -> partialResult(terminal.failure.syncEnd(), request.listed, request.outcomes, terminal.failure.endReason())
         else -> partialResult(SyncEnd.FAILED, request.listed, request.outcomes)
     }
 
-    private fun resultOf(summary: CollectionSummary): SyncResult {
+    private fun resultOf(summary: CollectionSummary, whole: Boolean): SyncResult {
         val end = when {
             summary.complete -> SyncEnd.COMPLETE
             summary.notSaved.any { it.problem == FileProblem.STORAGE } -> SyncEnd.STORAGE_FAILED
             else -> SyncEnd.FILES_NOT_SAVED
         }
-        return SyncResult(end, summary.files, summary.newFiles, summary.notSaved.size, summary.notSaved)
+        return SyncResult(end, summary.files, summary.newFiles, summary.notSaved.size, summary.notSaved, whole = whole)
     }
 
     private inline fun <T> locked(block: () -> T): T {

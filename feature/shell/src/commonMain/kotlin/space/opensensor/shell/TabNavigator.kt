@@ -53,10 +53,15 @@ class TabNavigator(
         if (target == tab) popToRoot(target) else writeTab(target)
     }
 
-    /** Opens the My devices root, for "Add your sensor" and when a device screen closes its session. */
+    /** Opens the My devices root, which searches for sensors, and when a sensor page closes its session. */
     fun toMyDevicesRoot() {
         popToRoot(TopTab.MY_DEVICES)
         writeTab(TopTab.MY_DEVICES)
+    }
+
+    /** "Add your sensor" on the page [from] opens the list of sensors. Only while it is on top, like [open]. */
+    fun addSensor(from: AppKey) {
+        if (top == from) toMyDevicesRoot()
     }
 
     /** A sensor's page [from] closes its session and returns to the My devices root. Only while it is on top, like [open]. */
@@ -65,24 +70,12 @@ class TabNavigator(
     }
 
     /**
-     * The Add sensor wizard over the My devices root, from Discover, or from a new sensor tapped on My
-     * devices ([pick]). Only while the page [from] is on top, so a second tap opens no second wizard.
+     * The Add sensor wizard over the My devices root, for a new sensor tapped there ([pick]) or for a known one that
+     * asks for setup ([resume], #272). Only while that root is on top, so a second tap opens no second wizard.
      */
-    fun openSetup(from: AppKey, resume: String? = null, pick: String? = null, pickName: String? = null, offer: Boolean = false) {
-        if (top != from) return
-        toMyDevicesRoot()
-        push(SetupKey(resume, pick, pickName, offer, newOpening()))
-    }
-
-    /**
-     * The wizard for a sensor that asks for setup (#272), by itself ([auto]) or from Finish setup.
-     * It acts only while the My devices root is on top, so a request sent as that screen fades out
-     * cannot replace a wizard already open. An [auto] open only offers the sensor on Find, so nothing
-     * connects before the owner's tap. A tap on Finish setup resumes a [known] sensor at Location.
-     */
-    fun finishSetup(id: String, name: String?, known: Boolean, auto: Boolean = false) {
-        if (tab != TopTab.MY_DEVICES || top != TopTab.MY_DEVICES.root) return
-        if (known && !auto) openSetup(ScanKey, resume = id) else openSetup(ScanKey, pick = id, pickName = name, offer = true)
+    fun openSetup(resume: String? = null, pick: String? = null, pickName: String? = null) {
+        if (top != ScanKey) return
+        push(SetupKey(resume, pick, pickName, newOpening()))
     }
 
     /** The wizard [from] ends at the page of the sensor [address], which takes its place, so Back never returns to it. */

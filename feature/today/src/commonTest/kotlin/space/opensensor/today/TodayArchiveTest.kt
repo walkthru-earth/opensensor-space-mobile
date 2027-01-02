@@ -32,7 +32,7 @@ class TodayArchiveTest {
                 record("e", rows = 50, purpose = "benchmark"),
             ),
         )
-        assertEquals(TodayArchive(files = 3, estimatedRows = 20, unplacedRows = 30), summary)
+        assertEquals(TodayArchive(files = 3, estimatedRows = 20, unplacedRows = 30, lastSyncedMs = 0), summary)
     }
 
     @Test

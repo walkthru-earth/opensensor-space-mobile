@@ -12,7 +12,6 @@ import space.opensensor.data.protocol.DeviceConfig
 import space.opensensor.data.protocol.SetupAck
 import space.opensensor.data.sync.PlanStepKind
 import space.opensensor.data.sync.SetupPlan
-import space.opensensor.data.sync.ThingSetupWatch
 import space.opensensor.model.ConfigApplies
 import space.opensensor.model.ConfigKeySpec
 import space.opensensor.model.ConfigKeyType
@@ -33,19 +32,15 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 internal class FakePort : SetupPort {
-    override val nearby = MutableStateFlow(listOf(SetupCandidate("AA", "OS-1", added = false), SetupCandidate("BB", "OS-2", added = true)))
     val links = mutableMapOf<String, MutableStateFlow<SetupLink>>()
     val calls = mutableListOf<String>()
     val nicknames = mutableMapOf<String, String?>()
     var full = false
-    var finding = false
-
-    override fun startFind() { finding = true; calls += "startFind" }
-    override fun stopFind() { finding = false; calls += "stopFind" }
 
     /** The names given to a connection, which the phone may save over the one it has. */
     val offeredNames = mutableListOf<Pair<String, String?>>()
     override fun connect(id: String, name: String?) { calls += "connect $id"; offeredNames += id to name }
+    override fun stop(id: String) { calls += "stop $id" }
     override fun link(id: String): Flow<SetupLink> = links.getOrPut(id) { MutableStateFlow(SetupLink.Connecting) }
     val savedNames = MutableStateFlow(emptyMap<String, String>())
     override fun savedName(id: String): Flow<String?> = savedNames.map { it[id] }
@@ -89,13 +84,14 @@ class SetupControllerTest {
     private val name = StepId.NAME
     private val location = StepId.LOCATION
 
-    private fun TestScope.controller(port: FakePort, resume: String? = null) =
-        SetupController(backgroundScope, port, resumeId = resume).also { testScheduler.runCurrent() }
+    private val aa = SetupCandidate("AA", "OS-1")
+
+    /** A run for [pick], tapped on My devices, or for the known sensor [resume]. */
+    private fun TestScope.controller(port: FakePort, resume: String? = null, pick: SetupCandidate? = aa) =
+        SetupController(backgroundScope, port, resumeId = resume, pick = pick.takeIf { resume == null }).also { testScheduler.runCurrent() }
 
     private fun TestScope.paired(port: FakePort): SetupController {
         val c = controller(port)
-        c.find()
-        c.choose(port.nearby.value.first())
         port.ready("AA")
         testScheduler.runCurrent()
         return c
@@ -119,7 +115,6 @@ class SetupControllerTest {
         val c = paired(port)
         assertEquals(SetupPage.Loading, c.at)
         assertTrue(c.state.value.paired)
-        assertFalse(port.finding)
         assertFalse(c.state.value.canAdvance)
         c.onPlan(null, DetailLevel.SIMPLE)
         assertEquals(SetupPage.Loading, c.at, "no plan before page 1 is read")
@@ -188,17 +183,6 @@ class SetupControllerTest {
         assertEquals(Res.string.setup_leave_body, leaveText(null))
         assertEquals(Res.string.setup_leave_body_again, leaveText(Plans.plan()))
         assertEquals(Res.string.setup_leave_body_settings, leaveText(Plans.plan(page = Plans.page(cell = Plans.CELL, setupV = Plans.BOARD_V, ack = 0b0011))))
-    }
-
-    @Test
-    fun goingBackFromAddSensorOpensNoSecondOne() = runTest(UnconfinedTestDispatcher()) {
-        val watch = ThingSetupWatch()
-        val c = SetupController(backgroundScope, FakePort(), shown = watch::shown)
-        // The app was in the background while the page showed, which starts a new session.
-        watch.endSession(5)
-        c.requestClose()
-        assertTrue(c.state.value.closed)
-        assertFalse(watch.claimAutoOpen("CC"), "My devices opens Add sensor again by itself")
     }
 
     @Test
@@ -576,60 +560,74 @@ class SetupControllerTest {
     }
 
     @Test
+    fun backFromAWrongTapEndsItsConnection() = runTest(UnconfinedTestDispatcher()) {
+        val port = FakePort()
+        controller(port).back()
+        assertEquals(listOf("connect AA", "stop AA"), port.calls)
+        // Nothing runs any more after a failure, and a sensor that is added stays connected.
+        val failed = FakePort()
+        controller(failed).also { failed.links.getValue("AA").value = SetupLink.Unreachable }.back()
+        val added = FakePort()
+        paired(added).finish()
+        val known = FakePort()
+        controller(known, resume = "AA").finish()
+        for (other in listOf(failed, added, known)) assertEquals(listOf("connect AA"), other.calls)
+    }
+
+    @Test
+    fun aPageWithNoSensorClosesAtOnce() = runTest(UnconfinedTestDispatcher()) {
+        // An older app could save its Find page, and that page does not exist any more.
+        val port = FakePort()
+        assertTrue(controller(port, pick = null).state.value.closed)
+        assertEquals(emptyList(), port.calls)
+    }
+
+    @Test
+    fun tryAgainDoesNothingWithoutAFailure() = runTest(UnconfinedTestDispatcher()) {
+        val port = FakePort()
+        val c = controller(port)
+        c.retry()
+        assertEquals(1, port.calls.count { it == "connect AA" }, "it still connects")
+        port.ready("AA")
+        c.retry()
+        assertEquals(SetupPage.Loading, c.at)
+        assertEquals(1, port.calls.count { it == "connect AA" })
+    }
+
+    @Test
     fun oldFirmwareFailsWithUpdateFirmware() = runTest(UnconfinedTestDispatcher()) {
         val port = FakePort()
         val c = controller(port)
-        c.choose(port.nearby.value.first())
         port.ready("AA", protocol = 2)
         assertEquals(SetupFailure.UPDATE_FIRMWARE, c.state.value.failure)
-        assertEquals(SetupPage.Find, c.at)
+        assertEquals(SetupPage.Connect, c.at)
     }
 
     @Test
     fun wrongPinAndCancelShowOneMessage() = runTest(UnconfinedTestDispatcher()) {
         val port = FakePort()
         val c = controller(port)
-        c.choose(port.nearby.value.first())
         port.links.getValue("AA").value = SetupLink.PairingRefused
         assertEquals(SetupFailure.PAIRING, c.state.value.failure)
         assertFalse(c.state.value.pairing)
+        port.links.getValue("AA").value = SetupLink.Connecting
         c.retry()
         assertNull(c.state.value.failure)
-        assertNull(c.state.value.selected)
-        c.choose(port.nearby.value.first())
+        assertEquals(aa, c.state.value.selected, "it connects the same sensor again")
+        assertTrue(c.state.value.pairing)
+        assertEquals(2, port.calls.count { it == "connect AA" })
         port.links.getValue("AA").value = SetupLink.Unreachable
         assertEquals(SetupFailure.UNREACHABLE, c.state.value.failure)
+        port.links.getValue("AA").value = SetupLink.Connecting
         c.retry()
-        c.choose(port.nearby.value.first())
         port.links.getValue("AA").value = SetupLink.PairingTimedOut
         assertEquals(SetupFailure.PAIRING_TIME, c.state.value.failure, "the PIN came too late, which the person can change")
     }
 
     @Test
-    fun aPickedSensorIsListedOnFindWhileItPairs() = runTest(UnconfinedTestDispatcher()) {
-        // Android's wizard scans on its own, so a sensor picked on My devices is not heard yet.
-        val port = FakePort()
-        port.nearby.value = emptyList()
-        val pick = SetupCandidate("CC", "OS-3", added = false)
-        val c = SetupController(backgroundScope, port, pick = pick)
-        assertEquals(listOf(pick), c.state.value.candidates)
-        assertEquals(pick, c.state.value.selected)
-        assertTrue(c.state.value.pairing)
-        // A scan that hears it lists it once, and a failure leaves it on Find to tap again.
-        port.nearby.value = listOf(SetupCandidate("cc", "OS-3", added = false), SetupCandidate("AA", "OS-1", added = false))
-        assertEquals(listOf("cc", "AA"), c.state.value.candidates.map { it.id })
-        // The scanned row with the id in lower case still reads as the one pairing.
-        assertEquals(listOf(true, false), c.state.value.candidates.map { c.state.value.pairingWith(it) })
-        port.nearby.value = emptyList()
-        port.links.getValue("CC").value = SetupLink.Unreachable
-        c.retry()
-        assertEquals(listOf(pick), c.state.value.candidates)
-    }
-
-    @Test
     fun aNewSensorPickedOnMyDevicesPairsAtOnce() = runTest(UnconfinedTestDispatcher()) {
         val port = FakePort()
-        val c = SetupController(backgroundScope, port, pick = SetupCandidate("AA", "OS-1", added = false))
+        val c = SetupController(backgroundScope, port, pick = aa)
         assertTrue("connect AA" in port.calls)
         assertTrue(c.state.value.pairing)
         port.ready("AA")
@@ -638,145 +636,10 @@ class SetupControllerTest {
     }
 
     @Test
-    fun aSensorAskingForSetupIsOfferedOnFindNotPaired() = runTest(UnconfinedTestDispatcher()) {
-        val port = FakePort()
-        port.nearby.value = emptyList()
-        val opened = mutableListOf<String>()
-        val offer = SetupCandidate("CC", "OS-3", added = false)
-        val c = SetupController(backgroundScope, port, pick = offer, offer = true, opened = { opened += it })
-        assertEquals(SetupPage.Find, c.at)
-        assertEquals(listOf(offer), c.state.value.candidates)
-        assertFalse(port.calls.any { it.startsWith("connect") }, "pairing stays the owner's tap")
-        assertEquals(listOf("CC"), opened)
-
-        // The scan on Find hears others, the offer stays first, and once heard it is listed once.
-        port.nearby.value = listOf(SetupCandidate("AA", "OS-1", added = false))
-        assertEquals(listOf("CC", "AA"), c.state.value.candidates.map { it.id })
-        port.nearby.value = listOf(SetupCandidate("AA", "OS-1", added = false), SetupCandidate("cc", "OS-3", added = false))
-        assertEquals(listOf("AA", "cc"), c.state.value.candidates.map { it.id })
-
-        c.choose(c.state.value.candidates.last())
-        assertTrue("connect cc" in port.calls)
-        assertEquals(listOf("CC", "cc"), opened)
-    }
-
-    @Test
-    fun anAutomaticOpenOfAnAddedSensorMakesNoConnectCallBeforeTheTap() = runTest(UnconfinedTestDispatcher()) {
-        // The shell opens it as an offer (TabNavigator.finishSetup with auto), never as a resume.
-        val port = FakePort()
-        val c = SetupController(backgroundScope, port, pick = SetupCandidate("BB", "OS-2", added = false), offer = true)
-        c.find()
-        assertEquals(SetupPage.Find, c.at)
-        assertFalse(c.state.value.paired)
-        assertTrue(port.calls.none { it.startsWith("connect") }, "the open alone never connects")
-
-        c.choose(c.state.value.candidates.single { it.id == "BB" })
-        assertEquals(listOf("connect BB"), port.calls.filter { it.startsWith("connect") })
-        port.ready("BB")
-        assertEquals(SetupPage.Loading, c.at)
-    }
-
-    @Test
-    fun everyRunTellsTheWatchItOpened() = runTest(UnconfinedTestDispatcher()) {
-        val opened = mutableListOf<String>()
-        SetupController(backgroundScope, FakePort(), resumeId = "BB", opened = { opened += it })
-        SetupController(backgroundScope, FakePort(), pick = SetupCandidate("AA", "OS-1", added = false), opened = { opened += it })
-        val port = FakePort()
-        val c = SetupController(backgroundScope, port, opened = { opened += it })
-        assertEquals(listOf("BB", "AA"), opened)
-        c.choose(port.nearby.value[1])
-        assertEquals(listOf("BB", "AA", "BB"), opened)
-        // Closing counts again, as the foreground session may have ended while the wizard showed.
-        c.finish()
-        assertEquals(listOf("BB", "AA", "BB", "BB"), opened)
-    }
-
-    /** What a run told the shared setup watch about the list of dismissed sensors. */
-    private class Told {
-        val closed = mutableListOf<String>()
-        val added = mutableListOf<String>()
-    }
-
-    private fun TestScope.wizard(port: FakePort, told: Told, pick: SetupCandidate? = null, offer: Boolean = false, resume: String? = null) =
-        SetupController(backgroundScope, port, resumeId = resume, pick = pick, offer = offer, offerClosed = { told.closed += it }, added = { told.added += it })
-
-    private val cc = SetupCandidate("CC", "OS-3", added = false)
-
-    @Test
-    fun closingASheetThatOpenedByItselfDismissesItsSensor() = runTest(UnconfinedTestDispatcher()) {
-        val told = Told()
-        wizard(FakePort(), told, pick = cc, offer = true).requestClose()
-        assertEquals(listOf("CC"), told.closed)
-
-        // A pairing that failed added nothing, and another sensor added from the same sheet is not the offered one.
-        val port = FakePort()
-        val failed = wizard(port, told, pick = cc, offer = true)
-        failed.choose(cc)
-        port.links.getValue("CC").value = SetupLink.Unreachable
-        failed.requestClose()
-        assertEquals(listOf("CC", "CC"), told.closed)
-        val other = wizard(port, told, pick = cc, offer = true)
-        other.choose(port.nearby.value.first())
-        port.ready("AA")
-        other.finish()
-        assertEquals(listOf("CC", "CC", "CC"), told.closed)
-        assertEquals(listOf("AA"), told.added)
-    }
-
-    @Test
-    fun aSensorAddedFromTheSheetThatOpenedByItselfIsNotDismissed() = runTest(UnconfinedTestDispatcher()) {
-        val told = Told()
-        val port = FakePort()
-        val c = wizard(port, told, pick = cc, offer = true)
-        c.choose(SetupCandidate("cc", "OS-3", added = false))
-        port.ready("cc")
-        assertEquals(listOf("cc"), told.added)
-        c.finish()
-        assertTrue(told.closed.isEmpty())
-    }
-
-    @Test
-    fun closingWhileTheNicknameIsReadDoesNotDismissTheSensorJustPaired() = runTest(UnconfinedTestDispatcher()) {
-        val told = Told()
-        val port = FakePort().apply { naming = CompletableDeferred() }
-        val c = wizard(port, told, pick = cc, offer = true)
-        c.choose(SetupCandidate("cc", "OS-3", added = false))
-        port.ready("cc")
-        assertEquals(listOf("cc"), told.added)
-        c.requestClose()
-        assertTrue(c.state.value.closed)
-        assertTrue(told.closed.isEmpty())
-
-        // Another sensor paired in that moment is still not the offered one.
-        val other = wizard(port, told, pick = cc, offer = true)
-        other.choose(port.nearby.value.first())
-        port.ready("AA")
-        other.requestClose()
-        assertEquals(listOf("CC"), told.closed)
-    }
-
-    @Test
-    fun closingASheetThatATapOpenedDismissesNothing() = runTest(UnconfinedTestDispatcher()) {
-        val told = Told()
-        wizard(FakePort(), told).requestClose()
-        wizard(FakePort(), told, pick = cc).requestClose()
-        wizard(FakePort(), told, resume = "BB").finish()
-        assertTrue(told.closed.isEmpty())
-        assertTrue(told.added.isEmpty(), "a resumed sensor was added before")
-
-        // A tap still adds a dismissed sensor, which takes it off the list.
-        val port = FakePort()
-        wizard(port, told, pick = cc)
-        port.ready("CC")
-        assertEquals(listOf("CC"), told.added)
-    }
-
-    @Test
     fun anAddedSensorRunsSetupAgainWithItsNickname() = runTest(UnconfinedTestDispatcher()) {
         val port = FakePort()
         port.nicknames["BB"] = "Kitchen"
-        val c = controller(port)
-        c.choose(port.nearby.value[1])
+        val c = controller(port, pick = SetupCandidate("BB", "OS-2"))
         port.ready("BB")
         assertEquals(SetupPage.Loading, c.at)
         assertEquals("Kitchen", c.state.value.nickname)
@@ -823,12 +686,12 @@ class SetupControllerTest {
 
         val tapped = FakePort()
         tapped.savedNames.value = mapOf("BB" to "Garage")
-        controller(tapped).choose(tapped.nearby.value[1])
+        controller(tapped, pick = SetupCandidate("BB", "OS-2"))
         assertEquals(listOf<Pair<String, String?>>("BB" to "OS-2"), tapped.offeredNames)
     }
 
     @Test
-    fun aSensorPairedOnFindFollowsItsSavedNameOnly() = runTest(UnconfinedTestDispatcher()) {
+    fun aTappedSensorFollowsItsSavedNameOnly() = runTest(UnconfinedTestDispatcher()) {
         val port = FakePort()
         val c = paired(port)
         assertEquals("OS-1", c.state.value.displayName, "the tapped row names it until the phone saved one")

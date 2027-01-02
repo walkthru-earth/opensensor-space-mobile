@@ -47,7 +47,6 @@ feature/settings/settings_storage feature/today/storage_title
 feature/settings/storage_cancel ui/map/map_access_cancel ui/strings/action_cancel
 feature/settings/storage_old_files_count/one ui/strings/scan_files/one
 feature/settings/storage_old_files_count/other ui/strings/scan_files/other
-feature/settings/storage_old_files_find feature/setup/setup_find_title
 feature/setup/setup_close ui/designsystem/info_close
 feature/today/mood_smoky_advice ui/designsystem/mood_smoky_line
 feature/today/today_forget feature/today/today_forget_button

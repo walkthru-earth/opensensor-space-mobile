@@ -175,7 +175,7 @@ class RoomKnownRecordsTest {
         broken = true
         val bridge = DevicesBridge(
             CompanionState(), emptyFlow(), RoomKnownRecords(devices, daos.thingEpochs, gate::awaitOpen),
-            { 30 }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> },
+            { 30 }, {}, {}, {}, { _, _ -> }, { _, _ -> },
             forgetScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
         )
         withTimeout(10_000) { gate.state.first { it is DatabaseState.Failed } }
@@ -191,7 +191,7 @@ class RoomKnownRecordsTest {
         val gate = DatabaseGate(open = { if (broken) error("cannot open") })
         val bridge = DevicesBridge(
             CompanionState(), emptyFlow(), RoomKnownRecords(daos.knownDevices, daos.thingEpochs, gate::awaitOpen),
-            { 30 }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> },
+            { 30 }, {}, {}, {}, { _, _ -> }, { _, _ -> },
             forgetScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
         )
         gate.state.first { it is DatabaseState.Failed }

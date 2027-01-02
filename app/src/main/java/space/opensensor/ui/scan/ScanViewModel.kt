@@ -60,7 +60,6 @@ import space.opensensor.devices.KnownSensor
 import space.opensensor.devices.LinkPhase
 import space.opensensor.devices.NearbySensor
 import space.opensensor.devices.ScanProblem
-import space.opensensor.devices.SetupRequest
 import space.opensensor.devices.WifiSensor
 import space.opensensor.model.BoardTemplate
 import space.opensensor.ui.device.SensorOpener
@@ -162,9 +161,6 @@ class ScanViewModel @Inject constructor(
 
     private val controller = DevicesController(viewModelScope, knownStore, radio, summaries, collect, setupWatch, settings.nicknames)
     val state: StateFlow<DevicesUiState> get() = controller.state
-
-    /** The controller's one shot automatic setup opens (#272), collected by My devices while it shows. */
-    val setupOpens: Flow<SetupRequest> get() = controller.setupOpens
 
     /** Shared actions go to the controller. Opening a sensor connects over any permitted link. */
     fun onAction(action: DevicesAction) {

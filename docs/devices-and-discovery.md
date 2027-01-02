@@ -165,9 +165,8 @@ label, and the sheet at peek height. Nothing else. Every explanation sits behind
 an info button.
 
 - **Top bar.** The place search of `:ui:map` (`PlaceSearchField`), a compact search button that
-  opens into a field over the chips and folds again after a pick, and the "Add your sensor" button,
-  a `FloatingIconButton` in the primary Signal blue. It is the only place on Discover that starts
-  pairing, apart from the first-run card. The chips sit on the floating surface with
+  opens into a field over the chips and folds again after a pick. The map has no button to add a sensor. The first-run card has one, and after that
+  card is gone My devices in the bottom bar is the way. The chips sit on the floating surface with
   `FloatingControl.chipColors(overContent = true)`, blue only when chosen.
 - **Metric chips.** One row. The chips are built from the properties the visible cells actually
   report, ranked by how many visible cells report them, so the row adapts to any sensor family.
@@ -285,7 +284,7 @@ an info button.
   below. While the time pill is open and needs the place of the legend or a top control, that steps aside.
 - **Split screens.** A window too short even for that drops whole controls, always in this order. First
   the chips move into the first row. Then the legend and the zoom pair, a
-  pinch still zooms. Then the first row with the search, the add button and the chips. Last the time
+  pinch still zooms. Then the first row with the search and the chips. Last the time
   pill and Near me, only where the attribution cannot be read in full beside them. The attribution
   always stays and is never cut. What is dropped takes no touch, key or focus and is hidden from
   screen readers. If it held the keyboard focus, the first of the search, Near me and the

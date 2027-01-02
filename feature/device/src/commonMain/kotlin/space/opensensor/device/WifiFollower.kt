@@ -69,6 +69,8 @@ internal class WifiFollower(private val scope: CoroutineScope, private val sourc
                 if (need == Need.QUICK) {
                     repeat(QUICK_READS) {
                         delay(QUICK_MS)
+                        // The reads wait behind the sheet and do not run out, as nothing else reads in Device settings.
+                        typed.first { !it }
                         readIfFree()
                     }
                     delay(QUICK_MS)

@@ -229,8 +229,7 @@ only. The other two run once per connection, over Bluetooth or Wi-Fi. Android ru
   starts, so a command in flight only delays it. A fetch the user did not ask for that wedges the
   link closes it with the plain disconnected notice, never an error.
 - **No prompts.** None of this browses mDNS. The Local Network prompt comes only from the Scan
-  tap on My devices or the Developer Allow button. A background run never asks for it. Setup Find
-  scans over Bluetooth only. On iOS a phone updated with Wi-Fi sync access already in the
+  tap on My devices or the Developer Allow button. A background run never asks for it. On iOS a phone updated with Wi-Fi sync access already in the
   Keychain counts as having asked once, so on-screen browsing keeps working after the update.
 - **Developer.** The Sync over Wi-Fi card, the no-token tag on My devices, Fetch token and
   Rotate token stay on the Device page.

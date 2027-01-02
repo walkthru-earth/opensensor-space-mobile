@@ -89,7 +89,6 @@ import space.opensensor.permissions.RuntimeAccess
 import space.opensensor.settings.DetailLevel
 import space.opensensor.setup.resources.Res
 import space.opensensor.setup.resources.setup_ack_failed
-import space.opensensor.setup.resources.setup_added
 import space.opensensor.setup.resources.setup_back
 import space.opensensor.setup.resources.setup_bonds_title
 import space.opensensor.setup.resources.setup_close
@@ -99,11 +98,6 @@ import space.opensensor.setup.resources.setup_fail_bluetooth
 import space.opensensor.setup.resources.setup_fail_pairing
 import space.opensensor.setup.resources.setup_fail_unreachable
 import space.opensensor.setup.resources.setup_fail_update
-import space.opensensor.setup.resources.setup_find_empty
-import space.opensensor.setup.resources.setup_find_info
-import space.opensensor.setup.resources.setup_find_searching
-import space.opensensor.setup.resources.setup_find_start
-import space.opensensor.setup.resources.setup_find_title
 import space.opensensor.setup.resources.setup_leave
 import space.opensensor.setup.resources.setup_leave_body
 import space.opensensor.setup.resources.setup_leave_body_again
@@ -135,7 +129,7 @@ import space.opensensor.strings.resources.Res as SharedRes
  * The setup wizard, full screen with no bottom bar. It walks the sensor's [SetupPlan], read from its
  * board template and its page 1 setup record by [config], the Device settings controller of the
  * picked sensor, so every page sends exactly what the settings cards send. [bluetooth] is asked for
- * from Look for sensors. [onConfigAction] runs a card action the way the platform's Device settings
+ * only from Try again. [onConfigAction] runs a card action the way the platform's Device settings
  * does. Setup never asks for local network. Next and Skip set the step's bit in the device's setup
  * record through [DeviceConfigController.ackSetup], and the page moves on only once the board kept it.
  */
@@ -212,11 +206,10 @@ fun SetupScreen(
             verticalArrangement = Arrangement.spacedBy(CardGap),
         ) {
             when (val page = s.page) {
-                SetupPage.Find -> findItems(s, controller, bluetooth)
+                SetupPage.Connect -> item(key = "connect") { ConnectCard(s, controller, bluetooth) }
                 SetupPage.Loading -> item(key = "loading") { LoadingCard(configState, onConfigAction) }
                 is SetupPage.Step -> stepItems(page.id, s, controller, configState, onConfigAction)
                 SetupPage.Done -> item(key = "done") {
-                    // Open sensor leaves the wizard like Close, so an offered sensor that was not added counts as dismissed.
                     DoneCard(s) { id ->
                         controller.finish()
                         onOpenSensor(id)
@@ -232,7 +225,7 @@ fun SetupScreen(
 private fun pageTitle(s: SetupUiState): String = s.title(preferredLanguage()) ?: stringResource(pageTitleRes(s))
 
 private fun pageTitleRes(s: SetupUiState): StringResource = when (val page = s.page) {
-    SetupPage.Find, SetupPage.Loading -> Res.string.setup_title
+    SetupPage.Connect, SetupPage.Loading -> Res.string.setup_title
     SetupPage.Done -> Res.string.setup_done_title
     is SetupPage.Step -> when {
         s.step?.kind == PlanStepKind.UNSUPPORTED -> Res.string.setup_title
@@ -294,40 +287,37 @@ private fun LoadingCard(config: DeviceConfigUiState?, onConfigAction: (DeviceCon
     }
 }
 
-private fun LazyListScope.findItems(s: SetupUiState, controller: SetupController, bluetooth: RuntimeAccess?) {
-    item(key = "find") {
-        val title = stringResource(Res.string.setup_find_title)
-        BrandCard {
-            CardHeader(title, info = InfoContent(title, stringResource(Res.string.setup_find_info)))
-            // Before the pairing, as its window covers the page and closes by itself. The failure below says the same.
-            if (s.failure != SetupFailure.PAIRING_TIME) BodyText(stringResource(Res.string.setup_pin_ready))
-            when {
-                s.finding && s.candidates.isEmpty() -> BodyText(stringResource(Res.string.setup_find_searching))
-                !s.finding && s.selected == null -> PillButton(
-                    stringResource(Res.string.setup_find_start),
-                    // Bluetooth is asked for from this tap, the FIND_SENSORS trigger, never before.
-                    onClick = { if (bluetooth == null) controller.find() else bluetooth.run { controller.find() } },
-                )
+/**
+ * The sensor tapped on My devices while it pairs, and why it did not when that failed. Try again asks for
+ * Bluetooth when it was taken away since, the same FIND_SENSORS trigger as on My devices.
+ */
+@Composable
+private fun ConnectCard(s: SetupUiState, controller: SetupController, bluetooth: RuntimeAccess?) {
+    BrandCard {
+        FitText(s.sensorName ?: s.selected?.id.orEmpty(), style = MaterialTheme.typography.headlineSmall)
+        val failure = s.failure
+        if (failure == null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                BodyText(stringResource(Res.string.setup_waiting), Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
             }
-            s.failure?.let { failure ->
-                Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-                    WarningNote(stringResource(failureText(failure)))
-                }
-                if (failure == SetupFailure.UPDATE_FIRMWARE) FirmwareGuideLink()
-                TextButton(onClick = controller::retry, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(SharedRes.string.action_try_again)) }
-            }
+        } else {
+            Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) { WarningNote(stringResource(failureText(failure))) }
+            if (failure == SetupFailure.UPDATE_FIRMWARE) FirmwareGuideLink()
         }
-    }
-    if (s.finding && s.candidates.isEmpty()) {
-        item(key = "empty") { InfoNote(stringResource(Res.string.setup_find_empty)) }
-    }
-    items(s.candidates, key = { "c-" + it.id }) { candidate ->
-        CandidateRow(candidate, pairing = s.pairingWith(candidate), enabled = !s.pairing) { controller.choose(candidate) }
+        // Before the pairing, as its window covers the page and closes by itself. A failure before any pairing needs no PIN.
+        if (failure == null || failure == SetupFailure.PAIRING || failure == SetupFailure.UNREACHABLE) BodyText(stringResource(Res.string.setup_pin_ready))
+        if (failure != null) {
+            PillButton(
+                stringResource(SharedRes.string.action_try_again),
+                onClick = { if (bluetooth == null) controller.retry() else bluetooth.run { controller.retry() } },
+            )
+        }
     }
 }
 
 /**
- * What is left after Leave. A board that has what it needs asks for no setup, so Add your sensor opens its page
+ * What is left after Leave. A board that has what it needs asks for no setup, so a tap on it opens its page
  * and the steps left are in Device settings. Before its page 1 is read nothing is known to be left.
  */
 internal fun leaveText(plan: SetupPlan?): StringResource = when (plan?.boardSetUp) {
@@ -342,26 +332,6 @@ private fun failureText(failure: SetupFailure): StringResource = when (failure) 
     SetupFailure.PAIRING_TIME -> SharedRes.string.msg_pairing_timed_out
     SetupFailure.UNREACHABLE -> Res.string.setup_fail_unreachable
     SetupFailure.BLUETOOTH -> Res.string.setup_fail_bluetooth
-}
-
-@Composable
-private fun CandidateRow(candidate: SetupCandidate, pairing: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    BrandCard(
-        modifier = Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
-    ) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            FitText(candidate.name ?: candidate.id, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            when {
-                pairing -> {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.size(8.dp))
-                    FitText(stringResource(Res.string.setup_pairing), style = MaterialTheme.typography.labelLarge)
-                }
-                candidate.added -> FitText(stringResource(Res.string.setup_added), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
 }
 
 @Composable
@@ -446,7 +416,7 @@ private const val FREE_MS = 10_000L
  */
 @Composable
 private fun SetupNav(s: SetupUiState, config: DeviceConfigUiState?, controller: SetupController, device: DeviceConfigController?) {
-    if (s.page == SetupPage.Find) return
+    if (s.page == SetupPage.Connect) return
     val ack: suspend (Collection<StepId>) -> Boolean = { ids ->
         // The Wi-Fi page looks for networks and reads the state of a join by itself, so a tap can meet a short command.
         withTimeoutOrNull(FREE_MS) { device?.state?.first { !it.ready || !it.snapshot.busy } }

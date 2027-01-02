@@ -53,14 +53,13 @@ fun MainNavigation(modifier: Modifier = Modifier, level: ShellLevelViewModel = h
 /** Every Android destination. Hilt stays at this edge, the shell never sees it. */
 private fun EntryProviderScope<NavKey>.androidEntries(nav: TabNavigator, developer: () -> Boolean) {
     entry<DiscoverKey> {
-        DiscoverRoute(onAddSensor = { nav.openSetup(DiscoverKey) }, onOpenSensor = { address -> nav.openSensor(DiscoverKey, address) })
+        DiscoverRoute(onAddSensor = { nav.addSensor(DiscoverKey) }, onOpenSensor = { address -> nav.openSensor(DiscoverKey, address) })
     }
     entry<ScanKey> {
         ScanScreen(
             onOpen = { address -> nav.open(ScanKey, TodayKey(address)) },
-            onAdd = { address, name -> nav.openSetup(ScanKey, pick = address, pickName = name) },
-            onSetup = { request -> nav.finishSetup(request.id, request.name, request.known, request.auto) },
-            onSetupMany = { nav.openSetup(ScanKey) },
+            onAdd = { address, name -> nav.openSetup(pick = address, pickName = name) },
+            onSetup = { address -> nav.openSetup(resume = address) },
         )
     }
     entry<SettingsKey> {
@@ -90,7 +89,6 @@ private fun EntryProviderScope<NavKey>.androidEntries(nav: TabNavigator, develop
             address = key.address,
             onBack = { nav.popIfTop { it == key } },
             onOpenFileMetrics = { thing, name -> nav.open(key, FileMetricsKey(thing, name)) },
-            onDisconnected = { nav.closeSensor(key) },
         )
     }
     entry<FileMetricsKey> { key ->
@@ -113,7 +111,6 @@ private fun EntryProviderScope<NavKey>.androidEntries(nav: TabNavigator, develop
             resume = key.resume,
             pick = key.pick,
             pickName = key.pickName,
-            offer = key.offer,
             onClose = { nav.popIfTop { it == key } },
             onOpenSensor = { address -> nav.finishSetupAt(key, address) },
         )

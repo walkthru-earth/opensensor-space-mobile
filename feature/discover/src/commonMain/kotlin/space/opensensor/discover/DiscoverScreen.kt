@@ -373,7 +373,6 @@ private fun DiscoverContent(
                         onSearching = { searching = it },
                         infoButton = infoButton,
                         sources = sources,
-                        onAddSensor = addSensor,
                         onPlace = { place ->
                             scope.launch { mapState.moveCamera(Position(longitude = place.lng, latitude = place.lat), PLACE_ZOOM, reduceMotion) }
                         },

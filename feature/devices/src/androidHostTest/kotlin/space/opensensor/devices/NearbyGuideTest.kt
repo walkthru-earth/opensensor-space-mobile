@@ -1,17 +1,14 @@
 package space.opensensor.devices
 
-import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -20,6 +17,8 @@ import space.opensensor.permissions.AccessHooks
 import space.opensensor.permissions.AccessKind
 import space.opensensor.permissions.RuntimeAccess
 import space.opensensor.settings.DetailLevel
+import space.opensensor.uitest.Phone
+import space.opensensor.uitest.PhonePage
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -27,7 +26,7 @@ import kotlin.test.assertTrue
 
 /** Why no sensor is near. My devices tells a missing permission, a radio that is off, a search without a result and an open link apart. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h900dp-xhdpi")
+@Config(sdk = [36])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class NearbyGuideTest {
     private var granted = true
@@ -39,9 +38,11 @@ class NearbyGuideTest {
         knownCount = 1,
     )
 
-    private fun settle() = settleFrames()
+    private var settle: (Long) -> Unit = {}
 
-    private fun page(state: DevicesUiState, platform: DevicesPlatform = DevicesPlatform(collectInBackground = true), check: (nodes: () -> List<SemanticsNode>) -> Unit) {
+    private fun page(state: DevicesUiState, platform: DevicesPlatform = DevicesPlatform(collectInBackground = true), check: (nodes: () -> List<SemanticsNode>) -> Unit) = page({ state }, platform, check)
+
+    private fun page(state: () -> DevicesUiState, platform: DevicesPlatform = DevicesPlatform(collectInBackground = true), check: (nodes: () -> List<SemanticsNode>) -> Unit) {
         val access = RuntimeAccess(AccessKind.BLUETOOTH)
         access.bind(
             AccessHooks.rationaleBased(
@@ -53,14 +54,10 @@ class NearbyGuideTest {
                 requestTurnOn = { asked += "radio" },
             ),
         )
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-        activity.get().showWithOwnFrames { OpenSensorTheme { MyDevicesScreen(state, DetailLevel.SIMPLE, access, platform, onAction = {}) } }
-        settle()
-        check {
-            checkNotNull(composeRoot(activity.get().window.decorView)).semanticsOwner.getAllSemanticsNodes(mergingEnabled = true)
+        PhonePage(Phone(width = 360, height = 900)) { OpenSensorTheme { MyDevicesScreen(state(), DetailLevel.SIMPLE, access, platform, onAction = {}) } }.use { page ->
+            settle = page::settle
+            check { page.nodes(merged = true) }
         }
-        activity.pause().stop().destroy()
-        settle()
     }
 
     private fun List<SemanticsNode>.texts() = flatMap { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
@@ -68,7 +65,7 @@ class NearbyGuideTest {
     private fun List<SemanticsNode>.tap(words: String) {
         single { node -> node.config.contains(SemanticsActions.OnClick) && node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == words } }
             .config[SemanticsActions.OnClick].action?.invoke()
-        settle()
+        settle(500)
     }
 
     @Test
@@ -104,28 +101,39 @@ class NearbyGuideTest {
 
     @Test
     fun nothingIsNearbyOnlyAfterTheAppHasLooked() {
-        fun guide(looked: Boolean) = nearbyGuide(DevicesUiState(list = saved, scanning = true), granted = true, radioOn = true, tapped = false, looked = looked)
+        fun guide(looked: Boolean, scanning: Boolean = true) = nearbyGuide(DevicesUiState(list = saved, scanning = scanning), granted = true, radioOn = true, looked = looked)
         assertEquals(NearbyGuide.LOOKING, guide(looked = false))
         assertEquals(NearbyGuide.NOTHING, guide(looked = true))
+        assertEquals(NearbyGuide.ENDED, guide(looked = true, scanning = false))
+    }
+
+    @Test
+    fun aSearchThatEndedSaysHowToStartTheNextOne() {
+        var state by mutableStateOf(DevicesUiState(list = saved, scanning = true))
+        page({ state }) { nodes ->
+            val next = "Switch the sensor on, hold this phone close to it and tap Scan."
+            assertFalse(next in nodes().texts())
+            state = state.copy(scanning = false)
+            settle(500)
+            assertTrue(next in nodes().texts())
+            assertTrue("Scan" in nodes().texts())
+        }
     }
 
     /** What the screen knows first and after a while, for scans that start and end as [scans] says. */
     private fun looked(lookMs: Long, vararg scans: Boolean): List<Boolean> {
         var scanning by mutableStateOf(scans.first())
         var looked = false
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-        activity.get().showWithOwnFrames { looked = rememberLooked(scanning, lookMs) }
-        return scans.map {
-            scanning = it
-            // The wait of the app runs on the real clock.
-            repeat(4) {
-                Thread.sleep(50)
-                settle()
+        return PhonePage(Phone()) { looked = rememberLooked(scanning, lookMs) }.use { page ->
+            scans.map {
+                scanning = it
+                // The wait of the app runs on the real clock.
+                repeat(4) {
+                    Thread.sleep(50)
+                    page.settle()
+                }
+                looked
             }
-            looked
-        }.also {
-            activity.pause().stop().destroy()
-            settle()
         }
     }
 
@@ -135,22 +143,54 @@ class NearbyGuideTest {
         assertEquals(listOf(false, false, true), looked(lookMs = 60_000, false, true, false))
     }
 
+    private val near = saved.known.single().copy(rssi = -50)
+    private val stranger = near.copy(id = "AA:BB:CC:DD:EE:02", name = "Attic", known = false)
+
+    private fun guide(list: DeviceList, granted: Boolean = true, radioOn: Boolean = true, looked: Boolean = true, scanning: Boolean = false) =
+        nearbyGuide(DevicesUiState(list = list, scanning = scanning), granted, radioOn, looked)
+
     @Test
-    fun aConnectedSensorIsNotCalledAbsent() {
+    fun aSensorOfThisPhoneDoesNotSilenceTheSearchForANewOne() {
         val link = ActiveLink("AA:BB:CC:DD:EE:01", "Balcony", LinkPhase.CONNECTED)
-        fun guide(phase: LinkPhase) = nearbyGuide(DevicesUiState(list = saved.copy(active = listOf(link.copy(phase = phase)))), granted = true, radioOn = true, tapped = false, looked = true)
-        assertNull(guide(LinkPhase.CONNECTED))
-        assertEquals(NearbyGuide.NOTHING, guide(LinkPhase.FAILED))
+        for (list in listOf(saved.copy(active = listOf(link)), saved.copy(known = emptyList(), nearby = listOf(near)))) {
+            assertEquals(NearbyGuide.NO_NEW, guide(list))
+            assertNull(guide(list, scanning = true), "the search is still on")
+            assertNull(guide(list, looked = false))
+            assertEquals(NearbyGuide.BLUETOOTH_OFF, guide(list, radioOn = false))
+            assertEquals(NearbyGuide.NOT_ALLOWED, guide(list, granted = false))
+        }
+        assertEquals(NearbyGuide.ENDED, guide(saved.copy(active = listOf(link.copy(phase = LinkPhase.FAILED)))))
+    }
+
+    @Test
+    fun whoAddsASecondSensorReadsWhatToDo() {
+        var state by mutableStateOf(DevicesUiState(list = saved.copy(known = emptyList(), nearby = listOf(near)), scanning = true))
+        page({ state }) { nodes ->
+            state = state.copy(scanning = false)
+            settle(500)
+            assertTrue("No new sensor nearby. To add one, switch it on, hold this phone close to it and tap Scan." in nodes().texts())
+            assertFalse("Nothing nearby yet" in nodes().texts())
+        }
+    }
+
+    @Test
+    fun rowsOfAnEarlierScanDoNotHideThatBluetoothIsOff() {
+        val list = saved.copy(nearby = listOf(stranger))
+        assertNull(guide(list))
+        assertEquals(NearbyGuide.BLUETOOTH_OFF, guide(list, radioOn = false))
+        assertEquals(NearbyGuide.NOT_ALLOWED, guide(list, granted = false))
     }
 
     @Test
     fun aFailedScanIsNotAnEmptyOne() =
-        assertNull(nearbyGuide(DevicesUiState(list = saved, scanProblem = ScanProblem.FAILED), granted = true, radioOn = true, tapped = true, looked = true))
+        assertNull(nearbyGuide(DevicesUiState(list = saved, scanProblem = ScanProblem.FAILED), granted = true, radioOn = true, looked = true))
 
     @Test
-    fun aFirstRunIsWelcomedAndHearsAboutBluetoothAfterItsTap() {
-        fun guide(tapped: Boolean) = nearbyGuide(DevicesUiState(), granted = false, radioOn = true, tapped = tapped, looked = false)
-        assertEquals(NearbyGuide.WELCOME, guide(tapped = false))
-        assertEquals(NearbyGuide.NOT_ALLOWED, guide(tapped = true))
+    fun aFirstRunHasTheSameFourCasesAndSearchesAtOnce() {
+        fun guide(granted: Boolean = true, radioOn: Boolean = true, looked: Boolean = false) = nearbyGuide(DevicesUiState(), granted, radioOn, looked)
+        assertEquals(NearbyGuide.NOT_ALLOWED, guide(granted = false))
+        assertEquals(NearbyGuide.BLUETOOTH_OFF, guide(radioOn = false))
+        assertEquals(NearbyGuide.LOOKING, guide())
+        assertEquals(NearbyGuide.ENDED, guide(looked = true))
     }
 }

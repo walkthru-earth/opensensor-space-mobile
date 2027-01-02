@@ -1,7 +1,6 @@
 package space.opensensor.ui.setup
 
 import android.content.Context
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.assisted.Assisted
@@ -9,8 +8,6 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -19,27 +16,22 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 import space.opensensor.data.DeviceConnectionManager
 import space.opensensor.data.DeviceMessage
 import space.opensensor.data.ble.BleConnectionFailure
-import space.opensensor.data.ble.BleScanner
 import space.opensensor.data.ble.BluetoothStatus
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.local.database.KnownDevice
 import space.opensensor.data.local.database.KnownDeviceDao
-import space.opensensor.data.sync.ThingSetupWatch
 import space.opensensor.settings.SettingsRepository
 import space.opensensor.setup.SetupCandidate
 import space.opensensor.setup.SetupController
 import space.opensensor.setup.SetupLink
 import space.opensensor.setup.SetupPort
 import space.opensensor.ui.permissions.hasBluetoothPermissions
-import space.opensensor.ui.scan.NearbyAdverts
 
 /**
- * The Android [SetupPort] behind the shared wizard. Find scans like the Devices list, Pair opens the
- * same [DeviceConnectionManager] link the Device page uses, so the known row is written by the link
+ * The Android [SetupPort] behind the shared wizard. Pairing opens the same [DeviceConnectionManager] link the Device page uses, so the known row is written by the link
  * owner only once the identity check passed. The nickname stays in [SettingsRepository] on the
  * phone.
  */
@@ -49,11 +41,9 @@ class SetupViewModel @AssistedInject constructor(
     private val manager: DeviceConnectionManager,
     private val knownDeviceDao: KnownDeviceDao,
     private val settings: SettingsRepository,
-    setupWatch: ThingSetupWatch,
     @Assisted("resume") resume: String?,
     @Assisted("pick") pick: String?,
     @Assisted("pickName") pickName: String?,
-    @Assisted("offer") offer: Boolean,
     @Assisted("goesOn") goesOn: Boolean,
 ) : ViewModel() {
 
@@ -63,13 +53,9 @@ class SetupViewModel @AssistedInject constructor(
             @Assisted("resume") resume: String?,
             @Assisted("pick") pick: String?,
             @Assisted("pickName") pickName: String?,
-            @Assisted("offer") offer: Boolean,
             @Assisted("goesOn") goesOn: Boolean,
         ): SetupViewModel
     }
-
-    private val adverts = NearbyAdverts(touch = { knownDeviceDao.touch(it.address, it.name, it.lastSeenEpochMs) })
-    private var scanJob: Job? = null
 
     /**
      * The failure the last accepted connect replaced, with its lowercase id, until [SetupPort.link] of
@@ -77,38 +63,26 @@ class SetupViewModel @AssistedInject constructor(
      */
     private var staleFailure: Pair<String, ConnectionState.Failed>? = null
 
+    /** The sensor whose connection this wizard began, as one that Smart Sync opened is not its to end. */
+    private var began: String? = null
+
     private val port = object : SetupPort {
-        override val nearby: Flow<List<SetupCandidate>> = combine(adverts.seen, knownDeviceDao.observeAll()) { seen, known ->
-            val saved = known.associate { it.address to it.name }
-            seen.values.sortedByDescending { it.rssi }.map { SetupCandidate(it.address, it.shownName(saved[it.address]), added = it.address in saved) }
-        }
-
-        override fun startFind() {
-            if (scanJob?.isActive == true) return
-            if (!hasBluetoothPermissions(context) || !BluetoothStatus.isEnabled(context)) return
-            scanJob = viewModelScope.launch {
-                try {
-                    adverts.collect(BleScanner.scan(context))?.let { ev -> Log.w(TAG, "scan failed (${ev.errorCode})") }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.w(TAG, "scan failed (${e::class.simpleName})")
-                }
-            }
-        }
-
-        override fun stopFind() {
-            scanJob?.cancel()
-            scanJob = null
-        }
-
         override fun connect(id: String, name: String?) {
             if (!bluetoothReady()) return
             val facade = manager.controller(id)
             val state = facade.connectionState.value
             if (state.isReady || state.isBusy) return
             staleFailure = null
-            if (facade.connect(id, name) && state is ConnectionState.Failed) staleFailure = id.lowercase() to state
+            if (!facade.connect(id, name)) return
+            began = id
+            if (state is ConnectionState.Failed) staleFailure = id.lowercase() to state
+        }
+
+        override fun stop(id: String) {
+            if (began != id) return
+            began = null
+            val facade = manager.controller(id)
+            if (!facade.connectionState.value.isReady) facade.disconnect()
         }
 
         override fun link(id: String): Flow<SetupLink> = flow {
@@ -138,22 +112,9 @@ class SetupViewModel @AssistedInject constructor(
         viewModelScope,
         port,
         resumeId = resume,
-        pick = pick?.let { SetupCandidate(it, pickName, added = false) },
-        offer = offer,
+        pick = pick?.let { SetupCandidate(it, pickName) },
         goesOn = goesOn,
-        opened = setupWatch::opened,
-        offerClosed = setupWatch::offerClosed,
-        added = setupWatch::added,
-        shown = setupWatch::shown,
     )
-
-    override fun onCleared() {
-        scanJob?.cancel()
-    }
-
-    private companion object {
-        const val TAG = "SetupViewModel"
-    }
 }
 
 /** The name saved for the sensor at [address], again each time it changes. */
