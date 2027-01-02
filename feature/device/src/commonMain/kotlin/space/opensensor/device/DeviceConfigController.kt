@@ -299,8 +299,8 @@ class DeviceConfigController(
         },
         refusedConfirmed,
         sights,
-        combine(placeState, tripsState, giveAway.state, wifi.joining) { place, trips, given, joining ->
-            { drawn: DeviceConfigUiState -> drawn.copy(place = place, trips = trips, giveAway = given, joiningWifi = joining) }
+        combine(placeState, tripsState, giveAway.state, wifi.shown) { place, trips, given, wifiShown ->
+            { drawn: DeviceConfigUiState -> drawn.copy(place = place, trips = trips, giveAway = given, wifiShown = wifiShown) }
         },
         stores.state,
     ) { drawn, confirmed, seen, pages, _ ->
@@ -1090,6 +1090,9 @@ class DeviceConfigController(
 
     /** The Wi-Fi page of setup is on the screen, see [WifiFollower]. */
     internal fun watchWifi(on: Boolean) = wifi.watch(on)
+
+    /** The sheet for a Wi-Fi password is open. */
+    internal fun typeWifi(on: Boolean) = wifi.typing(on)
 
     fun setLanOn(on: Boolean) {
         if (now.canEdit && now.snapshot.config?.config?.lan != null) {

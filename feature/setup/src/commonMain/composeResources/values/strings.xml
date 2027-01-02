@@ -17,7 +17,6 @@
     <string name="setup_fail_pairing">Pairing did not finish. Try again.</string>
     <string name="setup_fail_unreachable">Could not reach the sensor. Move closer.</string>
     <string name="setup_fail_bluetooth">Bluetooth is needed to find sensors.</string>
-    <string name="setup_name_label">Nickname</string>
     <string name="setup_location_needed">Save a location to continue</string>
     <string name="setup_wifi_title">Wi-Fi</string>
     <string name="setup_without_wifi">Go on without Wi-Fi</string>
@@ -27,12 +26,11 @@
     <string name="setup_leave_title">Leave setup?</string>
     <string name="setup_leave_body">The sensor stays added.</string>
     <string name="setup_leave_body_again">The sensor stays added. Tap Add your sensor again to finish.</string>
-    <string name="setup_leave_body_settings">The sensor stays added. The other steps are in Device settings.</string>
+    <string name="setup_leave_body_settings">The sensor stays added. The other steps are in Sensor settings.</string>
     <string name="setup_leave">Leave</string>
     <string name="setup_stay">Stay</string>
     <string name="setup_site_title">Site</string>
     <string name="setup_bonds_title">Paired phones</string>
-    <string name="setup_board_title">Sensor settings</string>
     <string name="setup_unsupported">Update the app to finish setting up this sensor.</string>
     <string name="setup_ack_failed">The sensor did not confirm this step. Keep it close and try again.</string>
 </resources>
