@@ -42,14 +42,17 @@ device, and nothing is asked at launch.
   in the shared `DiscoverScreen` that wins over the shell's.
 - A sensor opens on its Station page (`TodayScreen`), the hub of that sensor. The gear in its
   header opens Device settings, and a **More** card at the end opens History and Files at every
-  level and Debug at Developer. Each is a plain push (`TabNavigator.push`), so Back always returns
+  level and Debug at Developer. Each opens over the page that asks for it (`TabNavigator.open`), so Back always returns
   to the Station page, and the back arrow of the Station page returns to My devices. The bottom
   bar stays visible with My devices selected.
+- A page opens another one only while it is itself on top. It still takes taps while the next page slides in, so
+  a second tap, also on another row, opens nothing and connects nothing, and no page lies in the stack twice.
 - The bottom bar is hidden only on Debug, Metrics and the Add sensor wizard, full-screen pages
   with their own back arrow.
 - "Add your sensor" on Discover opens the Add sensor wizard over the My devices root, so closing it
   lands on My devices. A device screen that loses its session returns there too. Settings is reached only from the bottom bar.
-  After pairing the wizard waits for page 1, then walks the sensor's `SetupPlan`
+  After pairing the wizard waits for page 1. A sensor that says there that it is set up, with another phone or an
+  older app for example, shows no step, its Station page takes the place of the wizard. Any other walks its `SetupPlan`
   ([sync-engine.md](sync-engine.md#thing-setup)), one page per step in the board template's order.
   Name, Location or Mobility, Site, Wi-Fi, Pairing and Paired phones are the Device settings cards.
   Pairing and Paired phones show from Detailed, and LAN never has a page. A board step is a
@@ -69,16 +72,21 @@ device, and nothing is asked at launch.
   sends. Next on Site or a board step saves the changed values and moves on once the sensor confirms
   them. Next and Skip then set the step's bit in `thing.setup_ack` and move on only once the sensor
   reads it back. When it does not, the page says the sensor did not confirm the
-  step and Retry sends only the bit again. A setup left before Done resumes at the first step not done.
+  step and Retry sends only the bit again. A setup left before the sensor has what it needs resumes at the
+  first step not done. What is left after that, such as Wi-Fi, is in Device settings. When Android ended the app during a setup, the wizard goes on with the
+  sensor it had paired (`SetupStart`).
   After pairing, the close arrow and system back both ask
   "Leave setup?" first, and old firmware fails on Find with the update message. A sensor under Nearby
-  on My devices that this phone has not added opens the wizard with it picked, never Today, so setup
-  always comes first on both platforms. Find lists the picked sensor with its Pairing state before
+  on My devices that this phone has not added opens the wizard with it picked, so pairing and a missing setup
+  come first on both platforms. Find lists the picked sensor with its Pairing state before
   the wizard's own scan hears it.
 - My devices opens the wizard by itself when exactly one sensor asks for setup (#272), at most once
   per foreground session and never again for a sensor whose offer was closed. The shared `ThingSetupWatch` in `:core:sync` applies `ThingSetupPolicy` to
   the advert flags of the foreground Bluetooth scan (bit 6) and to the last page 1 the phone read
-  from that sensor, with the board template's setup steps. The automatic open lands on Find with the sensor
+  from that sensor. Only the board says that it needs setup. Steps of its template that no phone marked as done never
+  ask, as a sensor set up before with an older app or another phone has none. No wizard opens by itself after one that
+  was shown in the same session, so going back from Add sensor never opens it again. One that opened by itself and was
+  not used does not come back when Android starts the app again. The automatic open lands on Find with the sensor
   offered at the top, and nothing connects until the user taps it. Leaving that wizard without adding the sensor, also with Open sensor
   after another one was added, dismisses it, also after the app was left or restarted. A wizard opened by a tap dismisses nothing when it closes. The dismissed sensor stays in the list, where
   the row keeps a compact "Finish setup" chip (added) or a "needs setup" tag (not added). A tap on

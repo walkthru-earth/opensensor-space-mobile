@@ -130,7 +130,7 @@ The device only stores the two numbers. The phone computes them in `SetupAck`.
 - `setup_v` is the first 31 bits of SHA-256 over the step ids joined by a newline, and never 0.
 - When a step is done or skipped, the phone writes both in one `SET_CONFIG`.
 - A device whose `setup_v` differs from the phone's reads as no step done. So adding, removing or
-  reordering a step starts setup over, while changing `req`, `keys` or a label keeps the bits.
+  reordering a step shows all steps as not done the next time the wizard walks them, while changing `req`, `keys` or a label keeps the bits.
 
 If the device does not confirm the write, the wizard says why and offers Retry.
 

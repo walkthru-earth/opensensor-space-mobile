@@ -236,7 +236,7 @@ internal fun AppRoot(
                 database = IosArchive.gate,
                 entries = { nav ->
                     entry<DiscoverKey> {
-                        DiscoverEntry(devices = devices, level = level, units = units, onAddSensor = { nav.openSetup() })
+                        DiscoverEntry(devices = devices, level = level, units = units, onAddSensor = { nav.openSetup(DiscoverKey) })
                     }
                     entry<ScanKey> {
                         MyDevicesEntry(
@@ -244,20 +244,20 @@ internal fun AppRoot(
                             level = level,
                             units = units,
                             requestBluetooth = requestBluetooth,
-                            onFiles = { nav.push(FilesKey(PHONE_ARCHIVE)) },
-                            onHistory = { nav.push(HistoryKey(PHONE_ARCHIVE)) },
-                            onAdd = { id, name -> nav.openSetup(pick = id, pickName = name) },
+                            onFiles = { nav.open(ScanKey, FilesKey(PHONE_ARCHIVE)) },
+                            onHistory = { nav.open(ScanKey, HistoryKey(PHONE_ARCHIVE)) },
+                            onAdd = { id, name -> nav.openSetup(ScanKey, pick = id, pickName = name) },
                             onSetup = { nav.finishSetup(it.id, it.name, it.known, it.auto) },
-                            onSetupMany = { nav.openSetup() },
+                            onSetupMany = { nav.openSetup(ScanKey) },
                         ) { id, connect ->
                             val peripheral = when {
                                 IosKnown.isPeripheral(id) -> id
                                 id.startsWith(IosKnown.WIFI_PREFIX) -> devices.peripheralForLan(id.removePrefix(IosKnown.WIFI_PREFIX))
                                 else -> null
                             }
-                            if (peripheral != null) {
+                            // A second tap during the change of pages connects no second sensor.
+                            if (peripheral != null && nav.open(ScanKey, TodayKey(peripheral))) {
                                 if (connect) openSensor(peripheral) else openLanOnly(peripheral)
-                                nav.push(TodayKey(peripheral))
                             }
                         }
                     }
@@ -268,15 +268,15 @@ internal fun AppRoot(
                             LeasePeripheral(leases, key.address)
                             TodayEntry(key.address, today, devices, settingsRepository, units, requestBluetooth) { action ->
                                 when (action) {
-                                    TodayAction.OpenHistory -> nav.push(HistoryKey(key.address))
-                                    TodayAction.OpenFiles -> nav.push(FilesKey(key.address))
-                                    TodayAction.OpenDevice -> nav.push(DeviceKey(key.address))
+                                    TodayAction.OpenHistory -> nav.open(key, HistoryKey(key.address))
+                                    TodayAction.OpenFiles -> nav.open(key, FilesKey(key.address))
+                                    TodayAction.OpenDevice -> nav.open(key, DeviceKey(key.address))
                                     // Debug borrows the authenticated link for this sensor, whether Wi-Fi or Bluetooth.
                                     TodayAction.OpenDebug -> {
                                         val lan = today.state.connectedLanForThing(devices.thingFor(key.address))
                                         val device = lan?.let(today.state.lanInfo::get)?.dev
                                             ?: today.state.info?.dev?.takeIf { today.state.selectedId == key.address }
-                                        device?.let { nav.openDebug(it, level.developer) }
+                                        device?.let { nav.openDebug(key, it, level.developer) }
                                     }
                                     // iOS has no link to its Bluetooth settings, so the banner offers no button.
                                     TodayAction.OpenBluetoothSettings -> Unit
@@ -290,8 +290,7 @@ internal fun AppRoot(
                     entry<SetupKey> { key ->
                         val pick = key.pick?.let { SetupCandidate(it, key.pickName, added = false) }
                         SetupEntry(key.resume, pick, key.offer, devices, configLinks, requestBluetooth, openSensor, onClose = { nav.popIfTop { it == key } }) { id ->
-                            nav.popIfTop { it == key }
-                            nav.push(TodayKey(id))
+                            nav.finishSetupAt(key, id)
                         }
                     }
                     entry<DeviceKey> { key ->
@@ -312,7 +311,7 @@ internal fun AppRoot(
                             actions = filesActions,
                             level = level,
                             onBack = { nav.popIfTop { it == key } },
-                            onOpenFileMetrics = { thing, name -> nav.push(FileMetricsKey(thing, name)) },
+                            onOpenFileMetrics = { thing, name -> nav.open(key, FileMetricsKey(thing, name)) },
                         )
                     }
                     entry<FileMetricsKey> { key ->

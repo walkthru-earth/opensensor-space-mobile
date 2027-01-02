@@ -53,9 +53,10 @@ import kotlin.test.assertTrue
 
 /**
  * A ready proto 3 board whose page 1 answers with [location] and [mobility]. A page 1 write answers
- * [written], null when the board did not confirm it. Nothing else is called.
+ * [written], null when the board did not confirm it. With [asks] the board says it needs setup, whatever
+ * else its page holds. Nothing else is called.
  */
-private class LocationSource(var location: LocationConfig, var mobility: String? = null) : DeviceConfigSource {
+private class LocationSource(var location: LocationConfig, var mobility: String? = null, val asks: Boolean = false) : DeviceConfigSource {
     var written: DeviceConfig? = null
     var writes = 0
 
@@ -73,7 +74,7 @@ private class LocationSource(var location: LocationConfig, var mobility: String?
         ),
     )
     override val notices = MutableSharedFlow<DeviceConfigNotice>()
-    override suspend fun readLocation(): DeviceConfig = DeviceConfig(location = location, thing = mobility?.let { ThingConfig(mobility = it) })
+    override suspend fun readLocation(): DeviceConfig = DeviceConfig(location = location, thing = ThingConfig(mobility = mobility, setup = if (asks) 1 else null).takeIf { asks || mobility != null })
     override suspend fun writeLocation(patch: ConfigPatch): DeviceConfig? {
         if (slow) delay(50)
         writes++
@@ -193,10 +194,23 @@ class SetupScreenTest {
     }
 
     @Test
+    fun aSensorThatIsSetUpAlreadyOpensItsOwnPage() = runComposeUiTest {
+        // Set up with another phone, so the board holds a cell and no step of this template is marked as done.
+        val port = FakePort()
+        val source = LocationSource(LocationConfig(cell = Plans.CELL, resolution = 8, country = ""), mobility = "fixed")
+        val run = show(port, source, manifest = Plans.BOARD)
+        val c = run.controller!!
+        pair(port, c)
+        assertEquals(SetupPage.Loading, c.state.value.page, "no step showed")
+        assertEquals(listOf("AA"), run.opened)
+        assertTrue(c.state.value.closed)
+    }
+
+    @Test
     fun theNamePageShowsTheSavedNameAsItIsNow() = runComposeUiTest {
         val port = FakePort()
         val manifest = Plans.manifest(Plans.step("name"))
-        val run = show(port, LocationSource(LocationConfig(cell = Plans.CELL, resolution = 8, country = "")), manifest = manifest)
+        val run = show(port, LocationSource(LocationConfig(cell = Plans.CELL, resolution = 8, country = ""), asks = true), manifest = manifest)
         val c = run.controller!!
         pair(port, c)
         assertEquals(SetupPage.Step(StepId.NAME), c.state.value.page)
@@ -254,7 +268,7 @@ class SetupScreenTest {
     private fun ComposeUiTest.addAnotherThanTheOffered(): Run {
         val port = FakePort()
         val manifest = Plans.manifest(Plans.step("wifi"))
-        val source = LocationSource(LocationConfig(cell = Plans.CELL, resolution = 8, country = ""), mobility = "fixed")
+        val source = LocationSource(LocationConfig(cell = Plans.CELL, resolution = 8, country = ""), mobility = "fixed", asks = true)
         source.written = Plans.page(cell = Plans.CELL, setupV = SetupAck.version(manifest.setup.map { it.id.id }), ack = 0b1)
         val run = show(port, source, pick = SetupCandidate("CC", "OS-3", added = false), manifest = manifest, offer = true)
         pair(port, run.controller!!)
@@ -349,7 +363,7 @@ class SetupScreenTest {
         val port = FakePort()
         val manifest = Plans.manifest(Plans.step("location", req = true), Plans.step("wifi"))
         val version = SetupAck.version(manifest.setup.map { it.id.id })
-        val source = LocationSource(LocationConfig(cell = Plans.CELL, resolution = 8, country = ""), mobility = "fixed")
+        val source = LocationSource(LocationConfig(cell = Plans.CELL, resolution = 8, country = ""), mobility = "fixed", asks = true)
         val run = show(port, source, manifest = manifest)
         val c = run.controller!!
         pair(port, c)
@@ -379,7 +393,7 @@ class SetupScreenTest {
         val port = FakePort()
         val manifest = Plans.manifest(Plans.step("location", req = true), Plans.step("wifi"))
         val version = SetupAck.version(manifest.setup.map { it.id.id })
-        val source = LocationSource(LocationConfig(cell = Plans.CELL, resolution = 8, country = ""), mobility = "fixed")
+        val source = LocationSource(LocationConfig(cell = Plans.CELL, resolution = 8, country = ""), mobility = "fixed", asks = true)
         val run = show(port, source, manifest = manifest)
         val c = run.controller!!
         pair(port, c)
@@ -396,7 +410,7 @@ class SetupScreenTest {
     @Test
     fun theSensorNameKeepsTheDigitsItWasTypedWith() = runComposeUiTest {
         val port = FakePort()
-        val source = LocationSource(LocationConfig(cell = Plans.CELL, resolution = 8, country = ""), mobility = "fixed")
+        val source = LocationSource(LocationConfig(cell = Plans.CELL, resolution = 8, country = ""), mobility = "fixed", asks = true)
         val run = show(port, source, manifest = Plans.manifest(Plans.step("name")))
         val c = run.controller!!
         pair(port, c)

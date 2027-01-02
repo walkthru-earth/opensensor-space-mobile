@@ -49,8 +49,17 @@ class TabNavigator(
         writeTab(TopTab.MY_DEVICES)
     }
 
-    /** The Add sensor wizard over the My devices root, from Discover, or from a new sensor tapped on My devices ([pick]). */
-    fun openSetup(resume: String? = null, pick: String? = null, pickName: String? = null, offer: Boolean = false) {
+    /** A sensor's page [from] closes its session and returns to the My devices root. Only while it is on top, like [open]. */
+    fun closeSensor(from: AppKey) {
+        if (top == from) toMyDevicesRoot()
+    }
+
+    /**
+     * The Add sensor wizard over the My devices root, from Discover, or from a new sensor tapped on My
+     * devices ([pick]). Only while the page [from] is on top, so a second tap opens no second wizard.
+     */
+    fun openSetup(from: AppKey, resume: String? = null, pick: String? = null, pickName: String? = null, offer: Boolean = false) {
+        if (top != from) return
         toMyDevicesRoot()
         push(SetupKey(resume, pick, pickName, offer))
     }
@@ -63,25 +72,38 @@ class TabNavigator(
      */
     fun finishSetup(id: String, name: String?, known: Boolean, auto: Boolean = false) {
         if (tab != TopTab.MY_DEVICES || top != TopTab.MY_DEVICES.root) return
-        if (known && !auto) openSetup(resume = id) else openSetup(pick = id, pickName = name, offer = true)
+        if (known && !auto) openSetup(ScanKey, resume = id) else openSetup(ScanKey, pick = id, pickName = name, offer = true)
+    }
+
+    /** The wizard [from] ends at the page of the sensor [address], which takes its place, so Back never returns to it. */
+    fun finishSetupAt(from: SetupKey, address: String) {
+        if (top != from) return
+        pop()
+        push(TodayKey(address))
     }
 
     /**
-     * A detail screen on top of the active tab. The Station page opens History, Files, Device
-     * settings and Debug this way, so Back always returns to it. A second tap while [key] is already
-     * on top does nothing.
+     * The page [key] over the page [from] that asks for it. The Station page opens History, Files, Device
+     * settings and Debug this way, so Back always returns to it. It acts only while [from] is on top. A page
+     * still takes taps while the next one slides in, so a second tap, on the same row or another one, would
+     * otherwise pile up a page that Back has to pass. Returns whether the page opened.
      */
-    fun push(key: NavKey) {
-        if (top == key) return
+    fun open(from: AppKey, key: AppKey): Boolean {
+        if (top != from) return false
+        push(key)
+        return true
+    }
+
+    private fun push(key: AppKey) {
         stack(tab).add(key)
     }
 
     /**
      * The Debug inspector, reachable only at the Developer detail level on both platforms. A tap below
-     * that level does nothing, and [push] ignores a second tap.
+     * that level does nothing, and [open] ignores a second tap.
      */
-    fun openDebug(address: String, developer: Boolean) {
-        if (developer) push(DebugKey(address))
+    fun openDebug(from: AppKey, address: String, developer: Boolean) {
+        if (developer) open(from, DebugKey(address))
     }
 
     /** A screen's own back arrow. Pops only while that screen is still on top, so a double tap cannot pop twice. */

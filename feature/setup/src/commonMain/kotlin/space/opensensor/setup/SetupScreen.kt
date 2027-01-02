@@ -141,6 +141,7 @@ fun SetupScreen(
 ) {
     val s by controller.state.collectAsState()
     val latestOnClose by rememberUpdatedState(onClose)
+    val latestOnOpenSensor by rememberUpdatedState(onOpenSensor)
     LaunchedEffect(s.closed) { if (s.closed) latestOnClose() }
     // System back, the Android gesture or the iOS edge swipe, does what the toolbar arrow does. After
     // pairing it asks before leaving. It wins over the shell's NavDisplay, the newest handler runs first.
@@ -157,6 +158,12 @@ fun SetupScreen(
     val plan = configState?.setupPlan
     val level = configState?.level ?: DetailLevel.SIMPLE
     LaunchedEffect(plan, level, s.paired) { controller.onPlan(plan, level) }
+    // A sensor that is set up already opens like one tapped on My devices, without a page of the wizard.
+    LaunchedEffect(s.alreadySetUp) {
+        if (!s.alreadySetUp || s.closed) return@LaunchedEffect
+        controller.finish()
+        s.selected?.let { latestOnOpenSensor(it.id) }
+    }
     if (s.askClose) {
         AlertDialog(
             onDismissRequest = controller::dismissClose,

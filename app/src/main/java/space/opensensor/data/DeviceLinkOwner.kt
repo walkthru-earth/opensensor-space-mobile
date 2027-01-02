@@ -59,7 +59,6 @@ import space.opensensor.data.coroutines.IoDispatcher
 import space.opensensor.data.coroutines.WallClock
 import space.opensensor.data.coroutines.suspendRunCatching
 import space.opensensor.data.history.HistoryRefresher
-import space.opensensor.data.history.ServedTemplates
 import space.opensensor.data.lan.LanConnectException
 import space.opensensor.data.lan.LanDevice
 import space.opensensor.data.lan.LanFailure
@@ -86,7 +85,6 @@ import space.opensensor.data.settings.SensorSettings
 import space.opensensor.data.sync.FileArchive
 import space.opensensor.data.sync.GpsSights
 import space.opensensor.data.sync.ReadWindow
-import space.opensensor.data.sync.SetupPlan
 import space.opensensor.data.sync.SyncListing
 import space.opensensor.data.sync.SyncPlan
 import space.opensensor.data.sync.SyncPlanner
@@ -1914,7 +1912,7 @@ class DeviceLinkOwner @Inject constructor(
         if (page != null && thing != null) places.recordFrom(thing, page, now)
         if (page != null) recordSight(page, now)
         val id = boundAddress
-        if (page != null && id != null) setupWatch.pageRead(id, page, now, SetupPlan.manifestOf(_info.value, ServedTemplates.shared.all.value))
+        if (page != null && id != null) setupWatch.pageRead(id, page, now)
         return page?.takeIf { it.location != null }
     }
 

@@ -79,6 +79,7 @@ private class SetupHolder(devices: DevicesBridge, openSensor: (String) -> Unit, 
         opened = devices.setup::opened,
         offerClosed = devices.setup::offerClosed,
         added = devices.setup::added,
+        shown = devices.setup::shown,
     )
 }
 

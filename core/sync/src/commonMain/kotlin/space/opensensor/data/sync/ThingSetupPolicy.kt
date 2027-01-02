@@ -2,16 +2,16 @@ package space.opensensor.data.sync
 
 import space.opensensor.data.protocol.Advertisement
 import space.opensensor.data.protocol.DeviceConfig
-import space.opensensor.model.SetupManifest
 
 /**
  * The one rule both phones use to decide that a Thing still needs setup (#272).
  *
- * - Advert flags bit 6 `setup` set means setup is needed. The board's own answer is trusted.
- * - Otherwise CONFIG page 1 decides. `thing.setup` 1 means setup is needed.
- * - Then the [SetupPlan] of the board's [SetupManifest] and page 1. Setup is needed while a planned
- *   step is not done, a fixed Thing without a cell or a declared step whose `thing.setup_ack` bit is
- *   clear. A board that never writes the bits stays pending until a phone writes them.
+ * Only the board says it. Steps of its template without a bit in `thing.setup_ack` never ask, as a sensor
+ * set up with another phone, an older app or an older template has none and still records.
+ *
+ * - Advert flags bit 6 `setup` set means setup is needed.
+ * - Otherwise CONFIG page 1 decides. `thing.setup` 1 means setup is needed, and so does a fixed Thing
+ *   without a cell, which is what the board itself goes by. Older firmware reports only the latter.
  * - Without bit 6 and without page 1 (not read yet) nothing is claimed.
  *
  * A caller passes advert flags only from an advert newer than its last page 1 read. Right after a
@@ -19,13 +19,12 @@ import space.opensensor.model.SetupManifest
  */
 object ThingSetupPolicy {
     /**
-     * Whether the Thing needs setup, from its advert [advertFlags] byte, its page 1 [config] and the
-     * [manifest] of its template. Either of the first two may be null when the phone has not seen it.
+     * Whether the Thing needs setup, from its advert [advertFlags] byte and its page 1 [config]. Either
+     * may be null when the phone has not seen it.
      */
-    fun needsSetup(advertFlags: Int?, config: DeviceConfig?, manifest: SetupManifest): Boolean {
+    fun needsSetup(advertFlags: Int?, config: DeviceConfig?): Boolean {
         if (advertFlags != null && advertFlags and Advertisement.FLAG_SETUP != 0) return true
         if (config == null) return false
-        if (config.thing?.needsSetup == true) return true
-        return SetupPlan.of(manifest, config).pending
+        return config.thing?.needsSetup == true || SetupPlan.missesCell(config)
     }
 }

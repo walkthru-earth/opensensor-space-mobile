@@ -20,6 +20,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SetupPlanTest {
+    private val SetupPlan.pending: Boolean get() = steps.any { !it.done }
+
     private val cell = "8828308281fffff"
 
     private fun page(mobility: String? = "fixed", cell: String? = "", setupV: Int? = null, ack: Int? = null): DeviceConfig {

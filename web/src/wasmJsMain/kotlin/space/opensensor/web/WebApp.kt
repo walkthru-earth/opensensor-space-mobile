@@ -127,16 +127,16 @@ internal fun WebApp(
                                     deleting.forget()
                                     adding.add(files)
                                 }
-                            }, onHistory = { nav.push(HistoryKey(ALL)) }, onFiles = { nav.push(FilesKey(ALL)) })
+                            }, onHistory = { nav.open(ScanKey, HistoryKey(ALL)) }, onFiles = { nav.open(ScanKey, FilesKey(ALL)) })
                         }
                     }
                     entry<HistoryKey> {
                         val back = { nav.popIfTop { it is HistoryKey } }
                         WhenOpen(archive, back, deleting) { HistoryScreen(archive.history, units, choices.detailLevel) { HistoryTopBar(back) } }
                     }
-                    entry<FilesKey> {
+                    entry<FilesKey> { key ->
                         val back = { nav.popIfTop { it is FilesKey } }
-                        WhenOpen(archive, back, deleting) { FilesScreen(archive.filesOfAll, choices.detailLevel, onOpenFileMetrics = { thing, name -> nav.push(FileMetricsKey(thing, name)) }, onBack = back) }
+                        WhenOpen(archive, back, deleting) { FilesScreen(archive.filesOfAll, choices.detailLevel, onOpenFileMetrics = { thing, name -> nav.open(key, FileMetricsKey(thing, name)) }, onBack = back) }
                     }
                     entry<FileMetricsKey> { key ->
                         val back = { nav.popIfTop { it is FileMetricsKey } }

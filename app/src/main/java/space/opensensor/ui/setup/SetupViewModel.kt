@@ -141,6 +141,7 @@ class SetupViewModel @AssistedInject constructor(
         opened = setupWatch::opened,
         offerClosed = setupWatch::offerClosed,
         added = setupWatch::added,
+        shown = setupWatch::shown,
     )
 
     override fun onCleared() {

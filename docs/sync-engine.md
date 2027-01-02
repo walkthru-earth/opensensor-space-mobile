@@ -589,16 +589,17 @@ Stop targets the controller intent and cleanup completes before ownership is rel
 
 ## Thing setup
 
-`ThingSetupPolicy.needsSetup(advertFlags, config, manifest)` in `core/sync` is the one rule both
-phones use to say a Thing still needs setup (#272). It reads the advert flags byte, the CONFIG page 1
-and the board template's `firmware.setup` ([SetupManifest](devices-and-discovery.md)). The flags and
-the page may be null when the phone has not seen them. It sends nothing and changes nothing.
+`ThingSetupPolicy.needsSetup(advertFlags, config)` in `core/sync` is the one rule both
+phones use to say a Thing still needs setup (#272). It reads the advert flags byte and the CONFIG page 1.
+Both may be null when the phone has not seen them. It sends nothing and changes nothing. Only the board's own
+word counts. The steps of its template without a bit never ask, because a sensor set up with another phone, an older
+app or an older template has none.
 
 - Advert bit 6 `setup` (`Advertisement.needsSetup`) set means setup is needed. CoreS3 `v6.24` and
   Waveshare `v2.18` set it (firmware #147).
 - Page 1 `thing.setup` 1 means setup is needed.
-- Otherwise `SetupPlan.of(manifest, config).pending` answers. Page 1 `thing.setup` 0 never lowers
-  the app floors below.
+- A fixed Thing without a cell on page 1 needs setup, the fact the board itself goes by. Older firmware
+  reports no `thing.setup`, so there it is the only sign.
 - Without bit 6 and without page 1, nothing is claimed.
 
 `SetupPlan` merges the manifest, the device's setup record (`thing.setup_v`, `thing.setup_ack`, read
@@ -612,7 +613,7 @@ through `SetupAck`) and the app floors into the ordered steps both wizards walk.
   keys on page 7 only. A secret, an app key, a key under a reserved prefix (`ble.`, `wifi.`, `lan.`,
   `location.`, `thing.`, `owner.`, `sensor.`, `ntp.`, `up.`) and a type `ConfigFields.declared` cannot read are left
   out, and an action key always confirms. Without such keys an optional board id is dropped, and a
-  required one is unsupported, so setup stays pending until the app is updated.
+  required one is unsupported, so its page asks for an update of the app.
 - Location is required on a fixed Thing whatever the manifest says. A `fixed` Thing, or a page with
   no `thing.mobility` that still reports a `location` object, needs an H3 cell in `location.cell`.
   Any valid cell counts. When the manifest omits location, a fixed Thing gets the app's own location
@@ -622,6 +623,8 @@ through `SetupAck`) and the app floors into the ordered steps both wizards walk.
   plan's `setup_v`. A `setup_v` that differs reads as nothing done. Steps past the 31st are dropped.
 - `SetupPlan.ackWith(ids)` is the `setup_ack` to send once steps are done or skipped, the device's bits
   plus their own.
+- `SetupPlan.boardSetUp` is the rule above on page 1. The wizard opens no step for such a board
+  (`SetupUiState.alreadySetUp`) and its Station page opens. Once a step shows, the walk goes on to its end.
 - `SetupPlan.manifestOf(info, served)` resolves the manifest from the board's served or bundled
   template, or `SetupManifest.NONE`.
 - The wizard sets the bits. Next on a step, after any save, and Skip send
@@ -646,12 +649,14 @@ it.
 - Each page 1 read the user already starts (Device settings, the setup wizard Location page) calls
   `pageRead` with the read time. Android does it in `DeviceLinkOwner.recordPlace`, iOS in
   `IosDeviceConfigSource.recordPlace`. The watch never asks for page 1 itself.
-- Advert flags count only when heard after that sensor's last page 1 read, as above. A sighting with
+- Advert flags count only when heard after that sensor's last page 1 read, as above. They then replace the
+  page of a board that reports `thing.setup`, so a setup that another phone finished clears the need. A sighting with
   no heard time counts only before the first session end.
 - `DevicesController` turns the needs into a `needsSetup` row flag and a `setupCount`. Only when
   exactly one sensor that was not dismissed needs setup and it was not opened this session does `setupOpens` emit it, a
   one-shot event My devices collects while it is on screen. `claimAutoOpen` caps these automatic
-  opens at one per foreground session across all sensors. With two or more sensors that need setup, dismissed ones
+  opens at one per foreground session across all sensors. Any wizard that shows spends it too (`shown`), when it opens
+  and when it closes. With two or more sensors that need setup, dismissed ones
   included, My devices shows one count chip that opens Find.
 - `DismissedSetups` keeps the sensors whose automatic wizard was closed (`offerClosed`). `SetupController` reports it only for a run
   that opened as an offer and closed without pairing the offered sensor, so a wizard opened by a tap does not count. Pairing a sensor

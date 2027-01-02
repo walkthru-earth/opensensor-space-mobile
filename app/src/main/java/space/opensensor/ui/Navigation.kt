@@ -51,14 +51,14 @@ fun MainNavigation(modifier: Modifier = Modifier, level: ShellLevelViewModel = h
 /** Every Android destination. Hilt stays at this edge, the shell never sees it. */
 private fun EntryProviderScope<NavKey>.androidEntries(nav: TabNavigator, developer: () -> Boolean) {
     entry<DiscoverKey> {
-        DiscoverRoute(onAddSensor = { nav.openSetup() })
+        DiscoverRoute(onAddSensor = { nav.openSetup(DiscoverKey) })
     }
     entry<ScanKey> {
         ScanScreen(
-            onConnected = { address -> nav.push(TodayKey(address)) },
-            onAdd = { address, name -> nav.openSetup(pick = address, pickName = name) },
+            onOpen = { address -> nav.open(ScanKey, TodayKey(address)) },
+            onAdd = { address, name -> nav.openSetup(ScanKey, pick = address, pickName = name) },
             onSetup = { request -> nav.finishSetup(request.id, request.name, request.known, request.auto) },
-            onSetupMany = { nav.openSetup() },
+            onSetupMany = { nav.openSetup(ScanKey) },
         )
     }
     entry<SettingsKey> {
@@ -68,12 +68,12 @@ private fun EntryProviderScope<NavKey>.androidEntries(nav: TabNavigator, develop
         TodayRoute(
             address = key.address,
             // The Station page is the hub. Each page is a plain push, so Back returns here.
-            onOpenHistory = { nav.push(HistoryKey(key.address)) },
-            onOpenFiles = { nav.push(FilesKey(key.address)) },
-            onOpenDevice = { nav.push(DeviceKey(key.address)) },
+            onOpenHistory = { nav.open(key, HistoryKey(key.address)) },
+            onOpenFiles = { nav.open(key, FilesKey(key.address)) },
+            onOpenDevice = { nav.open(key, DeviceKey(key.address)) },
             // The shell checks the stored level itself, and the Debug screen pops when the level drops.
-            onOpenDebug = { nav.openDebug(key.address, developer = developer()) },
-            onDisconnected = { nav.toMyDevicesRoot() },
+            onOpenDebug = { nav.openDebug(key, key.address, developer = developer()) },
+            onDisconnected = { nav.closeSensor(key) },
         )
     }
     entry<HistoryKey> { key ->
@@ -86,8 +86,8 @@ private fun EntryProviderScope<NavKey>.androidEntries(nav: TabNavigator, develop
         FilesRoute(
             address = key.address,
             onBack = { nav.popIfTop { it == key } },
-            onOpenFileMetrics = { thing, name -> nav.push(FileMetricsKey(thing, name)) },
-            onDisconnected = { nav.toMyDevicesRoot() },
+            onOpenFileMetrics = { thing, name -> nav.open(key, FileMetricsKey(thing, name)) },
+            onDisconnected = { nav.closeSensor(key) },
         )
     }
     entry<FileMetricsKey> { key ->
@@ -101,7 +101,7 @@ private fun EntryProviderScope<NavKey>.androidEntries(nav: TabNavigator, develop
         DeviceRoute(
             address = key.address,
             onBack = { nav.popIfTop { it == key } },
-            onDisconnected = { nav.toMyDevicesRoot() },
+            onDisconnected = { nav.closeSensor(key) },
         )
     }
     entry<SetupKey> { key ->
@@ -110,15 +110,15 @@ private fun EntryProviderScope<NavKey>.androidEntries(nav: TabNavigator, develop
             pick = key.pick,
             pickName = key.pickName,
             offer = key.offer,
-            onClose = { nav.popIfTop { it is SetupKey } },
-            onOpenSensor = { address -> nav.popIfTop { it is SetupKey }; nav.push(TodayKey(address)) },
+            onClose = { nav.popIfTop { it == key } },
+            onOpenSensor = { address -> nav.finishSetupAt(key, address) },
         )
     }
     entry<DebugKey> { key ->
         DebugScreen(
             address = key.address,
             onBack = { nav.popIfTop { it is DebugKey } },
-            onDisconnected = { nav.toMyDevicesRoot() },
+            onDisconnected = { nav.closeSensor(key) },
         )
     }
 }
