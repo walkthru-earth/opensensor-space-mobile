@@ -31,6 +31,7 @@ kotlin {
             implementation(libs.kotlinx.serialization.json)
         }
         // Robolectric draws the change of pages as Android does, with the page before still fading out.
+        getByName("androidHostTest").kotlin.srcDir(rootProject.file("tools/ui-test/android"))
         getByName("androidHostTest").dependencies {
             implementation(libs.androidx.activity.compose)
             implementation(libs.robolectric)

@@ -1,25 +1,16 @@
 package space.opensensor.uitest
 
-import android.os.Looper
 import android.os.SystemClock
-import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.view.inspector.WindowInspector
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.MonotonicFrameClock
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.compositionContext
-import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -30,13 +21,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
-import org.robolectric.shadows.ShadowChoreographer
-import java.time.Duration
 import kotlin.test.assertTrue
 
 /** How one phone shows a page. 320 by 568 dp with text at 200 percent is the smallest phone at the largest text of Android. */
@@ -55,10 +41,7 @@ class PhonePage(private val phone: Phone, content: @Composable () -> Unit) : Aut
     private val controller = run {
         RuntimeEnvironment.setQualifiers("${if (phone.arabic) "ar-rEG" else "en-rUS"}-w${phone.width}dp-h${phone.height}dp-xhdpi")
         RuntimeEnvironment.setFontScale(phone.font)
-        // A frame every 16 ms of the time that [settle] lets pass. Else the clock runs on with every frame, and a
-        // page with a progress ring never rests.
-        ShadowChoreographer.setPaused(true)
-        ShadowChoreographer.setFrameDelay(Duration.ofMillis(FRAME_MS))
+        pauseFrames()
         // No title bar of the window, as in the app, so the page starts where the window does.
         Robolectric.buildActivity(ComponentActivity::class.java).apply { get().setTheme(android.R.style.Theme_Material_Light_NoActionBar) }.setup()
     }
@@ -76,28 +59,18 @@ class PhonePage(private val phone: Phone, content: @Composable () -> Unit) : Aut
         activity.enableEdgeToEdge()
         // The test activity has Arabic words but not their direction, which the app sets from its manifest.
         val direction = if (phone.arabic) LayoutDirection.Rtl else LayoutDirection.Ltr
-        decor.compositionContext = decor.createLifecycleAwareWindowRecomposer(Dispatchers.Main + OwnFrames, activity.lifecycle)
-        activity.setContent { CompositionLocalProvider(LocalLayoutDirection provides direction, content = content) }
+        activity.showWithOwnFrames { CompositionLocalProvider(LocalLayoutDirection provides direction, content = content) }
         settle()
     }
 
     val width: Int get() = phone.width * PX
     val height: Int get() = phone.height * PX
 
-    private fun root(view: View): RootForTest? =
-        view as? RootForTest ?: (view as? ViewGroup)?.let { group -> (0 until group.childCount).firstNotNullOfOrNull { root(group.getChildAt(it)) } }
-
-    fun nodes(merged: Boolean = false, window: View = decor): List<SemanticsNode> = checkNotNull(root(window)).semanticsOwner.getAllSemanticsNodes(mergingEnabled = merged)
+    fun nodes(merged: Boolean = false, window: View = decor): List<SemanticsNode> = checkNotNull(composeRoot(window)).semanticsOwner.getAllSemanticsNodes(mergingEnabled = merged)
 
     fun tagged(tag: String): SemanticsNode = nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
 
-    /** Lets [ms] pass frame by frame and lays every window out after each, as a phone does. Robolectric skips that for most frames. */
-    fun settle(ms: Long = 500) = repeat((ms / FRAME_MS).toInt().coerceAtLeast(1)) {
-        // A write outside a composition is told to the page here, since Compose starts to do so once for a whole run.
-        Snapshot.sendApplyNotifications()
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(FRAME_MS))
-        WindowInspector.getGlobalWindowViews().forEach { root(it)?.measureAndLayoutForTest() }
-    }
+    fun settle(ms: Long = 500) = settleFrames(ms)
 
     /** A finger down and up at [at], through the window as a person does it. */
     fun tap(at: Offset) {
@@ -192,18 +165,6 @@ class PhonePage(private val phone: Phone, content: @Composable () -> Unit) : Aut
         return out
     }
 
-    /**
-     * Frames straight from Android. The frame dispatcher of Compose lives as long as the process, and a test before this one
-     * can leave it waiting for a frame that Robolectric threw away, after which it never asks for another.
-     */
-    private object OwnFrames : MonotonicFrameClock {
-        override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R = suspendCancellableCoroutine { waiting ->
-            val callback = Choreographer.FrameCallback { now -> waiting.resumeWith(runCatching { onFrame(now) }) }
-            Choreographer.getInstance().postFrameCallback(callback)
-            waiting.invokeOnCancellation { Choreographer.getInstance().removeFrameCallback(callback) }
-        }
-    }
-
     override fun close() {
         controller.pause().stop().destroy()
         settle(50)
@@ -211,6 +172,5 @@ class PhonePage(private val phone: Phone, content: @Composable () -> Unit) : Aut
 
     companion object {
         private const val PX = 2
-        private const val FRAME_MS = 16L
     }
 }

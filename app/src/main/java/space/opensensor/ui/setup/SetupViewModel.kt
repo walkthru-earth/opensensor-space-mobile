@@ -45,6 +45,7 @@ class SetupViewModel @AssistedInject constructor(
     @Assisted("pick") pick: String?,
     @Assisted("pickName") pickName: String?,
     @Assisted("goesOn") goesOn: Boolean,
+    @Assisted("typed") typed: String?,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -54,6 +55,7 @@ class SetupViewModel @AssistedInject constructor(
             @Assisted("pick") pick: String?,
             @Assisted("pickName") pickName: String?,
             @Assisted("goesOn") goesOn: Boolean,
+            @Assisted("typed") typed: String?,
         ): SetupViewModel
     }
 
@@ -114,6 +116,7 @@ class SetupViewModel @AssistedInject constructor(
         resumeId = resume,
         pick = pick?.let { SetupCandidate(it, pickName) },
         goesOn = goesOn,
+        typed = typed,
     )
 }
 

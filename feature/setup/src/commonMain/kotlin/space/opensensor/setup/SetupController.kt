@@ -180,7 +180,8 @@ private val SetupPlan.requiredMet: Boolean get() = steps.none { it.required && (
  * A resumed run ([resumeId]) reconnects silently and opens at the first step not done, without Air. It offers
  * the connection none, as one read earlier could replace a name that a scan saved since. With [goesOn] the run
  * before it already showed a step when the system ended the app, so this one goes on with the steps left, or
- * with Done, also when the board has what it needs by now. Without a sensor, as in a page saved by an older
+ * with Done, also when the board has what it needs by now. [typed] is the name the person had typed there and not saved.
+ * Without a sensor, as in a page saved by an older
  * app, it closes at once.
  */
 class SetupController(
@@ -189,8 +190,9 @@ class SetupController(
     private val resumeId: String? = null,
     pick: SetupCandidate? = null,
     private val goesOn: Boolean = false,
+    typed: String? = null,
 ) {
-    private val _state = MutableStateFlow(SetupUiState())
+    private val _state = MutableStateFlow(SetupUiState(nickname = typed.orEmpty(), named = typed != null))
     val state: StateFlow<SetupUiState> = _state.asStateFlow()
     private var linkJob: Job? = null
     private var nameJob: Job? = null

@@ -4,6 +4,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
@@ -437,6 +438,24 @@ class DevicesBridgeTest {
         assertEquals(day, out.first { it.getValue("s").lastDay != null }.getValue("s").lastDay)
         assertNull(out.first().getValue("t").lastDay)
         assertEquals(emptyMap(), IosKnown.withDays(flowOf(emptyMap())) { error("no thing") }.first { it.isEmpty() })
+    }
+
+    @Test fun theFirstFileOfANewThingEmptiesNoOtherLine() = runTest {
+        val day = LatestDay(86_400, 12f, 0.5f, AirMetrics.PM25)
+        val s = "s" to ArchiveGlance(2, 3, 100)
+        val glances = MutableStateFlow(mapOf(s))
+        val seen = mutableListOf<Map<String, ArchiveGlance>>()
+        // The tiers answer a little later, as a file read does.
+        backgroundScope.launch { IosKnown.withDays(glances) { flow { delay(100); emit(day) } }.collect { seen += it } }
+        delay(200)
+        assertEquals(day, seen.last().getValue("s").lastDay)
+        seen.clear()
+        glances.value = mapOf(s, "t" to ArchiveGlance(1, 2, 7))
+        delay(50)
+        assertEquals(listOf<LatestDay?>(day), seen.map { it.getValue("s").lastDay }.distinct(), "the line of s stays")
+        assertNull(seen.last().getValue("t").lastDay)
+        delay(200)
+        assertEquals(day, seen.last().getValue("t").lastDay)
     }
 
     @Test fun aSlowOrFailingDayNeverHoldsBackAnotherThing() = runTest {

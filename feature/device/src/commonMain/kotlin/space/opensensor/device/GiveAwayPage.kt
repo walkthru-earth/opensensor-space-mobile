@@ -45,13 +45,13 @@ import space.opensensor.designsystem.BodyText
 import space.opensensor.designsystem.CardGap
 import space.opensensor.designsystem.OutlinePillButton
 import space.opensensor.designsystem.PillButton
-import space.opensensor.designsystem.ScreenPadding
 import space.opensensor.designsystem.SectionCard
 import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.WarningNote
 import space.opensensor.designsystem.cardSemantics
 import space.opensensor.designsystem.headingSemantics
 import space.opensensor.designsystem.listSeparator
+import space.opensensor.designsystem.pageSides
 import space.opensensor.device.resources.Res
 import space.opensensor.device.resources.device_back
 import space.opensensor.device.resources.giveaway_ask_body
@@ -150,7 +150,7 @@ fun GiveAwayPage(
     ) { padding ->
         Column(
             Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).verticalScroll(scroll)
-                .padding(start = ScreenPadding, end = ScreenPadding, top = 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
+                .pageSides().padding(top = 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
             verticalArrangement = Arrangement.spacedBy(CardGap),
         ) {
             // Before the yes the person reads what goes and what stays on the way to the button. After it, what happens comes first.

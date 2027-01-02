@@ -23,6 +23,7 @@ import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.history.Metrics
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.designsystem.OpenSensorTheme
+import space.opensensor.designsystem.PageWidth
 import space.opensensor.uitest.Phone
 import space.opensensor.uitest.PhonePage
 import space.opensensor.uitest.SmallPhones
@@ -69,6 +70,19 @@ class GiveAwayPageTest {
 
     private fun page(phone: Phone, state: DeviceConfigUiState, forget: () -> Unit = {}, onAction: (DeviceConfigAction) -> Unit = {}) =
         PhonePage(phone) { OpenSensorTheme { GiveAwayPage(state, "Kitchen", onAction, onReconnect = {}, onForget = forget) } }
+
+    @Test
+    fun theCardsStandInTheMiddleOfATablet() {
+        for (arabic in listOf(false, true)) {
+            page(Phone(arabic, width = 1000, height = 1400), ui(base)).use { shown ->
+                val room = (1000 - PageWidth.value) / 2 * 2
+                val bar = shown.nodes().first { "Kitchen" in it.words }.boundsInRoot.bottom
+                val below = shown.nodes().filter { it.words.isNotBlank() && it.boundsInRoot.top > bar }
+                assertTrue(below.isNotEmpty())
+                for (text in below) assertTrue(text.boundsInRoot.left >= room && text.boundsInRoot.right <= shown.width - room, "${text.words} at ${text.boundsInRoot}")
+            }
+        }
+    }
 
     @Test
     fun everyPlaceOfThePageFitsASmallPhone() {

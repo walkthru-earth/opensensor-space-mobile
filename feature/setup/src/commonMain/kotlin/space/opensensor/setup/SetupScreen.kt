@@ -85,6 +85,7 @@ import space.opensensor.setup.resources.Res
 import space.opensensor.setup.resources.setup_ack_failed
 import space.opensensor.setup.resources.setup_back
 import space.opensensor.setup.resources.setup_done_body
+import space.opensensor.setup.resources.setup_done_not_saving
 import space.opensensor.setup.resources.setup_done_open
 import space.opensensor.setup.resources.setup_done_title
 import space.opensensor.setup.resources.setup_fail_bluetooth
@@ -229,7 +230,7 @@ fun SetupScreen(
                     stepItems(page.id, s, configState, onConfigAction)
                 }
                 SetupPage.Done -> {
-                    if (saves) item(key = "done") { BodyText(stringResource(Res.string.setup_done_body)) }
+                    item(key = "done") { BodyText(stringResource(if (saves) Res.string.setup_done_body else Res.string.setup_done_not_saving)) }
                     item(key = "name") { NameCard(s, controller) }
                 }
             }
