@@ -100,26 +100,23 @@ sealed interface DeviceConfigPointer {
 }
 
 /**
- * The index of the card [of] in a list of [totalItems] that ends with [deviceSettingsItems], so with the [sections]
- * cards and [CARDS_AFTER_SECTIONS]. The Site card when none is named, null when the list does not show it.
+ * The index of the card with the key [of] in a list of [totalItems] that ends with the cards [keys] of
+ * [deviceSettingsKeys]. The Site card when none is named, null when the list does not show it.
  */
-internal fun cardIndex(totalItems: Int, sections: List<DeviceSection>, of: DeviceSection = DeviceSection.Location): Int? =
-    (totalItems - CARDS_AFTER_SECTIONS - sections.size).takeIf { it >= 0 && of in sections }?.let { it + sections.indexOf(of) }
-
-/** The card of the page *Give away*, which comes after all sections. */
-internal const val CARDS_AFTER_SECTIONS = 1
+internal fun cardIndex(totalItems: Int, keys: List<String>, of: String = LOCATION_CARD_KEY): Int? =
+    keys.indexOf(of).takeIf { it >= 0 && totalItems >= keys.size }?.let { totalItems - keys.size + it }
 
 /** Scrolls [list], which ends with [deviceSettingsItems], to the Site card the owner was sent to. */
 @Composable
 fun FollowPointer(state: DeviceConfigUiState, list: LazyListState, onAction: (DeviceConfigAction) -> Unit) {
     val pointer = state.pointer
-    val sections by rememberUpdatedState(state.sections)
+    val keys by rememberUpdatedState(deviceSettingsKeys(state))
     val latest by rememberUpdatedState(onAction)
     LaunchedEffect(pointer) {
         if (pointer !is DeviceConfigPointer.Site || pointer.reached) return@LaunchedEffect
         // A page that just opened, as after a rotation, has no items until its first layout.
         snapshotFlow { list.layoutInfo.totalItemsCount }.first { it > 0 }
-        cardIndex(list.layoutInfo.totalItemsCount, sections)?.let { list.scrollToItem(it) }
+        cardIndex(list.layoutInfo.totalItemsCount, keys)?.let { list.scrollToItem(it) }
         latest(DeviceConfigAction.PointerReached)
     }
 }
@@ -130,12 +127,12 @@ fun FollowPointer(state: DeviceConfigUiState, list: LazyListState, onAction: (De
  */
 @Composable
 fun OpenAtUpload(state: DeviceConfigUiState, list: LazyListState) {
-    val sections by rememberUpdatedState(state.sections)
+    val keys by rememberUpdatedState(deviceSettingsKeys(state))
     var done by rememberSaveable { mutableStateOf(false) }
     if (done) return
     LaunchedEffect(list) {
         snapshotFlow {
-            val index = cardIndex(list.layoutInfo.totalItemsCount, sections, DeviceSection.Upload)
+            val index = cardIndex(list.layoutInfo.totalItemsCount, keys, UPLOAD_CARD_KEY)
             if (list.isScrollInProgress) SCROLLED else index
         }.filterNotNull().first { index -> index == SCROLLED || list.opensAtUpload(index) }
         done = true
@@ -146,6 +143,9 @@ private const val SCROLLED = -1
 
 /** The key of the Cloud upload card in the list of Device settings. */
 internal const val UPLOAD_CARD_KEY = "upload"
+
+/** The key of the card with the place and the site. */
+internal const val LOCATION_CARD_KEY = "location"
 
 /** Scrolls to [index] and says whether the card stands there. The list can still be one layout behind its sections. */
 private suspend fun LazyListState.opensAtUpload(index: Int): Boolean {

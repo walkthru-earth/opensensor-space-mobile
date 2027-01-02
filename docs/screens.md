@@ -651,10 +651,12 @@ phones. It has no route of its own, so one controller reads the sensor and not t
 - **After a lost link** it reads the sensor again and goes on with what is left, and until then it lists what is still on
   the sensor. The yes is for one Thing ID, is held in memory, and ends when the page closes, after 10 minutes with no progress, and
   when the phones are asked for. Another sensor is never cleared with it.
+- **Leaving the page ends the run.** A request on its way gets its answer. One that waits for a free link or for its next
+  try is not sent, and nothing starts later by itself.
 - **The phones** go with a new token for Sync over Wi-Fi. The app reads the count of paired phones, and with no answer it
   says that the sensor was asked and did not confirm it. No read shows the new token, so the page does not speak of it.
 - **What stays** is on the page too. That is the public data, the files on the card, the recordings on this phone, the other settings, a
-  fixed PIN and the ID. Only the factory reset over USB gives a new ID. *Write the mail* opens a draft to `PLACE_EMAIL` with
+  fixed PIN and the ID. The files on the card can go up and become public when the next owner turns upload on, and the page says so. Only the factory reset over USB gives a new ID. *Write the mail* opens a draft to `PLACE_EMAIL` with
   the Thing ID in it, which the person sends.
 - At the end *Take it off this phone* does what Forget does. Forget alone is for this phone only.
 

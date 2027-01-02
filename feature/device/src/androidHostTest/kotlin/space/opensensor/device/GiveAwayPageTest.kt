@@ -51,7 +51,7 @@ class GiveAwayPageTest {
         "pin" to (base.copy(fixedPin = true) to 1),
         "clearing" to (base.copy(working = true, agreed = true, at = GiveAwayPart.NAME, found = there + (GiveAwayPart.UPLOAD to GiveAwayFound.EMPTY), cleared = setOf(GiveAwayPart.UPLOAD)) to 0),
         "failed" to (base.copy(agreed = true, failed = GiveAwayPart.WIFI) to 1),
-        "asked" to (base.copy(found = empty + (GiveAwayPart.PHONES to GiveAwayFound.UNKNOWN), phonesAsked = true) to 1),
+        "asked" to (base.copy(found = empty + (GiveAwayPart.PHONES to GiveAwayFound.UNKNOWN), phonesAsked = true) to 2),
         "done" to (base.copy(found = empty + (GiveAwayPart.UPLOAD to GiveAwayFound.NOT_SHOWN), cleared = GiveAwayPart.entries.toSet() - GiveAwayPart.UPLOAD, phonesAsked = true) to 1),
     )
 
@@ -105,7 +105,7 @@ class GiveAwayPageTest {
         for ((place, pin) in listOf("first" to false, "pin" to true)) {
             page(Phone(), ui(places.getValue(place).first)).use { shown ->
                 val said = shown.words().joinToString("\n")
-                for (word in listOf("stays public", "on its card", "recordings on this phone", "ID of the sensor stays", PLACE_EMAIL)) assertTrue(word in said, word)
+                for (word in listOf("stays public", "on its card", "can go up too and become public", "recordings on this phone", "ID of the sensor stays", PLACE_EMAIL)) assertTrue(word in said, word)
                 assertEquals(pin, "Its PIN stays" in said)
             }
         }
@@ -145,6 +145,17 @@ class GiveAwayPageTest {
             val link = started.dataString.orEmpty()
             assertTrue(link.startsWith("mailto:$PLACE_EMAIL?") && THING in link, link)
         }
+    }
+
+    @Test
+    fun phonesThatWereAskedForWithNoAnswerOfferTheNextTry() {
+        val asked = places.getValue("asked").first
+        val taps = mutableListOf<DeviceConfigAction>()
+        page(Phone(), ui(asked), onAction = { taps += it }).use { shown ->
+            shown.buttons().single { it.words == "Try again" }.config[SemanticsActions.OnClick].action?.invoke()
+            assertEquals(listOf<DeviceConfigAction>(DeviceConfigAction.GiveAwayAgain), taps)
+        }
+        page(Phone(), ui(asked, linked = false)).use { shown -> assertEquals(1, shown.buttons().count { it.words == "Reconnect" }) }
     }
 
     @Test

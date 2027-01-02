@@ -80,6 +80,11 @@ internal class UsedBoard(transport: TransportKind = TransportKind.BLE) : DeviceC
         snapshot.value = snapshot.value.copy(connection = ConnectionState.Disconnected, info = null)
     }
 
+    /** The automatic sync takes or leaves the link. */
+    fun sync(on: Boolean) {
+        snapshot.value = snapshot.value.copy(syncRunning = on)
+    }
+
     fun back(thing: String = THING, transport: TransportKind = TransportKind.BLE) {
         snapshot.value = snapshot.value.copy(connection = ConnectionState.Ready(247), info = DeviceInfo(proto = 3, thing = thing), transport = transport)
     }
@@ -433,6 +438,84 @@ class GiveAwayControllerTest {
         pass()
         assertEquals(listOf(UPLOAD), board.order)
         assertFalse(c.page.open)
+    }
+
+    /** The sensor is back and the automatic sync has the link first. A person who leaves then gets nothing cleared later. */
+    @Test
+    fun leavingWhileASyncHoldsTheLinkSendsNothingLater() = runTest {
+        for (key in listOf(UPLOAD, NAME, PLACE, WIFI)) {
+            for (opensAgain in listOf(false, true)) {
+                val board = UsedBoard().apply { cutOn = key }
+                val c = started(board)
+                val before = board.sent.size
+                board.sync(true)
+                board.back()
+                pass()
+                assertTrue(c.page.agreed, key)
+                c.closeGiveAway()
+                if (opensAgain) c.openGiveAway()
+                board.sync(false)
+                pass()
+                assertEquals(before, board.sent.size, "$key, opens again $opensAgain")
+                if (opensAgain) assertEquals(GiveAwayPart.entries.size - before, c.page.left.size, key)
+                c.closeGiveAway()
+            }
+        }
+    }
+
+    @Test
+    fun leavingBetweenTwoTriesSendsNothingLater() = runTest {
+        for (key in listOf(UPLOAD, NAME, PLACE, WIFI, PHONES)) {
+            val board = UsedBoard()
+            val c = controller(board)
+            c.openGiveAway()
+            pass()
+            c.askGiveAway()
+            board.refuses = key
+            c.confirmGiveAway()
+            pass(100)
+            val before = board.sent.size
+            assertTrue(c.page.working, key)
+            c.closeGiveAway()
+            board.refuses = null
+            pass()
+            assertEquals(before, board.sent.size, key)
+            assertFalse(key in board.order, key)
+        }
+    }
+
+    /** Waiting for a free link is no progress. */
+    @Test
+    fun aLongSyncInTheMiddleEndsTheYes() = runTest {
+        for (key in listOf(UPLOAD, NAME, PLACE, WIFI)) {
+            val board = UsedBoard().apply { afterWrite = { if (it == key) sync(true) } }
+            val c = started(board)
+            pass(20 * 60_000)
+            val before = board.sent.size
+            board.sync(false)
+            pass()
+            assertEquals(before, board.sent.size, key)
+            assertFalse(c.page.agreed || c.page.working, key)
+            assertNull(c.page.failed, key)
+            assertTrue(GiveAwayPart.PHONES in c.page.left, key)
+            c.closeGiveAway()
+        }
+    }
+
+    @Test
+    fun phonesAskedForWithNoAnswerAreClearedOnceTheSensorSaysSo() = runTest {
+        val board = UsedBoard().apply {
+            cutOn = PHONES
+            cutAfterTaking = true
+        }
+        val c = started(board)
+        assertFalse(GiveAwayPart.PHONES in c.page.cleared)
+        val before = board.sent.size
+        board.back()
+        pass()
+        assertEquals(before, board.sent.size)
+        assertTrue(c.page.done)
+        assertEquals(GiveAwayPart.entries.toSet(), c.page.cleared)
     }
 
     @Test

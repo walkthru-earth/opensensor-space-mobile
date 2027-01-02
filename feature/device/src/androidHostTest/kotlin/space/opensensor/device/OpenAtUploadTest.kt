@@ -41,18 +41,19 @@ class OpenAtUploadTest {
         Metrics.install(emptyList())
     }
 
-    private var state by mutableStateOf(DeviceConfigUiState())
+    private var state by mutableStateOf(
+        DeviceConfigUiState(DeviceConfigSnapshot(address = "AA", connection = ConnectionState.Ready(247), transport = TransportKind.BLE, info = DeviceInfo(proto = 3, thing = "t"))),
+    )
     private val list = LazyListState()
     private val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
 
-    /** A page like Device settings, two cards of its own and then one tall card for each section. */
+    /** A page like Device settings, two cards of its own and then one tall card for each of the cards of the sensor. */
     private fun show() {
         activity.get().showWithOwnFrames {
             OpenAtUpload(state, list)
             LazyColumn(Modifier.fillMaxSize(), state = list) {
                 items(listOf("info", "autosync"), key = { it }) { Spacer(Modifier.height(400.dp)) }
-                items(state.sections, key = { if (it == DeviceSection.Upload) UPLOAD_CARD_KEY else it.toString() }) { Spacer(Modifier.height(400.dp)) }
-                items(CARDS_AFTER_SECTIONS, key = { "after-$it" }) { Spacer(Modifier.height(400.dp)) }
+                items(deviceSettingsKeys(state), key = { it }) { Spacer(Modifier.height(400.dp)) }
             }
         }
         settle()
@@ -85,17 +86,14 @@ class OpenAtUploadTest {
     /** The real cards of Device settings, so a card that comes after Cloud upload one day is counted. */
     @Test
     fun theIndexIsTheOneOfTheCardInDeviceSettings() {
-        state = DeviceConfigUiState(
-            DeviceConfigSnapshot(address = "AA", connection = ConnectionState.Ready(247), transport = TransportKind.BLE, info = DeviceInfo(proto = 3, thing = "t")),
-            upload = DeviceUploadState(supported = true),
-        )
+        state = state.copy(upload = DeviceUploadState(supported = true))
         activity.get().showWithOwnFrames {
             OpenSensorTheme {
                 LazyColumn(Modifier.fillMaxSize(), state = list) { deviceSettingsItems(state, LanAccess(granted = true, requestable = false), null, canScan = false) {} }
             }
         }
         settle()
-        val index = checkNotNull(cardIndex(list.layoutInfo.totalItemsCount, state.sections, DeviceSection.Upload))
+        val index = checkNotNull(cardIndex(list.layoutInfo.totalItemsCount, deviceSettingsKeys(state), UPLOAD_CARD_KEY))
         list.requestScrollToItem(index)
         settle()
         assertEquals(UPLOAD_CARD_KEY, list.layoutInfo.visibleItemsInfo.single { it.index == index }.key)

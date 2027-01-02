@@ -343,58 +343,79 @@ fun LazyListScope.deviceSettingsItems(
     canScan: Boolean,
     onAction: (DeviceConfigAction) -> Unit,
 ) {
-    if (state.snapshot.info != null && !state.isV2) {
-        item(key = "v1") { ProtocolV1Card() }
-    }
-    if (!state.isV2) return
-    state.sections.forEach { section ->
-        when (section) {
-            DeviceSection.Location -> item(key = "location") { DeviceLocationCard(state, onAction) }
-            DeviceSection.Wifi -> item(key = "wifi") {
-                WifiCard(
-                    state = state,
-                    onToggleWifi = { onAction(DeviceConfigAction.SetWifiOn(it)) },
-                    onScan = { onAction(DeviceConfigAction.ScanWifi) },
-                    onClearScan = { onAction(DeviceConfigAction.ClearWifiScan) },
-                    onJoin = { onAction(DeviceConfigAction.JoinWifi(it)) },
-                )
-            }
-            DeviceSection.Pairing -> item(key = "pairing") {
-                PairingCard(
-                    state,
-                    onSave = { onAction(DeviceConfigAction.SavePairing(it)) },
-                    onReboot = { onAction(DeviceConfigAction.RequestReboot) },
-                )
-            }
-            DeviceSection.Lan -> item(key = "lan") {
-                LanCard(
-                    state = state,
-                    access = lanAccess,
-                    onRequestAccess = { onAction(DeviceConfigAction.RequestLanAccess) },
-                    onToggleLan = { onAction(DeviceConfigAction.SetLanOn(it)) },
-                    onFetchToken = { onAction(DeviceConfigAction.FetchToken) },
-                    onRotateToken = { onAction(DeviceConfigAction.RequestRotateToken) },
-                    onReconnectBle = { onAction(DeviceConfigAction.ReconnectOverBluetooth) },
-                )
-            }
-            DeviceSection.Bonds -> item(key = "bonds") { BondsCard(state, onForgetAll = { onAction(DeviceConfigAction.RequestForgetBonds) }) }
-            DeviceSection.Sensor -> item(key = "sensor") {
-                SensorIdentityCard(
-                    state = state,
-                    scan = scan,
-                    onScan = if (canScan) ({ onAction(DeviceConfigAction.ScanSticker) }) else null,
-                    onSave = { sticker, source -> onAction(DeviceConfigAction.SaveSensor(sticker, source)) },
-                )
-            }
-            is DeviceSection.Board -> item(key = "board-${section.id.id}") { BoardSettingsCard(state, section, onAction) }
-            DeviceSection.Upload -> item(key = UPLOAD_CARD_KEY) {
-                FollowUpload(onAction)
-                CloudUploadCard(state, onAction)
+    val sections = state.sections.associateBy { it.key }
+    for (key in deviceSettingsKeys(state)) {
+        item(key = key) {
+            when (val section = sections[key]) {
+                null -> if (key == V1_CARD_KEY) ProtocolV1Card() else GiveAwayCard(onOpen = { onAction(DeviceConfigAction.GiveAwayOpen) })
+                DeviceSection.Location -> DeviceLocationCard(state, onAction)
+                DeviceSection.Wifi -> {
+                    WifiCard(
+                        state = state,
+                        onToggleWifi = { onAction(DeviceConfigAction.SetWifiOn(it)) },
+                        onScan = { onAction(DeviceConfigAction.ScanWifi) },
+                        onClearScan = { onAction(DeviceConfigAction.ClearWifiScan) },
+                        onJoin = { onAction(DeviceConfigAction.JoinWifi(it)) },
+                    )
+                }
+                DeviceSection.Pairing -> {
+                    PairingCard(
+                        state,
+                        onSave = { onAction(DeviceConfigAction.SavePairing(it)) },
+                        onReboot = { onAction(DeviceConfigAction.RequestReboot) },
+                    )
+                }
+                DeviceSection.Lan -> {
+                    LanCard(
+                        state = state,
+                        access = lanAccess,
+                        onRequestAccess = { onAction(DeviceConfigAction.RequestLanAccess) },
+                        onToggleLan = { onAction(DeviceConfigAction.SetLanOn(it)) },
+                        onFetchToken = { onAction(DeviceConfigAction.FetchToken) },
+                        onRotateToken = { onAction(DeviceConfigAction.RequestRotateToken) },
+                        onReconnectBle = { onAction(DeviceConfigAction.ReconnectOverBluetooth) },
+                    )
+                }
+                DeviceSection.Bonds -> BondsCard(state, onForgetAll = { onAction(DeviceConfigAction.RequestForgetBonds) })
+                DeviceSection.Sensor -> {
+                    SensorIdentityCard(
+                        state = state,
+                        scan = scan,
+                        onScan = if (canScan) ({ onAction(DeviceConfigAction.ScanSticker) }) else null,
+                        onSave = { sticker, source -> onAction(DeviceConfigAction.SaveSensor(sticker, source)) },
+                    )
+                }
+                is DeviceSection.Board -> BoardSettingsCard(state, section, onAction)
+                DeviceSection.Upload -> {
+                    FollowUpload(onAction)
+                    CloudUploadCard(state, onAction)
+                }
             }
         }
     }
-    item(key = "giveaway") { GiveAwayCard(onOpen = { onAction(DeviceConfigAction.GiveAwayOpen) }) }
 }
+
+/** The keys of the cards that [deviceSettingsItems] draws, in their order. [cardIndex] finds a card by them. */
+internal fun deviceSettingsKeys(state: DeviceConfigUiState): List<String> = when {
+    state.isV2 -> state.sections.map { it.key } + GIVE_AWAY_CARD_KEY
+    state.snapshot.info != null -> listOf(V1_CARD_KEY)
+    else -> emptyList()
+}
+
+private const val V1_CARD_KEY = "v1"
+private const val GIVE_AWAY_CARD_KEY = "giveaway"
+
+private val DeviceSection.key: String
+    get() = when (this) {
+        DeviceSection.Location -> LOCATION_CARD_KEY
+        DeviceSection.Wifi -> "wifi"
+        DeviceSection.Pairing -> "pairing"
+        DeviceSection.Lan -> "lan"
+        DeviceSection.Bonds -> "bonds"
+        DeviceSection.Sensor -> "sensor"
+        is DeviceSection.Board -> "board-${id.id}"
+        DeviceSection.Upload -> UPLOAD_CARD_KEY
+    }
 
 /** Keeps the Cloud upload card up to date while it is on the screen. Scrolled away or in the background nothing is read. */
 @Composable

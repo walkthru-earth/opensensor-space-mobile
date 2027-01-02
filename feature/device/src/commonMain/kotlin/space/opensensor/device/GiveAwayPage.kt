@@ -247,7 +247,14 @@ private fun Progress(state: DeviceConfigUiState, onAction: (DeviceConfigAction) 
                 if (page.notShown.isEmpty()) stringResource(Res.string.giveaway_done) else stringResource(Res.string.giveaway_done_partly, names(page.notShown)),
                 style = MaterialTheme.typography.bodyLarge,
             )
-            page.phonesAsked && page.at == null && page.of(GiveAwayPart.PHONES) != GiveAwayFound.THERE -> WarningNote(stringResource(Res.string.giveaway_phones_asked))
+            page.phonesAsked && !page.working && page.of(GiveAwayPart.PHONES) != GiveAwayFound.THERE -> {
+                WarningNote(stringResource(Res.string.giveaway_phones_asked))
+                when {
+                    !state.ready -> OutlinePillButton(stringResource(SharedRes.string.action_reconnect), onClick = onReconnect)
+                    !state.overBle -> OutlinePillButton(stringResource(Res.string.lan_reconnect_ble), onClick = { onAction(DeviceConfigAction.ReconnectOverBluetooth) })
+                    else -> OutlinePillButton(stringResource(SharedRes.string.action_try_again), onClick = { onAction(DeviceConfigAction.GiveAwayAgain) })
+                }
+            }
             !state.ready || !state.overBle -> {
                 if (page.agreed) WarningNote(stringResource(Res.string.giveaway_gone))
                 if (state.ready) {

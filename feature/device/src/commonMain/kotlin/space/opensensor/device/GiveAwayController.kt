@@ -8,6 +8,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -97,6 +98,7 @@ data class GiveAwayState(
  * - Each part is cleared, then read back. Only a read that shows nothing counts as cleared.
  * - The yes of the person is for one Thing and is held in memory. When the link drops the page goes on where the sensor
  *   says it stopped. The yes ends with the page, once the phones were asked for, and [YES_MAX] after the last progress.
+ * - Leaving the page ends the run. A request that waits for a free link, or for its next try, is not sent after that.
  * - It never touches a file on the card. The ID and the PIN of the sensor stay, no request can change them.
  */
 internal class GiveAwayController(
@@ -119,6 +121,11 @@ internal class GiveAwayController(
     private class Yes(val thing: String, var at: TimeMark, var uploadForgotten: Boolean = false)
 
     private var yes: Yes? = null
+
+    /** One stay on the page, from [open] to [close]. What belongs to another one may neither read nor write. */
+    private class Visit
+
+    private var visit: Visit? = null
 
     /**
      * The parts that [GiveAwayState.thing] showed since the page opened. A board answers "no such page" also while it
@@ -157,6 +164,7 @@ internal class GiveAwayController(
         if (_state.value.open) return
         val thing = usable(ui())
         shown.clear()
+        visit = Visit()
         _state.value = GiveAwayState(open = true, thing = thing ?: ui().snapshot.info?.thing)
         thing?.let(::start)
     }
@@ -164,6 +172,7 @@ internal class GiveAwayController(
     /** Leaves the page. A request on its way gets its answer, and nothing is sent after it. */
     fun close() {
         yes = null
+        visit = null
         _state.value = GiveAwayState()
         if (wrote) changed()
         wrote = false
@@ -198,13 +207,15 @@ internal class GiveAwayController(
         usable(ui())?.let(::start)
     }
 
-    private fun validYes(): Yes? = yes?.takeIf { it.at.elapsedNow() < YES_MAX }
+    private fun validYes(): Yes? = yes?.takeIf(::fresh)
+
+    private fun fresh(yes: Yes) = yes.at.elapsedNow() < YES_MAX
 
     private fun start(thing: String) {
         val before = job
         job = scope.launch {
             before?.join()
-            if (!_state.value.open) return@launch
+            val visit = visit ?: return@launch
             if (_state.value.thing != thing) shown.clear()
             _state.update { s ->
                 val same = s.thing == null || s.thing == thing
@@ -213,43 +224,54 @@ internal class GiveAwayController(
             if (yes?.thing != thing || validYes() == null) yes = null
             _state.update { it.copy(agreed = yes != null) }
             val agreed = yes
-            if (agreed == null) readAll() else clear(agreed)
-            _state.update { it.copy(working = false, at = null, agreed = validYes() != null) }
+            if (agreed == null) readAll(visit) else clear(visit, agreed)
+            if (this@GiveAwayController.visit === visit) _state.update { it.copy(working = false, at = null, agreed = validYes() != null) }
         }
     }
 
     /** What the sensor holds now, part by part. One that could not be read stays [GiveAwayFound.UNKNOWN]. */
-    private suspend fun readAll() {
-        for (part in GiveAwayPart.entries) {
-            if (!_state.value.open) return
-            look(part)
-        }
+    private suspend fun readAll(visit: Visit) {
+        for (part in GiveAwayPart.entries) look(part, visit)
     }
 
-    private suspend fun look(part: GiveAwayPart): GiveAwayFound {
-        val found = attempt { read(part).also { check(it != GiveAwayFound.NOT_SHOWN || part !in shown) { "shown before" } } } ?: GiveAwayFound.UNKNOWN
+    private suspend fun look(part: GiveAwayPart, visit: Visit): GiveAwayFound {
+        if (this.visit !== visit) return GiveAwayFound.UNKNOWN
+        val found = attempt({ this.visit === visit }) { read(part).also { check(it != GiveAwayFound.NOT_SHOWN || part !in shown) { "shown before" } } } ?: GiveAwayFound.UNKNOWN
+        if (this.visit !== visit) return GiveAwayFound.UNKNOWN
         if (found == GiveAwayFound.THERE || found == GiveAwayFound.EMPTY) shown += part
         set(part, found)
         return found
     }
 
     private fun set(part: GiveAwayPart, found: GiveAwayFound) = _state.update { s ->
-        if (!s.open) s else s.copy(found = s.found + (part to found), cleared = if (found == GiveAwayFound.EMPTY) s.cleared else s.cleared - part)
+        val cleared = when {
+            found != GiveAwayFound.EMPTY -> s.cleared - part
+            // The phones were asked for with no answer, and now the sensor says that it knows none.
+            part == GiveAwayPart.PHONES && s.phonesAsked -> s.cleared + part
+            else -> s.cleared
+        }
+        if (!s.open) s else s.copy(found = s.found + (part to found), cleared = cleared)
     }
 
-    private suspend fun clear(yes: Yes) {
+    private suspend fun clear(visit: Visit, yes: Yes) {
         for (part in BEFORE_PHONES) {
             if (!goesOn(yes)) return
-            if (!clearPart(part, yes)) return fail(part)
+            val cleared = clearPart(part, visit, yes)
+            // Time that only went by in waiting is no progress, so it is looked at before the yes gets new time.
+            if (!goesOn(yes)) return
+            if (!cleared) return fail(part)
             yes.at = time.markNow()
         }
         // Another phone can have written since. The phones are only forgotten once the rest is empty in one go.
         for (part in BEFORE_PHONES) {
             if (!goesOn(yes)) return
-            if (!gone(look(part))) return fail(part)
+            val gone = gone(look(part, visit))
+            if (!goesOn(yes)) return
+            if (!gone) return fail(part)
         }
-        if (!goesOn(yes)) return
-        if (!clearPhones()) fail(GiveAwayPart.PHONES)
+        if (clearPhones(visit, yes)) return
+        // The yes is still there when the phones were not asked for. One that ran out then is no refusal of the sensor.
+        if (this.visit === visit && (this.yes !== yes || fresh(yes))) fail(GiveAwayPart.PHONES)
     }
 
     /** The page is open and the yes still holds. */
@@ -260,17 +282,20 @@ internal class GiveAwayController(
     private fun fail(part: GiveAwayPart) = _state.update { if (it.open) it.copy(failed = part) else it }
 
     /** True once [part] was read back empty, or the firmware has no such setting. */
-    private suspend fun clearPart(part: GiveAwayPart, yes: Yes): Boolean {
-        val before = look(part)
+    private suspend fun clearPart(part: GiveAwayPart, visit: Visit, yes: Yes): Boolean {
+        val before = look(part, visit)
+        if (!goesOn(yes)) return false
         if (before == GiveAwayFound.NOT_SHOWN) return true
         // An empty page 8 does not say that the keys are gone too. Only an answer with no error does, so it is always asked for once.
         val ask = before != GiveAwayFound.EMPTY || (part == GiveAwayPart.UPLOAD && !yes.uploadForgotten)
         if (!ask) return true
         _state.update { it.copy(at = part) }
         wrote = true
-        val taken = attempt { write(part) } != null
+        val may = { goesOn(yes) }
+        val taken = attempt(may) { write(part, may) } != null
         if (part == GiveAwayPart.UPLOAD) yes.uploadForgotten = taken
-        val after = look(part)
+        val after = look(part, visit)
+        if (this.visit !== visit) return false
         _state.update { s -> s.copy(at = null, cleared = if (taken && after == GiveAwayFound.EMPTY) s.cleared + part else s.cleared) }
         return taken && after == GiveAwayFound.EMPTY
     }
@@ -280,35 +305,43 @@ internal class GiveAwayController(
      * phone that pairs after this may be the one of the next owner. The sensor can answer before it is through, or
      * when it queued nothing, so the count is read a few times and the request goes out once more.
      */
-    private suspend fun clearPhones(): Boolean {
+    private suspend fun clearPhones(visit: Visit, yes: Yes): Boolean {
         val part = GiveAwayPart.PHONES
-        val before = attempt { source.readConfig() } ?: return false
+        val stays = { this.visit === visit }
+        // The yes itself ends with the first request, so the second one looks at the page and at the time.
+        val may = { stays() && fresh(yes) }
+        val before = attempt(may) { source.readConfig() } ?: return false
         if (found(part, before.config) == GiveAwayFound.NOT_SHOWN) {
             if (part in shown) return false
             set(part, GiveAwayFound.NOT_SHOWN)
-            yes = null
+            this.yes = null
             return true
         }
         val patch = ConfigPatch.build {
             clearBonds()
             if (before.config.lan != null) rotateToken()
         }
-        _state.update { it.copy(at = part, phonesAsked = true, agreed = false) }
-        wrote = true
-        yes = null
+        _state.update { it.copy(at = part) }
         repeat(PHONE_ASKS) {
-            var answer: ConfigSnapshot? = attempt { source.applySensorConfig(patch) }
+            if (!may()) return false
+            var answer: ConfigSnapshot? = attempt(may) {
+                this.yes = null
+                wrote = true
+                _state.update { it.copy(phonesAsked = true, agreed = false) }
+                source.applySensorConfig(patch)
+            }
             repeat(PHONE_READS) {
+                if (!stays()) return false
                 if (answer?.config?.ble?.bonds == 0) {
                     set(part, GiveAwayFound.EMPTY)
                     _state.update { s -> s.copy(at = null, cleared = s.cleared + part) }
                     return true
                 }
                 delay(PHONE_PAUSE_MS)
-                answer = attempt { source.readConfig() }
+                answer = attempt(stays) { source.readConfig() }
             }
         }
-        look(part)
+        look(part, visit)
         return false
     }
 
@@ -322,23 +355,31 @@ internal class GiveAwayController(
         }
     }
 
-    private suspend fun write(part: GiveAwayPart) {
+    /** Sends the request for [part]. What comes before it can take a while, so [may] is asked once more right before. */
+    private suspend fun write(part: GiveAwayPart, may: () -> Boolean) {
         when (part) {
-            GiveAwayPart.UPLOAD -> source.onUploadLink(bluetoothOnly = true) { it.write(UploadRequests.action(UploadAction.FORGET)) }
+            GiveAwayPart.UPLOAD -> source.onUploadLink(bluetoothOnly = true) {
+                check(may()) { "ended" }
+                it.write(UploadRequests.action(UploadAction.FORGET))
+            }
             GiveAwayPart.NAME -> source.writeSite(ConfigPatch.build { SiteField.entries.forEach { site(it, "") } })
-            GiveAwayPart.PLACE -> source.readLocation()?.let { source.writeLocation(emptyPlace(it)) }
+            GiveAwayPart.PLACE -> source.readLocation()?.let {
+                check(may()) { "ended" }
+                source.writeLocation(emptyPlace(it))
+            }
             GiveAwayPart.WIFI -> source.applySensorConfig(ConfigPatch.build { forgetWifi() })
             GiveAwayPart.PHONES -> error("the phones have their own way")
         }
     }
 
     /**
-     * Runs [request] up to [TRIES] times, each once nothing else uses the link. Null when none worked. Every request here
-     * can go out twice with the same end.
+     * Runs [request] up to [TRIES] times, each once nothing else uses the link and only while [may] holds. Null when none
+     * worked. Every request here can go out twice with the same end. Leaving the page changes [_state], which ends the wait.
      */
-    private suspend fun <T : Any> attempt(request: suspend () -> T?): T? {
+    private suspend fun <T : Any> attempt(may: () -> Boolean, request: suspend () -> T?): T? {
         repeat(TRIES) { tried ->
-            source.snapshot.first { DeviceConfigUiState(it).canDisrupt }
+            combine(source.snapshot, _state) { s, _ -> DeviceConfigUiState(s).canDisrupt || !may() }.first { it }
+            if (!may()) return null
             try {
                 return request()
             } catch (_: Exception) {
