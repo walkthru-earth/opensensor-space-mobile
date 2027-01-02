@@ -32,7 +32,7 @@ data class Advertisement(
 
     /**
      * The board needs setup, a fixed Thing with no `location.cell` (firmware #147). `ThingSetupPolicy`
-     * also reads CONFIG page 1 and the template's setup steps.
+     * also reads CONFIG page 1. The steps of the template never ask.
      */
     val needsSetup: Boolean get() = flags and FLAG_SETUP != 0
 

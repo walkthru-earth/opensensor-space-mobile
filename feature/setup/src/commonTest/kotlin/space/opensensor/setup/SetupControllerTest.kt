@@ -12,6 +12,7 @@ import space.opensensor.data.protocol.DeviceConfig
 import space.opensensor.data.protocol.SetupAck
 import space.opensensor.data.sync.PlanStepKind
 import space.opensensor.data.sync.SetupPlan
+import space.opensensor.data.sync.ThingSetupWatch
 import space.opensensor.model.ConfigApplies
 import space.opensensor.model.ConfigKeySpec
 import space.opensensor.model.ConfigKeyType
@@ -21,6 +22,10 @@ import space.opensensor.model.ManifestStep
 import space.opensensor.model.SetupManifest
 import space.opensensor.model.StepId
 import space.opensensor.settings.DetailLevel
+import space.opensensor.setup.resources.Res
+import space.opensensor.setup.resources.setup_leave_body
+import space.opensensor.setup.resources.setup_leave_body_again
+import space.opensensor.setup.resources.setup_leave_body_settings
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -96,9 +101,9 @@ class SetupControllerTest {
         return c
     }
 
-    /** Paired and walking [plan] at [level]. */
+    /** Paired and walking [plan] at [level], on a board that asked for setup when the wizard read it first. */
     private fun TestScope.walking(port: FakePort, plan: SetupPlan = Plans.plan(), level: DetailLevel = DetailLevel.SIMPLE): SetupController =
-        paired(port).also { it.onPlan(plan, level) }
+        paired(port).also { it.onPlan(plan.copy(boardSetUp = false), level) }
 
     private val SetupController.at: SetupPage get() = state.value.page
 
@@ -127,6 +132,73 @@ class SetupControllerTest {
     fun aPlanWithEveryStepDoneOpensTheFirstStepToEditAgain() = runTest(UnconfinedTestDispatcher()) {
         val c = walking(FakePort(), Plans.plan(page = Plans.page(cell = Plans.CELL, setupV = Plans.BOARD_V, ack = 0b1111111)))
         assertEquals(SetupPage.Step(name), c.at)
+    }
+
+    @Test
+    fun aSensorThatIsSetUpAlreadyNeverShowsASetupPage() = runTest(UnconfinedTestDispatcher()) {
+        // Set up with another phone or an older app, so no step is marked as done for this template.
+        val page = Plans.plan(page = Plans.page(cell = Plans.CELL))
+        val c = paired(FakePort())
+        assertFalse(c.state.value.alreadySetUp, "nothing is known before page 1 is read")
+        c.onPlan(page, DetailLevel.SIMPLE)
+        assertTrue(c.state.value.alreadySetUp)
+        assertEquals(SetupPage.Loading, c.at)
+        c.onPlan(page, DetailLevel.DETAILED)
+        assertEquals(SetupPage.Loading, c.at, "a second read opens no step while the page leaves")
+        c.finish()
+        assertTrue(c.state.value.closed, "it leaves without a question")
+
+        // Finish setup on a sensor that another phone finished meanwhile.
+        val resumed = controller(FakePort(), resume = "AA")
+        resumed.onPlan(Plans.plan(page = Plans.page(mobility = "moving")), DetailLevel.SIMPLE)
+        assertTrue(resumed.state.value.alreadySetUp)
+    }
+
+    @Test
+    fun aSetupThatBeganGoesOnAfterTheBoardHasWhatItNeeds() = runTest(UnconfinedTestDispatcher()) {
+        val c = paired(FakePort())
+        c.onPlan(Plans.plan(), DetailLevel.SIMPLE)
+        c.onPlan(Plans.plan(page = Plans.page(cell = Plans.CELL)), DetailLevel.SIMPLE)
+        assertFalse(c.state.value.alreadySetUp)
+        assertEquals(SetupPage.Step(name), c.at)
+    }
+
+    @Test
+    fun aSetupTheSystemEndedGoesOnAtTheStepsLeft() = runTest(UnconfinedTestDispatcher()) {
+        // Name and Location are done, so the board says it is set up while Site and Wi-Fi are left.
+        val atSite = Plans.plan(page = Plans.page(cell = Plans.CELL, setupV = Plans.BOARD_V, ack = 0b0011))
+        assertTrue(atSite.boardSetUp)
+        fun after(plan: SetupPlan, goesOn: Boolean) =
+            SetupController(backgroundScope, FakePort(), resumeId = "AA", goesOn = goesOn).also { it.onPlan(plan, DetailLevel.SIMPLE) }
+
+        val site = after(atSite, goesOn = true)
+        assertEquals(SetupPage.Step(StepId.SITE), site.at)
+        assertFalse(site.state.value.alreadySetUp)
+        val wifi = after(Plans.plan(page = Plans.page(cell = Plans.CELL, setupV = Plans.BOARD_V, ack = 0b0111)), goesOn = true)
+        assertEquals(SetupPage.Step(StepId.WIFI), wifi.at)
+        val done = after(Plans.plan(page = Plans.page(cell = Plans.CELL, setupV = Plans.BOARD_V, ack = 0b1111)), goesOn = true)
+        assertEquals(SetupPage.Done, done.at, "it ended on the last page")
+
+        // Finish setup, or a run that had shown no step yet, still gives way to the page of the sensor.
+        assertTrue(after(atSite, goesOn = false).state.value.alreadySetUp)
+    }
+
+    @Test
+    fun leavingSaysWhereTheStepsLeftAre() {
+        assertEquals(Res.string.setup_leave_body, leaveText(null))
+        assertEquals(Res.string.setup_leave_body_again, leaveText(Plans.plan()))
+        assertEquals(Res.string.setup_leave_body_settings, leaveText(Plans.plan(page = Plans.page(cell = Plans.CELL, setupV = Plans.BOARD_V, ack = 0b0011))))
+    }
+
+    @Test
+    fun goingBackFromAddSensorOpensNoSecondOne() = runTest(UnconfinedTestDispatcher()) {
+        val watch = ThingSetupWatch()
+        val c = SetupController(backgroundScope, FakePort(), shown = watch::shown)
+        // The app was in the background while the page showed, which starts a new session.
+        watch.endSession(5)
+        c.requestClose()
+        assertTrue(c.state.value.closed)
+        assertFalse(watch.claimAutoOpen("CC"), "My devices opens Add sensor again by itself")
     }
 
     @Test

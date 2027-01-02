@@ -114,6 +114,8 @@ data class SetupUiState(
     /** The phone could not save the name, the page says so and stays. */
     val notSaved: Boolean = false,
     val askClose: Boolean = false,
+    /** The board said that it is set up before any step showed, so the wizard gives way to the sensor's page. */
+    val alreadySetUp: Boolean = false,
     val closed: Boolean = false,
 ) {
     val nicknameValid: Boolean get() = nickname.trim().length <= SetupController.NICKNAME_MAX
@@ -139,7 +141,7 @@ data class SetupUiState(
     val canSkip: Boolean get() = step?.skippable == true && !saving
 
     /** Done is reached only once every required step holds its fact. */
-    val doneAllowed: Boolean get() = plan?.steps.orEmpty().none { it.required && (!it.satisfied || it.kind == PlanStepKind.UNSUPPORTED) }
+    val doneAllowed: Boolean get() = plan?.requiredMet != false
 
     /** Back shows on every step but the first, Done closes instead. */
     val canGoBack: Boolean get() = (page as? SetupPage.Step)?.let { order.indexOf(it.id) > 0 } == true
@@ -154,10 +156,15 @@ data class SetupUiState(
     fun pairingWith(candidate: SetupCandidate): Boolean = pairing && selected?.id.equals(candidate.id, ignoreCase = true)
 }
 
+/** Every required step holds its fact, and the app can draw each of them. */
+private val SetupPlan.requiredMet: Boolean get() = steps.none { it.required && (!it.satisfied || it.kind == PlanStepKind.UNSUPPORTED) }
+
 /**
  * Walks the [SetupPlan] of one sensor, the board template's steps merged with its page 1 record and the
  * app floors. Find pairs the picked sensor, then the wizard waits on Loading for the plan
- * ([onPlan]) and opens the first step not done, or the first step when all are. Back goes one step but
+ * ([onPlan]) and opens the first step not done, or the first step when all are. A sensor that says itself
+ * that it is set up, with another phone or an older app for example, shows no step
+ * ([SetupUiState.alreadySetUp]), and its own page opens. Back goes one step but
  * stops at the first, since unpairing belongs to settings. Closing after pairing asks first, and the
  * sensor stays added.
  *
@@ -168,7 +175,9 @@ data class SetupUiState(
  * sets the hidden bits still clear.
  *
  * A resumed run ([resumeId]) reconnects silently and opens where the plan says. It shows the saved name and offers
- * the connection none, as one read earlier could replace a name that a scan saved since. A [pick] is a new
+ * the connection none, as one read earlier could replace a name that a scan saved since. With [goesOn] the run
+ * before it already showed a step when the system ended the app, so this one goes on with the steps left, or
+ * with Done, also when the board has what it needs by now. A [pick] is a new
  * sensor tapped outside Find, paired at once as if chosen there. Find lists it first while it pairs,
  * even before a scan hears it. With [offer] the pick is a sensor that asked for setup by itself
  * (#272). It is only listed first on Find, as pairing stays the owner's tap.
@@ -176,6 +185,9 @@ data class SetupUiState(
  * [opened] tells the shared setup watch that the wizard ran for a sensor, when it opens on a resume
  * or an offer, whenever it pairs and again when it closes, so it does not open by itself again this
  * foreground session. The close counts too, as the session may have ended while the wizard showed.
+ *
+ * [shown] tells it that a wizard shows at all, with or without a sensor, when it opens and when it closes,
+ * so none opens by itself after this one.
  *
  * [offerClosed] tells it that a run with [offer] closed without pairing the offered sensor, so the
  * wizard never opens by itself for that one again. Only [offer] counts, since a wizard the owner opened
@@ -187,9 +199,11 @@ class SetupController(
     resumeId: String? = null,
     pick: SetupCandidate? = null,
     offer: Boolean = false,
+    private val goesOn: Boolean = false,
     private val opened: (String) -> Unit = {},
     private val offerClosed: (String) -> Unit = {},
     private val added: (String) -> Unit = {},
+    private val shown: () -> Unit = {},
 ) {
     private val _state = MutableStateFlow(SetupUiState())
     val state: StateFlow<SetupUiState> = _state.asStateFlow()
@@ -205,6 +219,7 @@ class SetupController(
     private val picked: SetupCandidate? = pick
 
     init {
+        shown()
         if (resumeId != null) {
             val candidate = SetupCandidate(resumeId, name = null, added = true)
             _state.update { it.copy(page = SetupPage.Loading, selected = candidate, paired = true) }
@@ -231,7 +246,7 @@ class SetupController(
         port.startFind()
     }
 
-    /** Picks [candidate] on Find and pairs with it. An added row runs setup again. */
+    /** Picks [candidate] on Find and pairs with it. Its own page opens when it is set up already. */
     fun choose(candidate: SetupCandidate) {
         val s = _state.value
         if (s.page != SetupPage.Find || s.pairing) return
@@ -278,18 +293,20 @@ class SetupController(
     /**
      * The paired Thing's plan at [level], each time page 1 or the template changes. A null plan before
      * the first one keeps Loading, a null one later keeps the last. The first plan opens the first step
-     * not done.
+     * not done, or none when the board says it is set up. Once a step shows, the walk goes on to its end,
+     * also in the run that takes over from one the system ended ([goesOn]).
      */
     fun onPlan(plan: SetupPlan?, level: DetailLevel) {
         _state.update { s ->
-            if (plan == null || !s.paired) return@update s
+            if (plan == null || !s.paired || s.alreadySetUp) return@update s
+            if (s.page == SetupPage.Loading && plan.boardSetUp && !goesOn) return@update s.copy(alreadySetUp = true)
             val hasLocation = plan.steps.any { it.id == StepId.LOCATION } || s.page == SetupPage.Step(StepId.LOCATION)
             val visible = plan.steps.map { it.id }.filter { shows(it, level, hasLocation) }
             val hidden = plan.steps.map { it.id }.filter { !shows(it, level, hasLocation) }
             val order = merge(s.order, visible, hidden, (s.page as? SetupPage.Step)?.id)
             val page = if (s.page == SetupPage.Loading) {
                 order.firstOrNull { id -> plan.step(id)?.done == false }?.let(SetupPage::Step)
-                    ?: order.firstOrNull()?.let(SetupPage::Step)
+                    ?: order.firstOrNull()?.takeUnless { goesOn && plan.requiredMet }?.let(SetupPage::Step)
                     ?: SetupPage.Done
             } else {
                 s.page
@@ -430,6 +447,7 @@ class SetupController(
     /** Leaves the wizard. A paired sensor stays added. */
     fun finish() {
         val s = _state.value
+        shown()
         (s.selected ?: offered)?.let { opened(it.id) }
         offered?.takeUnless { offeredPaired }?.let { offerClosed(it.id) }
         port.stopFind()

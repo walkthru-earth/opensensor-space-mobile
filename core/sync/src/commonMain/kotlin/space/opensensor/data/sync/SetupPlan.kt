@@ -25,7 +25,7 @@ enum class PlanStepKind {
     /** A board id with typed keys, drawn as a form of its [PlanStep.fields]. */
     GENERIC,
 
-    /** A required board id the app cannot draw. Setup stays pending until the app is updated. */
+    /** A required board id the app cannot draw. The wizard does not pass it until the app is updated. */
     UNSUPPORTED,
 }
 
@@ -71,12 +71,10 @@ data class PlanStep(
  * - A repeated id keeps its first place.
  *
  * [version] is [SetupAck.version] of every declared step id, null when the manifest declares none.
- * Setup is [pending] while any planned step is not [PlanStep.done].
+ * [boardSetUp] is the board's own word on page 1 that it needs no setup ([ThingSetupPolicy]), whatever
+ * bits it holds. The wizard opens no step for such a board.
  */
-data class SetupPlan(val steps: List<PlanStep>, val version: Int?, private val doneBits: Int = 0) {
-    /** Some step is not done. */
-    val pending: Boolean get() = steps.any { !it.done }
-
+data class SetupPlan(val steps: List<PlanStep>, val version: Int?, private val doneBits: Int = 0, val boardSetUp: Boolean = false) {
     /** A required step needs a newer app. */
     val unsupported: Boolean get() = steps.any { it.kind == PlanStepKind.UNSUPPORTED }
 
@@ -102,7 +100,7 @@ data class SetupPlan(val steps: List<PlanStep>, val version: Int?, private val d
             val version = declared.takeIf { it.isNotEmpty() }?.let { list -> SetupAck.version(list.map { it.id.id }) }
             val bits = version?.let { SetupAck.done(config?.thing, it) } ?: 0
             val fixed = isFixed(config)
-            val located = !fixed || hasCell(config)
+            val located = !missesCell(config)
             val seen = HashSet<StepId>()
             val steps = ArrayList<PlanStep>()
             declared.forEachIndexed { index, entry ->
@@ -141,7 +139,7 @@ data class SetupPlan(val steps: List<PlanStep>, val version: Int?, private val d
             if (fixed && StepId.LOCATION !in seen) {
                 steps.add(0, PlanStep(StepId.LOCATION, PlanStepKind.CATALOG, required = true, ackIndex = null, acked = false, satisfied = located))
             }
-            return SetupPlan(steps, version, bits)
+            return SetupPlan(steps, version, bits, boardSetUp = config != null && !ThingSetupPolicy.needsSetup(null, config))
         }
 
         /**
@@ -195,6 +193,9 @@ data class SetupPlan(val steps: List<PlanStep>, val version: Int?, private val d
             val mobility = config.thing?.mobility ?: return config.location != null
             return ThingMobility.fromWire(mobility) == ThingMobility.FIXED
         }
+
+        /** A Thing that stays in one cell has none yet. */
+        internal fun missesCell(config: DeviceConfig?): Boolean = isFixed(config) && !hasCell(config)
 
         /** Any valid H3 cell counts, at any resolution, as the board clears its setup bit for any stored cell. */
         private fun hasCell(config: DeviceConfig?): Boolean = config?.location?.cell?.let { H3Cell.isCellHex(it) } == true

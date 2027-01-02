@@ -28,7 +28,7 @@ of a commit is the proof for that commit.
 | Files | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-31 `93cba9a7`, see notes 16, 17 and 22 | 2026-12-27 `151db829`, see notes 14 and 15 |
 | Export | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-27 `3774e862`, daily files of the demo sensor up to the share sheet, see notes 13 and 16 | 2026-12-27 `151db829`, share sheet of the daily files only, see note 15 |
 | Discover | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-12-31 `93cba9a7`, see notes 11, 13, 17 and 22 | 2026-12-26 `6a1bdea3`, see note 14 |
-| Setup wizard | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | 2026-12-31 `93cba9a7`, the whole setup of a real board, see note 22 | 2026-12-30 `9315453b`, a closed page after a restart only, see note 20 |
+| Setup wizard | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | 2026-12-31 `93cba9a7`, the whole setup of a real board, and 2027-01-02 `0a4ad9ba`, opening and leaving the page only, see notes 22 and 23 | 2026-12-30 `9315453b`, a closed page after a restart only, see note 20 |
 | Location (res 8 cell) | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | 2026-12-31 `93cba9a7`, saved to a real board in the setup, see note 22 | not run |
 | Thing publish (File Item, Collection) | 2026-11-10 `430c12f4` | 2026-11-10 `430c12f4` | not run | not run |
 | No permission prompt at launch | not applicable | not run | 2026-10-08 rec. `15c7cd1a` | not run |
@@ -223,6 +223,14 @@ of a commit is the proof for that commit.
     on 2027-01-01. The steps of that test in the app are not recorded. Reconnect over Bluetooth did nothing there, which is fixed
     since ([#533](https://github.com/walkthru-earth/opensensor-space-mobile/pull/533)).
     Not checked are History by month, a moving sensor in the app, Auto-sync, sharing, the sync of all files of a board and an iPhone.
+23. OnePlus 7 Pro, 2027-01-02, Android 16, a debug build of `0a4ad9ba` with an application id of its own and a demo sensor that had a
+    cell. One real board near it was not set up and asked for setup.
+    **Before.** In version `0.0.341` Back from Add sensor opened Add sensor again by itself.
+    **After.** Two fast taps on Add your sensor opened one page, and one Back led to My devices, where nothing opened by itself. Two fast
+    taps on Device settings opened it once. The demo sensor, set up and with no step marked as done, got no "Finish setup" after Device
+    settings had read its page 1. After Android ended the app behind the page that had opened by itself, My devices came back first, and the
+    page opened again only because the board still asked.
+    Not checked are pairing a board that another phone had set up, an end of the app in the middle of a setup, a rotation and an iPhone.
 
 ## Web app
 

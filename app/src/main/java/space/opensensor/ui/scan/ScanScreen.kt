@@ -31,11 +31,12 @@ private val AndroidDevices = DevicesPlatform(collectInBackground = true)
 /**
  * The Android route for the shared My devices screen. It binds Bluetooth and Local Network
  * permissions, notification permission for the Collect all worker and debug demo sensor entries. The
- * list and scan lifecycle are shared in `:feature:devices`.
+ * list and scan lifecycle are shared in `:feature:devices`. [onOpen] opens the sensor's page and says
+ * whether it did, so a second tap during the change of pages connects no second sensor.
  */
 @Composable
 fun ScanScreen(
-    onConnected: (address: String) -> Unit,
+    onOpen: (address: String) -> Boolean,
     onAdd: (address: String, name: String?) -> Unit,
     onSetup: (SetupRequest) -> Unit,
     onSetupMany: () -> Unit,
@@ -67,10 +68,7 @@ fun ScanScreen(
         onAction = { action ->
             when (action) {
                 // Detail owns the link and still opens on the archive without Bluetooth.
-                is DevicesAction.Open -> {
-                    viewModel.onAction(action)
-                    onConnected(action.id)
-                }
+                is DevicesAction.Open -> if (onOpen(action.id)) viewModel.onAction(action)
                 is DevicesAction.Add -> onAdd(action.id, action.name)
                 // The controller marks the sensor opened first, then the wizard opens (#272).
                 is DevicesAction.FinishSetup -> {
@@ -94,8 +92,7 @@ fun ScanScreen(
                             leadingIcon = { Icon(AppIcons.BugReport, contentDescription = null) },
                             onClick = {
                                 open = false
-                                viewModel.connectDemo(entry)
-                                onConnected(entry.address)
+                                if (onOpen(entry.address)) viewModel.connectDemo(entry)
                             },
                         )
                     }

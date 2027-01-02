@@ -11,10 +11,6 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import space.opensensor.data.protocol.Advertisement
 import space.opensensor.data.protocol.DeviceConfig
-import space.opensensor.data.protocol.SetupAck
-import space.opensensor.model.ManifestStep
-import space.opensensor.model.SetupManifest
-import space.opensensor.model.StepId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -62,6 +58,15 @@ class ThingSetupWatchTest {
     }
 
     @Test
+    fun `an advert that says set up undoes an older page read`() {
+        // Another phone finished the setup after this phone read page 1.
+        val asking = page("""{"location":{"cell":"","resolution":8},"thing":{"mobility":"fixed","setup":1}}""")
+        assertEquals(emptyList(), ThingSetupWatch.decide(listOf(SetupSighting("AA", 0, 11)), listOf(ThingSetupWatch.Page("AA", asking, 10)), emptySet()))
+        assertEquals(1, ThingSetupWatch.decide(listOf(SetupSighting("AA", 0, 9)), listOf(ThingSetupWatch.Page("AA", asking, 10)), emptySet()).size)
+        assertEquals(1, ThingSetupWatch.decide(listOf(SetupSighting("AA", null, 11)), listOf(ThingSetupWatch.Page("AA", asking, 10)), emptySet()).size)
+    }
+
+    @Test
     fun `a page read alone counts for a sensor not in the scan`() {
         val needs = ThingSetupWatch.decide(emptyList(), listOf(ThingSetupWatch.Page("CC", unset, 1), ThingSetupWatch.Page("DD", done, 1)), emptySet())
         assertEquals(listOf(SetupNeed("CC", opened = false)), needs)
@@ -72,15 +77,6 @@ class ThingSetupWatchTest {
         val sightings = listOf(SetupSighting("BB", Advertisement.FLAG_SETUP, 1), SetupSighting("AA", Advertisement.FLAG_SETUP, 1), SetupSighting("bb", Advertisement.FLAG_SETUP, 1))
         val needs = ThingSetupWatch.decide(sightings, listOf(ThingSetupWatch.Page("CC", unset, 1)), setOf("aa"))
         assertEquals(listOf(SetupNeed("BB", false), SetupNeed("AA", true), SetupNeed("CC", false)), needs)
-    }
-
-    @Test
-    fun `a page read with a declared step asks until the device holds its bit`() {
-        val manifest = SetupManifest(setup = listOf(ManifestStep(StepId.WIFI)))
-        val v = SetupAck.version(listOf("wifi"))
-        val acked = page("""{"location":{"cell":"$cell","resolution":8},"thing":{"mobility":"fixed","setup":0,"setup_v":$v,"setup_ack":1}}""")
-        assertEquals(listOf(SetupNeed("AA", opened = false)), ThingSetupWatch.decide(emptyList(), listOf(ThingSetupWatch.Page("AA", done, 1, manifest)), emptySet()))
-        assertEquals(emptyList(), ThingSetupWatch.decide(emptyList(), listOf(ThingSetupWatch.Page("AA", acked, 1, manifest)), emptySet()))
     }
 
     @Test
@@ -98,7 +94,7 @@ class ThingSetupWatchTest {
     fun `a page read that says done clears the need and the session end forgets it`() = runTest {
         val watch = ThingSetupWatch()
         val scan = MutableStateFlow(listOf(SetupSighting("AA", Advertisement.FLAG_SETUP, 5)))
-        watch.pageRead("AA", done, 6, SetupManifest.NONE)
+        watch.pageRead("AA", done, 6)
         assertEquals(emptyList(), watch.needs(scan).first())
         watch.endSession(4)
         assertEquals(listOf(SetupNeed("AA", false)), watch.needs(scan).first())
@@ -139,6 +135,15 @@ class ThingSetupWatchTest {
 
         watch.endSession(4)
         assertTrue(watch.claimAutoOpen("BB"), "the next session opens again")
+    }
+
+    @Test
+    fun `a wizard that shows spends the automatic open of its session`() = runTest {
+        val watch = ThingSetupWatch()
+        watch.shown()
+        assertFalse(watch.claimAutoOpen("AA"), "going back from Add sensor opens no second one")
+        watch.endSession(4)
+        assertTrue(watch.claimAutoOpen("AA"))
     }
 
     private val asking = MutableStateFlow(listOf(SetupSighting("AA", Advertisement.FLAG_SETUP, 5), SetupSighting("BB", Advertisement.FLAG_SETUP, 5)))

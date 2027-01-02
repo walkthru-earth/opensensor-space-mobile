@@ -53,7 +53,8 @@ class SetupViewModel @AssistedInject constructor(
     @Assisted("resume") resume: String?,
     @Assisted("pick") pick: String?,
     @Assisted("pickName") pickName: String?,
-    @Assisted offer: Boolean,
+    @Assisted("offer") offer: Boolean,
+    @Assisted("goesOn") goesOn: Boolean,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -62,7 +63,8 @@ class SetupViewModel @AssistedInject constructor(
             @Assisted("resume") resume: String?,
             @Assisted("pick") pick: String?,
             @Assisted("pickName") pickName: String?,
-            offer: Boolean,
+            @Assisted("offer") offer: Boolean,
+            @Assisted("goesOn") goesOn: Boolean,
         ): SetupViewModel
     }
 
@@ -138,9 +140,11 @@ class SetupViewModel @AssistedInject constructor(
         resumeId = resume,
         pick = pick?.let { SetupCandidate(it, pickName, added = false) },
         offer = offer,
+        goesOn = goesOn,
         opened = setupWatch::opened,
         offerClosed = setupWatch::offerClosed,
         added = setupWatch::added,
+        shown = setupWatch::shown,
     )
 
     override fun onCleared() {
