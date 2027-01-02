@@ -87,7 +87,7 @@
     <string name="companion_lan_listing">جارٍ سرد الملفات…</string>
     <string name="companion_lan_syncing">جارٍ مزامنة الملفات المتحقق منها</string>
     <string name="companion_lan_sync_paused">المزامنة متوقفة مؤقتًا. تبقى الملفات المحفوظة والبايتات الجزئية. تُستأنف عند عودتك.</string>
-    <string name="companion_lan_disconnected">تم قطع الاتصال. تبقى الملفات المجمّعة على هذا الهاتف.</string>
+    <string name="companion_lan_disconnected">الاتصال اتقطع. الملفات اللي اتزامنت بتفضل على الموبايل ده.</string>
 
     <!-- Export. -->
 
@@ -102,6 +102,16 @@
         <item quantity="other">تمت مزامنة %1$d من %2$d ملف</item>
     </plurals>
     <string name="sync_listing">جارٍ قراءة قائمة الملفات…</string>
+    <string name="sync_all_here">كل الملفات على الموبايل ده</string>
+    <string name="sync_action">مزامنة</string>
+    <plurals name="sync_running">
+        <item quantity="zero">جارٍ مزامنة %1$d من %2$d ملف…</item>
+        <item quantity="one">جارٍ مزامنة %1$d من %2$d ملف…</item>
+        <item quantity="two">جارٍ مزامنة %1$d من %2$d ملف…</item>
+        <item quantity="few">جارٍ مزامنة %1$d من %2$d ملفات…</item>
+        <item quantity="many">جارٍ مزامنة %1$d من %2$d ملفًا…</item>
+        <item quantity="other">جارٍ مزامنة %1$d من %2$d ملف…</item>
+    </plurals>
     <plurals name="sync_some_failed">
         <item quantity="zero">لم تتم مزامنة %1$d ملف. حاول مرة أخرى.</item>
         <item quantity="one">لم تتم مزامنة %1$d ملف. حاول مرة أخرى.</item>
@@ -140,7 +150,7 @@
         <item quantity="other">تعذّر التحقق من %1$s ملف. ستُعاد المحاولة في المرة القادمة.</item>
     </plurals>
     <string name="notif_verified">تم التحقق منها وحفظها في الأرشيف على هذا الهاتف.</string>
-    <string name="autosync_progress_title">جارٍ الجمع من المستشعرات</string>
+    <string name="autosync_progress_title">مزامنة الحساسات شغالة</string>
     <plurals name="autosync_sensors">
         <item quantity="zero">%1$d مستشعر</item>
         <item quantity="one">%1$d مستشعر</item>

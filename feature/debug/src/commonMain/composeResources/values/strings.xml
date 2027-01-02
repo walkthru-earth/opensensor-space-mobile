@@ -11,7 +11,7 @@
     <string name="debug_transport">transport</string>
     <string name="debug_endpoint">endpoint</string>
     <string name="debug_state">state</string>
-    <string name="debug_sync_title">Smart Sync diagnostics</string>
+    <string name="debug_sync_title">Sync diagnostics</string>
     <string name="debug_archive">archive</string>
     <string name="debug_real_utc">real UTC</string>
     <string name="debug_estimate">same-boot estimate</string>
@@ -20,7 +20,7 @@
         <item quantity="one">%1$d boot</item>
         <item quantity="other">%1$d boots</item>
     </plurals>
-    <string name="debug_sync_none">No Smart Sync decisions recorded yet.</string>
+    <string name="debug_sync_none">No sync decisions recorded yet.</string>
     <string name="debug_status_title">Status JSON, live</string>
     <string name="debug_request_status">Request status</string>
     <string name="debug_status_none">No status received yet.</string>

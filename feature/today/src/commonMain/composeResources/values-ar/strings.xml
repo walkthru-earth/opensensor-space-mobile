@@ -80,25 +80,17 @@
     <string name="clock_none_explain">لا تُحفظ القراءات حتى يعرف المستشعر الوقت. وإذا أُعيد تشغيله قبل ذلك فستضيع.</string>
     <string name="clock_generation">جيل المرجع %1$d</string>
     <string name="clock_last_sample">آخر عيّنة في %1$s</string>
-    <string name="sync_title">المزامنة الذكية</string>
-    <string name="sync_explain">تنسخ المزامنة الذكية الملفات الناقصة على هذا الهاتف، وتتحقق من كل ملف، وتحدّث الرسوم البيانية.</string>
-    <plurals name="sync_running">
-        <item quantity="zero">جارٍ مزامنة %1$d من %2$d ملف…</item>
-        <item quantity="one">جارٍ مزامنة %1$d من %2$d ملف…</item>
-        <item quantity="two">جارٍ مزامنة %1$d من %2$d ملف…</item>
-        <item quantity="few">جارٍ مزامنة %1$d من %2$d ملفات…</item>
-        <item quantity="many">جارٍ مزامنة %1$d من %2$d ملفًا…</item>
-        <item quantity="other">جارٍ مزامنة %1$d من %2$d ملف…</item>
+    <string name="sync_explain">المزامنة بتنسخ الملفات الناقصة على الموبايل ده، وبتفحص كل ملف، وبتحدّث الرسوم البيانية.</string>
+    <plurals name="sync_new">
+        <item quantity="zero">%1$d ملف جديد</item>
+        <item quantity="one">ملف واحد جديد (%1$d)</item>
+        <item quantity="two">ملفين جداد (%1$d)</item>
+        <item quantity="few">%1$d ملفات جديدة</item>
+        <item quantity="many">%1$d ملف جديد</item>
+        <item quantity="other">%1$d ملف جديد</item>
     </plurals>
-    <string name="sync_caught_up">كل شيء محدَّث. كل البيانات آمنة على هذا الهاتف.</string>
-    <plurals name="sync_ready">
-        <item quantity="zero">%1$d ملف متحقَّق منه على هذا الهاتف</item>
-        <item quantity="one">%1$d ملف متحقَّق منه على هذا الهاتف</item>
-        <item quantity="two">%1$d ملفان متحقَّق منهما على هذا الهاتف</item>
-        <item quantity="few">%1$d ملفات متحقَّق منها على هذا الهاتف</item>
-        <item quantity="many">%1$d ملفًا متحقَّقًا منه على هذا الهاتف</item>
-        <item quantity="other">%1$d ملف متحقَّق منه على هذا الهاتف</item>
-    </plurals>
+    <string name="sync_last">آخر مزامنة %1$s</string>
+    <string name="sync_away">الملفات الجديدة بتوصل لما الحساس يبقى متوصل.</string>
     <string name="sync_empty">انسخ ملفات المستشعر إلى هذا الهاتف وتحقّق منها.</string>
     <plurals name="sync_unplaced_detail">
         <item quantity="zero">%1$d قراءة بلا وقت موثوق. تُحفظ ويمكن تصديرها.</item>
@@ -117,8 +109,6 @@
         <item quantity="many">%1$d قراءة سابقة أخذت وقتها من ضبط لاحق للساعة.</item>
         <item quantity="other">%1$d قراءة سابقة أخذت وقتها من ضبط لاحق للساعة.</item>
     </plurals>
-    <string name="sync_button_running">جارٍ المزامنة…</string>
-    <string name="sync_button">زامِن الآن</string>
     <string name="sync_stop">إيقاف</string>
     <string name="readings_title">أحجام جسيمات أخرى</string>
     <string name="readings_absent">قيم الجسيمات مفقودة (تظهر فارغة، وليست صفرًا)</string>

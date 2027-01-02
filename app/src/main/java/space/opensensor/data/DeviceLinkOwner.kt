@@ -36,6 +36,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import space.opensensor.archive.ArchiveRecord
 import space.opensensor.archive.PrunedFiles
 import space.opensensor.collection.CollectionLink
 import space.opensensor.collection.LinkPreference
@@ -126,6 +127,8 @@ data class ArchiveTimeSummary(
     val unplacedFiles: Int = 0,
     val unplacedRows: Long = 0,
     val unplacedBoots: Int = 0,
+    /** When the newest file came from the sensor to this phone, see `TodayArchive.lastSyncedMs`. */
+    val lastSyncedMs: Long? = null,
 )
 
 /**
@@ -138,6 +141,7 @@ internal fun summarizeArchive(rows: List<ArchivedFile>): ArchiveTimeSummary {
     val unplaced = timed.filter { !it.hasUtc && !it.hasEstimatedUtc }
     return ArchiveTimeSummary(
         files = rows.size,
+        lastSyncedMs = rows.filter { it.sourceDevice != ArchiveRecord.IMPORTED }.maxOfOrNull { it.syncedAtEpochMs },
         rows = timed.sumOf { it.rows ?: 0L },
         realTimeRows = timed.sumOf { it.utcRows ?: 0L },
         estimatedFiles = estimated.size,

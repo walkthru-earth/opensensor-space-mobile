@@ -287,7 +287,7 @@ fun MyDevicesScreen(
                 if (state.showCollectAll) {
                     item(key = "collect") {
                         CollectAllRow(
-                            count = list.knownCount,
+                            count = list.syncCount,
                             running = state.collecting,
                             inBackground = platform.collectInBackground,
                             onClick = {

@@ -1,9 +1,6 @@
 package space.opensensor.ui.files
 
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -13,16 +10,13 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.app.R
-import space.opensensor.designsystem.AppIcons
 import space.opensensor.files.DeviceFilesAction
 import space.opensensor.files.FileMetricsScreen
 import space.opensensor.files.FilesScreen
-import space.opensensor.strings.resources.nav_disconnect
 import space.opensensor.ui.components.CollectEvents
 import space.opensensor.ui.components.ConnectionBanner
 import space.opensensor.ui.components.showScreenMessage
 import space.opensensor.ui.permissions.rememberNotificationPermission
-import space.opensensor.strings.resources.Res as SharedRes
 
 /**
  * The Android host of the shared Files screen (`:feature:files`). It adds what only Android has
@@ -34,7 +28,6 @@ fun FilesRoute(
     address: String,
     onBack: () -> Unit,
     onOpenFileMetrics: (thing: String, name: String) -> Unit,
-    onDisconnected: () -> Unit,
     viewModel: FilesViewModel = hiltViewModel<FilesViewModel, FilesViewModel.Factory>(key = address, creationCallback = { it.create(address) }),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -86,17 +79,6 @@ fun FilesRoute(
             )
         },
         idleHint = stringResource(R.string.files_connect_to_list),
-        menuTail = { close ->
-            DropdownMenuItem(
-                text = { Text(stringResource(SharedRes.string.nav_disconnect)) },
-                leadingIcon = { Icon(AppIcons.LinkOff, contentDescription = null) },
-                onClick = {
-                    close()
-                    viewModel.disconnect()
-                    onDisconnected()
-                },
-            )
-        },
     )
 }
 

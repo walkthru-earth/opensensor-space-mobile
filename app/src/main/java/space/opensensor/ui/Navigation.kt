@@ -90,7 +90,6 @@ private fun EntryProviderScope<NavKey>.androidEntries(nav: TabNavigator, develop
             address = key.address,
             onBack = { nav.popIfTop { it == key } },
             onOpenFileMetrics = { thing, name -> nav.open(key, FileMetricsKey(thing, name)) },
-            onDisconnected = { nav.closeSensor(key) },
         )
     }
     entry<FileMetricsKey> { key ->

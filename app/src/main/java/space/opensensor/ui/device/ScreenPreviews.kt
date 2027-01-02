@@ -56,7 +56,7 @@ internal object PreviewFakes {
             live = live,
             liveAtEpochMs = now - 4_000,
             archive = TodayArchive(files = 142),
-            sync = SyncProgress(finishedAtEpochMs = now - 60_000),
+            sync = SyncProgress(finishedAtEpochMs = now - 60_000, savedAll = true),
             todaySoFar = TodaySoFar(primaryMean = 11.2f, validRows = 3100, coverage = 0.62f, metric = AirMetrics.PM25),
         ),
         level = level,

@@ -226,6 +226,7 @@ class DeviceFacade internal constructor(
             } else {
                 if (restarting) active.replaced = previous?.intent?.id
                 request = active
+                if (intent.scope == CollectionScope.All) wholeIntent = intent.id
                 starting = true
                 true
             }
@@ -336,6 +337,9 @@ class DeviceFacade internal constructor(
 
     private var terminalNotice: Long? = null
     private var progressIntent: Long? = null
+
+    /** The last run that asked for every file. Its end is published again after [request] is gone. */
+    private var wholeIntent: Long? = null
     private var lastStep: PrepareStep? = null
     private fun publish(state: CollectionState) = lock.withLock {
         if (state !== controller.state.value) return@withLock
@@ -344,6 +348,8 @@ class DeviceFacade internal constructor(
         needed.value = state.active && interactive
         waiting.value = (state as? CollectionState.Waiting)?.let { ReconnectState(it.retry, it.retryLimit, "link lost") }
         val old = progress.value
+        // The same end is published again, as by a disconnect hours later. It keeps the time it ended.
+        val endedAt = old.finishedAtEpochMs?.takeIf { !old.running && progressIntent == state.intentId } ?: clock.nowEpochMs()
         val next = when (state) {
             CollectionState.Idle -> old
             is CollectionState.Preparing -> {
@@ -353,9 +359,9 @@ class DeviceFacade internal constructor(
             }
             is CollectionState.Transferring -> old.copy(running = true, endReason = null, current = state.progress.current, filesDone = state.progress.filesDone, filesTotal = state.progress.filesTotal, bytesDone = state.progress.receivedBytes, bytesTotal = state.progress.bytesTotal, bytesPerSecond = state.progress.bytesPerSecond)
             is CollectionState.Waiting, is CollectionState.Finalizing -> old.copy(running = true, endReason = null)
-            is CollectionState.Done -> old.copy(running = false, filesDone = state.summary.files, filesTotal = state.summary.files, outcomes = state.summary.outcomes, current = null, finishedAtEpochMs = clock.nowEpochMs(), endCause = SyncEndCause.COMPLETED, endReason = state.endReason())
-            is CollectionState.Failed -> old.copy(running = false, current = null, outcomes = active?.outcomes?.values?.toList() ?: old.outcomes, finishedAtEpochMs = clock.nowEpochMs(), endCause = SyncEndCause.FAILURE, endReason = state.endReason())
-            is CollectionState.Stopped -> old.copy(running = false, current = null, outcomes = active?.outcomes?.values?.toList() ?: old.outcomes, finishedAtEpochMs = clock.nowEpochMs(), endCause = SyncEndCause.STOPPED, endReason = state.endReason())
+            is CollectionState.Done -> old.copy(running = false, filesDone = state.summary.files, filesTotal = state.summary.files, outcomes = state.summary.outcomes, current = null, finishedAtEpochMs = endedAt, endCause = SyncEndCause.COMPLETED, endReason = state.endReason(), savedAll = state.summary.complete && state.intentId == wholeIntent)
+            is CollectionState.Failed -> old.copy(running = false, current = null, outcomes = active?.outcomes?.values?.toList() ?: old.outcomes, finishedAtEpochMs = endedAt, endCause = SyncEndCause.FAILURE, endReason = state.endReason())
+            is CollectionState.Stopped -> old.copy(running = false, current = null, outcomes = active?.outcomes?.values?.toList() ?: old.outcomes, finishedAtEpochMs = endedAt, endCause = SyncEndCause.STOPPED, endReason = state.endReason())
         }
         progressIntent = state.intentId
         progress.value = next

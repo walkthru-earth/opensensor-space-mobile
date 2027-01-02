@@ -16,8 +16,12 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,7 +101,10 @@ import space.opensensor.strings.resolve
 import space.opensensor.strings.resources.device_unnamed
 import space.opensensor.strings.resources.now_waiting
 import space.opensensor.strings.resources.row_groups
+import space.opensensor.strings.resources.sync_action
+import space.opensensor.strings.resources.sync_all_here
 import space.opensensor.strings.resources.sync_listing
+import space.opensensor.strings.resources.sync_running
 import space.opensensor.strings.resources.sync_some_failed
 import space.opensensor.strings.resources.unit_bytes
 import space.opensensor.strings.uptimeText
@@ -181,16 +188,13 @@ import space.opensensor.today.resources.storage_status_age
 import space.opensensor.today.resources.storage_title
 import space.opensensor.today.resources.storage_uptime
 import space.opensensor.today.resources.storage_used_of
-import space.opensensor.today.resources.sync_button
-import space.opensensor.today.resources.sync_button_running
-import space.opensensor.today.resources.sync_caught_up
+import space.opensensor.today.resources.sync_away
 import space.opensensor.today.resources.sync_empty
 import space.opensensor.today.resources.sync_estimated_detail
 import space.opensensor.today.resources.sync_explain
-import space.opensensor.today.resources.sync_ready
-import space.opensensor.today.resources.sync_running
+import space.opensensor.today.resources.sync_last
+import space.opensensor.today.resources.sync_new
 import space.opensensor.today.resources.sync_stop
-import space.opensensor.today.resources.sync_title
 import space.opensensor.today.resources.sync_unplaced_detail
 import space.opensensor.today.resources.sync_unplaced_simple
 import space.opensensor.today.resources.today_average
@@ -538,28 +542,29 @@ internal fun SmartSyncCard(
     modifier: Modifier = Modifier,
     onStop: (() -> Unit)? = null,
     listing: Boolean = false,
+    newFiles: Int? = null,
+    away: Boolean = false,
+    listedAtMs: Long? = null,
 ) {
-    val mood = syncMood(sync, archive, listing)
+    val mood = syncMood(sync, archive, listing, newFiles, away, rememberAllFilesHere(sync, newFiles, listedAtMs))
+    val lastSynced = listOfNotNull(sync.finishedAtEpochMs, archive.lastSyncedMs).maxOrNull()
     BrandCard(modifier = modifier, tone = CardTone.SOFT) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                CardHeader(stringResource(Res.string.sync_title), info = InfoContent(stringResource(Res.string.sync_title), stringResource(Res.string.sync_explain)))
-                Text(
-                    when (mood) {
-                        SyncMood.RUNNING -> pluralStringResource(Res.plurals.sync_running, sync.filesTotal, sync.filesDone, sync.filesTotal)
-                        SyncMood.LISTING -> stringResource(SharedRes.string.sync_listing)
-                        SyncMood.CAUGHT_UP -> stringResource(Res.string.sync_caught_up)
-                        SyncMood.SOME_FAILED -> pluralStringResource(SharedRes.plurals.sync_some_failed, sync.failures.size, sync.failures.size)
-                        SyncMood.STOPPED, SyncMood.FAILED -> syncEndLine(sync, level).resolve()
-                        SyncMood.READY -> pluralStringResource(Res.plurals.sync_ready, archive.files, archive.files)
-                        SyncMood.EMPTY -> stringResource(Res.string.sync_empty)
-                    },
-                    style = MaterialTheme.typography.titleLarge,
-                    // The sync state in words changes while the user waits, so screen readers hear it.
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
+        val title = stringResource(SharedRes.string.sync_action)
+        CardHeader(title, info = InfoContent(title, stringResource(Res.string.sync_explain)))
+        val line = when (mood) {
+            SyncMood.RUNNING -> pluralStringResource(SharedRes.plurals.sync_running, sync.filesTotal, sync.filesDone, sync.filesTotal)
+            SyncMood.LISTING -> stringResource(SharedRes.string.sync_listing)
+            SyncMood.NEW -> pluralStringResource(Res.plurals.sync_new, newFiles ?: 0, newFiles ?: 0)
+            SyncMood.CAUGHT_UP -> stringResource(SharedRes.string.sync_all_here)
+            SyncMood.SOME_FAILED -> pluralStringResource(SharedRes.plurals.sync_some_failed, sync.failures.size, sync.failures.size)
+            SyncMood.STOPPED, SyncMood.FAILED -> syncEndLine(sync, level).resolve()
+            SyncMood.AWAY -> stringResource(Res.string.sync_away)
+            SyncMood.EMPTY -> stringResource(Res.string.sync_empty)
+            SyncMood.READY -> null
         }
+        // The sync state in words changes while the user waits, so screen readers hear it.
+        if (line != null) BodyText(line, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleLarge)
+        if (lastSynced != null && mood in SAYS_LAST_SYNC) LastSynced(lastSynced, alone = line == null)
         if (mood == SyncMood.RUNNING || mood == SyncMood.LISTING) {
             Spacer(Modifier.height(10.dp))
             // Without a byte total yet (the file list or the plan is still being read, or the platform counts files only) the bar runs.
@@ -588,18 +593,51 @@ internal fun SmartSyncCard(
                 modifier = Modifier.padding(top = 6.dp),
             )
         }
-        Spacer(Modifier.height(14.dp))
-        // The one Sync of this thing. Stop sits beside it while this phone's own run is going.
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            PillButton(
-                text = stringResource(if (sync.running) Res.string.sync_button_running else Res.string.sync_button),
-                onClick = onSync,
-                enabled = enabled && !sync.running,
-                modifier = Modifier.weight(1f),
-            )
-            if (onStop != null) OutlinePillButton(stringResource(Res.string.sync_stop), onClick = onStop)
+        // The one Sync of this thing. Stop stands in its place while this phone's own run is going.
+        when {
+            onStop != null -> {
+                Spacer(Modifier.height(14.dp))
+                OutlinePillButton(stringResource(Res.string.sync_stop), onClick = onStop)
+            }
+            !enabled -> Unit
+            // Nothing is known to be missing, so it only asks the sensor again.
+            mood == SyncMood.CAUGHT_UP -> {
+                Spacer(Modifier.height(14.dp))
+                OutlinePillButton(stringResource(SharedRes.string.sync_action), onClick = onSync)
+            }
+            else -> {
+                Spacer(Modifier.height(14.dp))
+                PillButton(stringResource(SharedRes.string.sync_action), onClick = onSync)
+            }
         }
     }
+}
+
+private val SAYS_LAST_SYNC = setOf(SyncMood.NEW, SyncMood.CAUGHT_UP, SyncMood.AWAY, SyncMood.READY)
+
+/** [allFilesHere] as time goes on. It looks at the clock each second and redraws the card only when the answer turns. */
+@Composable
+private fun rememberAllFilesHere(sync: SyncProgress, newFiles: Int?, listedAtMs: Long?): Boolean {
+    fun now() = allFilesHere(sync, newFiles, listedAtMs, nowEpochMillis())
+    var here by remember(sync, newFiles, listedAtMs) { mutableStateOf(now()) }
+    LaunchedEffect(sync, newFiles, listedAtMs) {
+        while (here) {
+            delay(1000)
+            here = now()
+        }
+    }
+    return here
+}
+
+/** A leaf that owns the clock. It stands [alone] when nothing else is known about the files of the sensor. */
+@Composable
+private fun LastSynced(epochMs: Long, alone: Boolean) {
+    val age = rememberAgoFormatter(seconds = false)(rememberNowMillis() - epochMs)
+    BodyText(
+        stringResource(Res.string.sync_last, age),
+        style = if (alone) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyMedium,
+        color = if (alone) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 private fun Long.toPluralCount(): Int = coerceIn(0, Int.MAX_VALUE.toLong()).toInt()

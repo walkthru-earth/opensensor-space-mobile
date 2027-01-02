@@ -43,6 +43,7 @@ private fun CompanionState.wifiProgress(name: String, run: LanRunState): RunProg
             run.interrupted -> SyncEndReason.LINK_LOST
             else -> null
         },
+        savedAll = !run.running && run.result?.savedAll == true,
     )
 }
 
@@ -60,6 +61,7 @@ private fun CompanionState.bluetoothProgress(): RunProgress {
         startedAtEpochMs = syncStartedAtEpochMs,
         finishedAtEpochMs = syncFinishedAtEpochMs.takeIf { !syncBusy && result != null },
         endReason = result?.endReason?.takeIf { !syncBusy },
+        savedAll = !syncBusy && result?.savedAll == true,
     )
 }
 

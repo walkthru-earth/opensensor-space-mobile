@@ -6,8 +6,7 @@
 -->
 <resources>
     <string name="files_title">Files</string>
-    <string name="files_all_synced_title">All synced</string>
-    <string name="files_all_synced_body">Everything is on this phone and checked.</string>
+    <string name="files_all_synced_body">Each one was checked.</string>
     <string name="files_none_simple">No files yet.</string>
     <string name="files_none_simple_recording">No files yet. The sensor saves one every few minutes.</string>
     <string name="files_none_detailed">No finished files yet. Use Finalize on Today to make one.</string>
@@ -26,7 +25,7 @@
     <string name="files_stop">Stop</string>
     <plurals name="files_sync_all">
         <item quantity="one">Sync %1$d file, %2$s</item>
-        <item quantity="other">Sync all, %1$d files, %2$s</item>
+        <item quantity="other">Sync %1$d files, %2$s</item>
     </plurals>
     <string name="files_list_failed_detail">Could not read the file list. %1$s</string>
     <plurals name="files_dev_summary">
