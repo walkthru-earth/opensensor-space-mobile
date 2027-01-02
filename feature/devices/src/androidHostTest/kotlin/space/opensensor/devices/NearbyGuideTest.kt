@@ -1,15 +1,9 @@
 package space.opensensor.devices
 
-import android.os.Looper
-import android.view.View
-import android.view.ViewGroup
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -19,7 +13,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import space.opensensor.designsystem.OpenSensorTheme
@@ -27,7 +20,6 @@ import space.opensensor.permissions.AccessHooks
 import space.opensensor.permissions.AccessKind
 import space.opensensor.permissions.RuntimeAccess
 import space.opensensor.settings.DetailLevel
-import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -47,14 +39,7 @@ class NearbyGuideTest {
         knownCount = 1,
     )
 
-    private fun settle() {
-        // A write outside a composition is told to the page here, as Compose stops doing so after the first test of a run.
-        Snapshot.sendApplyNotifications()
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
-    }
-
-    private fun root(view: View): RootForTest? =
-        view as? RootForTest ?: (view as? ViewGroup)?.let { group -> (0 until group.childCount).firstNotNullOfOrNull { root(group.getChildAt(it)) } }
+    private fun settle() = settleFrames()
 
     private fun page(state: DevicesUiState, platform: DevicesPlatform = DevicesPlatform(collectInBackground = true), check: (nodes: () -> List<SemanticsNode>) -> Unit) {
         val access = RuntimeAccess(AccessKind.BLUETOOTH)
@@ -69,10 +54,10 @@ class NearbyGuideTest {
             ),
         )
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-        activity.get().setContent { OpenSensorTheme { MyDevicesScreen(state, DetailLevel.SIMPLE, access, platform, onAction = {}) } }
+        activity.get().showWithOwnFrames { OpenSensorTheme { MyDevicesScreen(state, DetailLevel.SIMPLE, access, platform, onAction = {}) } }
         settle()
         check {
-            checkNotNull(root(activity.get().window.decorView)).semanticsOwner.getAllSemanticsNodes(mergingEnabled = true)
+            checkNotNull(composeRoot(activity.get().window.decorView)).semanticsOwner.getAllSemanticsNodes(mergingEnabled = true)
         }
         activity.pause().stop().destroy()
         settle()
@@ -129,7 +114,7 @@ class NearbyGuideTest {
         var scanning by mutableStateOf(scans.first())
         var looked = false
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-        activity.get().setContent { looked = rememberLooked(scanning, lookMs) }
+        activity.get().showWithOwnFrames { looked = rememberLooked(scanning, lookMs) }
         return scans.map {
             scanning = it
             // The wait of the app runs on the real clock.
@@ -138,7 +123,10 @@ class NearbyGuideTest {
                 settle()
             }
             looked
-        }.also { activity.pause().stop().destroy() }
+        }.also {
+            activity.pause().stop().destroy()
+            settle()
+        }
     }
 
     @Test
