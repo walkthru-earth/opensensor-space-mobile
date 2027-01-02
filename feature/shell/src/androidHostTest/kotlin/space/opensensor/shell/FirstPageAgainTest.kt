@@ -12,6 +12,8 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import space.opensensor.designsystem.OpenSensorTheme
 import space.opensensor.storage.DatabaseGate
+import space.opensensor.uitest.settleFrames
+import space.opensensor.uitest.showWithOwnFrames
 import kotlin.test.assertEquals
 
 /** The first page of an app that Android kept for days. */

@@ -62,7 +62,20 @@ class SensorNameController(private val scope: CoroutineScope, saved: Flow<String
         draft.value = Draft(value.replace('\n', ' ').take(NICKNAME_MAX + 1))
     }
 
-    fun save() {
+    fun save() = save(scope)
+
+    /**
+     * The page is gone, and [scope] outlives it. A name that was typed and not saved is kept, as on the last page of setup.
+     * One that is too long is not.
+     */
+    fun leave(scope: CoroutineScope) = save(scope)
+
+    /** Lets go of what was typed, for a sensor that leaves this phone. */
+    fun drop() {
+        draft.value = Draft()
+    }
+
+    private fun save(scope: CoroutineScope) {
         val asked = state.value
         if (!asked.canSave) return
         val name = asked.draft.trim()

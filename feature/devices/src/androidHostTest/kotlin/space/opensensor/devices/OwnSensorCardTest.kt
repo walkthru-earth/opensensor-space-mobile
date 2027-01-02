@@ -108,8 +108,9 @@ class OwnSensorCardTest {
         for (phone in SmallPhones.map { it.copy(height = 2600) } + listOf(Phone(width = 400, height = 900), Phone(width = 900, height = 900))) {
             for (level in DetailLevel.entries) {
                 fun height(archive: ArchiveGlance) = page(phone, listOf(connected.copy(archive = archive)), level).use { it.card("Bedroom").size.height }
-                val asked = glance(null).copy(newestRead = false)
-                assertEquals("$phone $level", height(glance(reading(10))), height(asked))
+                val asked = height(glance(null).copy(newestRead = false))
+                // One number of each mood, as some words are longer than others.
+                for (mean in listOf(9f, 20f, 31f, 45f, 60f, 90f)) assertEquals("$phone $level $mean", height(glance(reading(10, mean))), asked)
             }
         }
     }

@@ -51,6 +51,19 @@ class SetupStartTest {
         assertEquals("also when it ends before page 1 is read again", second.start, shown(tapped, "3", savedAgain).first.start)
     }
 
+    @Test
+    fun `a name that was typed on the last page is there after Android ended the app`() {
+        val walking = SetupUiState(selected = SetupCandidate("B", "OS-2"), paired = true, plan = SetupPlan(emptyList(), version = null))
+        val typed = resumed.copy(goesOn = true, typed = "Kitchen")
+        val (first, saved) = shown(tapped, "1", saved = null) { it.note(walking.copy(nickname = "Kitchen", named = true)) }
+        assertEquals(tapped, first.start)
+        val (second, savedAgain) = shown(tapped, "2", saved) { it.note(walking) }
+        assertEquals(typed, second.start)
+        assertEquals("also when it ends again", typed, shown(tapped, "3", savedAgain).first.start)
+        val (_, read) = shown(tapped, "1", saved = null) { it.note(walking.copy(nickname = "Kitchen")) }
+        assertEquals("a name that was only read is not typed", typed.copy(typed = null), shown(tapped, "2", read).first.start)
+    }
+
     /** Draws the run of [asked] in [process] over what an earlier one [saved], and returns it with what Android would save. */
     private fun shown(asked: SetupStart, process: String, saved: Map<String, List<Any?>>?, use: (SetupRun) -> Unit = {}): Pair<SetupRun, Map<String, List<Any?>>> {
         val registry = SaveableStateRegistry(saved) { true }

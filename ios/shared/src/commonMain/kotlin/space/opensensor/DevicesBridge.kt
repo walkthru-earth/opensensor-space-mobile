@@ -17,9 +17,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -119,13 +122,21 @@ internal object IosKnown {
 
     /**
      * [glances] with each thing's latest day from [latestDay], the line Android fills from Room. The
-     * files show at once and each day joins once its tiers answer. Each thing starts with no day, so
-     * a slow thing never holds back another, and a day that fails to load stays empty.
+     * files show at once and each day joins once its tiers answer. Each thing starts with the day it had before the
+     * things changed, or with none, so a slow thing never holds back another and a new one empties no line. A day that
+     * fails to load is empty.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun withDays(glances: Flow<Map<String, ArchiveGlance>>, latestDay: (String) -> Flow<LatestDay?>): Flow<Map<String, ArchiveGlance>> {
-        val days = glances.map { it.keys }.distinctUntilChanged().flatMapLatest { things ->
-            if (things.isEmpty()) flowOf(emptyMap()) else combine(things.map { t -> latestDay(t).onStart { emit(null) }.catch { emit(null) }.map { t to it } }) { it.toMap() }
+        val days = flow {
+            var last = emptyMap<String, LatestDay?>()
+            emitAll(
+                glances.map { it.keys }.distinctUntilChanged().flatMapLatest { things ->
+                    if (things.isEmpty()) return@flatMapLatest flowOf(emptyMap())
+                    val each = things.map { t -> latestDay(t).onStart { emit(last[t]) }.catch { emit(null) }.map { t to it } }
+                    combine(each) { it.toMap() }.onEach { last = it }
+                },
+            )
         }.onStart { emit(emptyMap()) }
         return combine(glances, days) { g, d -> g.mapValues { (thing, glance) -> glance.copy(lastDay = d[thing]) } }
     }

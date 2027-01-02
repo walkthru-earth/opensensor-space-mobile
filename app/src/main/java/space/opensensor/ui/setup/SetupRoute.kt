@@ -25,16 +25,17 @@ private val ThisProcess: String = UUID.randomUUID().toString()
 
 /**
  * How a wizard starts. [resume] is a sensor that was paired before. With [goesOn] that wizard had shown a step,
- * and this one goes on with the steps left even when the sensor has what it needs by now.
+ * and this one goes on with the steps left even when the sensor has what it needs by now. [typed] is the name the person
+ * had typed on the last page, which was not saved yet.
  */
-internal data class SetupStart(val resume: String?, val pick: String?, val pickName: String?, val goesOn: Boolean = false) {
+internal data class SetupStart(val resume: String?, val pick: String?, val pickName: String?, val goesOn: Boolean = false, val typed: String? = null) {
     /**
      * This start when the page comes back after Android ended the process. [paired] is the sensor the wizard had
      * paired by then, and the wizard takes that one up and does not pair again. [walking] says that it had shown a
      * step of its setup. Without one, a sensor that is set up opens its own page as ever.
      */
-    fun restored(paired: String?, walking: Boolean): SetupStart =
-        if (paired == null) this else SetupStart(resume = paired, pick = null, pickName = null, goesOn = walking)
+    fun restored(paired: String?, walking: Boolean, typed: String? = null): SetupStart =
+        if (paired == null) this else SetupStart(resume = paired, pick = null, pickName = null, goesOn = walking, typed = typed)
 }
 
 /** One run of the wizard, which begins with [start]. [note] keeps how far it came. */
@@ -45,12 +46,14 @@ internal class SetupRun(val start: SetupStart, val note: (SetupUiState) -> Unit)
 internal fun rememberSetupRun(asked: SetupStart, process: String = ThisProcess): SetupRun {
     var paired by rememberSaveable { mutableStateOf<String?>(null) }
     var walking by rememberSaveable { mutableStateOf(false) }
+    var typed by rememberSaveable { mutableStateOf<String?>(null) }
     val savedBy by rememberSaveable { mutableStateOf(process) }
     return remember {
-        SetupRun(if (savedBy == process) asked else asked.restored(paired, walking)) { s ->
+        SetupRun(if (savedBy == process) asked else asked.restored(paired, walking, typed)) { s ->
             if (s.paired) s.selected?.let { paired = it.id }
             // The wizard keeps a plan only once it shows a page of it.
             if (s.plan != null) walking = true
+            if (s.named) typed = s.nickname
         }
     }
 }
@@ -83,7 +86,7 @@ private fun SetupRoute(
     onClose: () -> Unit,
     onOpenSensor: (String) -> Unit,
     viewModel: SetupViewModel = hiltViewModel<SetupViewModel, SetupViewModel.Factory>(
-        creationCallback = { it.create(start.resume, start.pick, start.pickName, start.goesOn) },
+        creationCallback = { it.create(start.resume, start.pick, start.pickName, start.goesOn, start.typed) },
     ),
 ) {
     val controller = viewModel.controller
@@ -93,7 +96,7 @@ private fun SetupRoute(
     AccessDialogs(bluetooth)
 
     val address = state.selected?.id.takeIf { state.paired }
-    LaunchedEffect(address, state.plan != null) { note(state) }
+    LaunchedEffect(address, state.plan != null, state.nickname) { note(state) }
     val config = address?.let { a ->
         hiltViewModel<DeviceViewModel, DeviceViewModel.Factory>(key = a, creationCallback = { it.create(a) }).controller
     }

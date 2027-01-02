@@ -14,6 +14,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import space.opensensor.designsystem.OpenSensorTheme
 import space.opensensor.storage.DatabaseGate
+import space.opensensor.uitest.settleFrames
+import space.opensensor.uitest.showWithOwnFrames
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotSame

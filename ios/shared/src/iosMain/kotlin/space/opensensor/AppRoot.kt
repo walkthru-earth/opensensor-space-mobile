@@ -21,6 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
@@ -196,7 +199,12 @@ private class DeviceSettingsHolder(address: String, devices: DevicesBridge, link
         receipts = HostedPlaceIos.receipts,
     )
     val naming = SensorNameController(viewModelScope, settingsRepository.nickname(address)) { settingsRepository.setNickname(address, it) }
+
+    override fun onCleared() = naming.leave(nameScope)
 }
+
+/** Saves a name that was typed when its page is left, so it outlives the page. */
+private val nameScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
 /**
  * The iOS root hosts the shared shell ([AppShell], `:feature:shell`), the same bottom bar, per-tab
@@ -443,6 +451,7 @@ private fun DeviceSettingsEntry(
         naming = holder.naming,
         // As Forget on the Station page. It outlives this screen.
         onForget = {
+            holder.naming.drop()
             devices.forgetLater(address)
             onForgotten()
         },
