@@ -20,12 +20,13 @@ fun HistoryScreen(
 ) {
     val transport by viewModel.transport.collectAsStateWithLifecycle()
     val level by viewModel.level.collectAsStateWithLifecycle()
+    val sensor by viewModel.sensor.collectAsStateWithLifecycle()
     SharedHistoryScreen(
         controller = viewModel.controller,
         units = LocalUnits.current,
         level = level,
         topBar = {
-            HistoryTopBar(onBack = onBack, transport = transport.takeIf { level.detailed })
+            HistoryTopBar(onBack = onBack, transport = transport.takeIf { level.detailed }, sensor = sensor)
         },
     )
 }

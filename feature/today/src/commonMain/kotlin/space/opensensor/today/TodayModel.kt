@@ -130,7 +130,11 @@ data class TodayUiState(
     val liveFlags: Int = QcFlags.NONE,
     /** What the phone knows of the GPS receiver while the link is ready, null without one. */
     val gps: GpsSight? = null,
+    /** What the person calls this sensor on this phone. */
+    val nickname: String? = null,
 ) {
+    /** The name of the page. */
+    val shownName: String? get() = nickname ?: snapshot.name
 
     /** The live sample read through the template, null before both exist. */
     val reading: LiveReading? = capabilities.reading(snapshot.live)

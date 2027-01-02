@@ -58,6 +58,8 @@ data class ActiveLink(
     val background: Boolean = false,
     /** Why a [LinkPhase.FAILED] link failed, when the row can say more than that it could not connect. */
     val failure: DeviceMessage? = null,
+    /** What the person calls it on this phone, see [DeviceRow.nickname]. */
+    val nickname: String? = null,
 ) {
     /** The running sync reads its file list over a ready link. Before that the row says only that it connects. */
     val listing: Boolean get() = phase == LinkPhase.CONNECTED && readsFileList(collecting, filesTotal)
@@ -109,11 +111,16 @@ data class DeviceRow(
     val failed: Boolean = false,
     /** Why, when that is known ([ActiveLink.failure]). */
     val failure: DeviceMessage? = null,
+    /**
+     * What the person calls it on this phone. It is shown first, and never handed to an action, since a connect saves the
+     * name it is given as the one of the board.
+     */
+    val nickname: String? = null,
 ) {
     val nearby: Boolean get() = rssi != null
 
-    /** The name the row shows. */
-    val shownName: String? get() = name ?: wifiName
+    /** The name the sensor gives itself, as the row shows it. */
+    val ownName: String? get() = name ?: wifiName
 }
 
 /**

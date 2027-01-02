@@ -33,4 +33,11 @@ class HistoryTopBarTest {
     @Test fun aWifiLinkShowsTheWifiChip() = chips(TransportKind.LAN)
 
     @Test fun noLinkShowsNoChip() = chips(null)
+
+    @Test
+    fun theBarSaysWhoseHistoryItIs() = runComposeUiTest {
+        setContent { MaterialTheme { HistoryTopBar(onBack = {}, transport = null, sensor = "Bedroom") } }
+        awaitContent()
+        onAllNodesWithText("Bedroom").assertCountEquals(1)
+    }
 }

@@ -246,6 +246,8 @@ class DevicesBridge internal constructor(
     private val thingGone: suspend (thing: String) -> Unit = {},
     /** Drops the phone only nickname of a forgotten sensor. */
     private val forgetSettings: suspend (id: String) -> Unit = {},
+    /** What the person calls each sensor on this phone, by lowercase peripheral. */
+    private val nicknames: Flow<Map<String, String>> = flowOf(emptyMap()),
     /** The sensors whose setup wizard opened by itself and was closed. */
     dismissedSetups: DismissedSetups? = null,
     /**
@@ -628,7 +630,7 @@ class DevicesBridge internal constructor(
 
     /** A controller for one My devices entry, cleared with its scope. */
     internal fun controller(scope: CoroutineScope): DevicesController =
-        DevicesController(scope, store, radio, IosKnown.withDays(archive.map(IosKnown::glance), latestDay), collectPort, setup = setup)
+        DevicesController(scope, store, radio, IosKnown.withDays(archive.map(IosKnown::glance), latestDay), collectPort, setup = setup, nicknames = nicknames)
 
     internal companion object {
         /** How long [afterRecordsRead] waits for the saved records before it gives up. */

@@ -428,7 +428,7 @@ outlive the tab. A browser may still clear them, for example Safari after seven 
 | `theme` | string (`SYSTEM` / `LIGHT` / `DARK`) | the colour theme, missing or unknown = `SYSTEM` |
 | `derived_quota_bytes` | long | `RetentionPolicy.derivedQuotaBytes`, missing or negative = the default |
 | `map_cache_bytes` | long | `RetentionPolicy.mapCacheBytes`, missing or negative = the default |
-| `nickname:<id>` | string | one phone only nickname per sensor, keyed by its lowercase id. Never sent to the sensor |
+| `nickname:<id>` | string | one phone only nickname per sensor, keyed by its lowercase id, from the wizard or Device settings. Never sent to the sensor |
 | `ble_refused:<id>` | boolean | set while bonded Bluetooth refuses the identity of the sensor, else missing. Android only, iOS keeps it with the Auto-sync switch |
 | `refused_confirmed:<id>` | long | how many files that its store refuses the owner confirmed for the sensor, missing for none |
 

@@ -40,6 +40,7 @@ import space.opensensor.net.BlockCache
 import space.opensensor.net.OkHttpRangeEngine
 import space.opensensor.publicfeed.OpenAqAggregatesFeed
 import space.opensensor.publicfeed.platformH3Grid
+import space.opensensor.settings.nicknameOf
 import space.opensensor.storage.DatabaseGate
 import space.opensensor.ui.components.LocalUnits
 import java.util.TimeZone
@@ -80,7 +81,9 @@ class DiscoverViewModel @Inject constructor(
         val ports = DiscoverPorts(
             publicSensors = settings.showPublicSensors,
             places = places,
-            knownNames = known.observeAll().map { devices -> devices.mapNotNull { d -> d.thing?.let { it to d.name } }.toMap() },
+            knownNames = combine(known.observeAll(), settings.nicknames) { devices, called ->
+                devices.mapNotNull { d -> d.thing?.let { it to (called.nicknameOf(d.address) ?: d.name) } }.toMap()
+            },
             linked = linked,
             tiers = history.tiers,
             uploaded = index.observeUploadedThings(),

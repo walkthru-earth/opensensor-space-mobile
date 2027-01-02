@@ -274,16 +274,29 @@ fun HistoryScreen(
 
 /**
  * The header on both phones, the shared [ThingTopBar] of every page of one sensor. A back arrow to the
- * Station page, the title, and the [transport] chip when the caller passes one (Detailed and up).
+ * Station page, the title, the [transport] chip when the caller passes one (Detailed and up), and the name of the [sensor] on a
+ * page of one sensor.
  */
 @Composable
-fun HistoryTopBar(onBack: (() -> Unit)?, transport: TransportKind? = null) {
+fun HistoryTopBar(onBack: (() -> Unit)?, transport: TransportKind? = null, sensor: String? = null) {
     ThingTopBar(
         title = { Text(stringResource(Res.string.history_title), Modifier.semantics { heading() }) },
         onBack = onBack,
         backLabel = stringResource(SharedRes.string.action_back),
         transport = transport,
+        subtitle = sensor?.let { { FitText(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
     )
+}
+
+/**
+ * What [sensorLabel] calls each of [things], for another page that lists the files of several sensors. [boards] is from
+ * [observeBoards].
+ */
+@Composable
+fun sensorLabels(things: List<String>, boards: Map<String, String?>, names: Map<String, SensorName> = emptyMap()): Map<String, String> {
+    val sensor = stringResource(SharedRes.string.sensor_unnamed)
+    val earlier = stringResource(Res.string.history_earlier)
+    return things.associateWith { sensorLabel(it, things, boards, sensor, names, earlier) }
 }
 
 /** The screen title, for a platform header that hosts [HistoryScreen]. */

@@ -81,5 +81,7 @@ class PhoneHistoryTest {
     fun aThingInUseIsNeverEarlierThroughAnotherRecord() {
         val moved = KnownRecord("22222222-2222-2222-2222-222222222222", "Porch", "st-porch", "112233445566", 30, olderThings = listOf("st-new"))
         assertEquals(SensorName("Kitchen"), sensorNames(listOf(kitchen, moved))["st-new"])
+        val called = sensorNames(listOf(kitchen), mapOf(kitchen.peripheral.lowercase() to "Bedroom"))
+        assertEquals(mapOf("st-old" to SensorName("Bedroom", earlier = true), "st-new" to SensorName("Bedroom")), called)
     }
 }

@@ -61,17 +61,37 @@ class DeviceListMergeTest {
         val wifi = listOf(WifiSensor("OS-1a2b", "st-d"), WifiSensor("OS-3c4d", "st-a"))
         val away = DeviceListMerge.merge(emptyList(), listOf(a, unnamed, c), wifi, emptyList(), emptyMap())
         val row = away.known.first { it.id == "D" }
-        assertEquals("OS-1a2b", row.shownName)
+        assertEquals("OS-1a2b", row.ownName)
         assertNull(row.name, "a name from the Wi-Fi goes to no action")
         val kitchen = away.known.first { it.id == "A" }
-        assertEquals("Kitchen", kitchen.shownName, "a saved name wins")
+        assertEquals("Kitchen", kitchen.ownName, "a saved name wins")
         assertNull(kitchen.wifiName)
-        assertNull(away.known.first { it.id == "C" }.shownName, "no thing, so no Wi-Fi name is its own")
+        assertNull(away.known.first { it.id == "C" }.ownName, "no thing, so no Wi-Fi name is its own")
         val near = DeviceListMerge.merge(listOf(NearbySensor("D", null, -60)), listOf(unnamed), wifi, emptyList(), emptyMap()).nearby.single()
-        assertEquals("OS-1a2b", near.shownName)
+        assertEquals("OS-1a2b", near.ownName)
         assertNull(near.name)
         val heard = DeviceListMerge.merge(listOf(NearbySensor("D", "OS-9f9f", -60)), listOf(unnamed), wifi, emptyList(), emptyMap()).nearby.single()
-        assertEquals("OS-9f9f", heard.shownName, "the Bluetooth name wins")
+        assertEquals("OS-9f9f", heard.ownName, "the Bluetooth name wins")
+    }
+
+    @Test
+    fun aNicknameIsShownAndTheSensorKeepsItsOwnNameForTheActions() {
+        val called = mapOf("a" to "Bedroom", "b" to "Roof", "c" to "Garden")
+        val list = DeviceListMerge.merge(
+            nearby = listOf(NearbySensor("B", "OS-1a2b", -60)),
+            known = listOf(a, b, c),
+            wifi = emptyList(),
+            active = listOf(ActiveLink("C", "OS-3c4d", LinkPhase.CONNECTED)),
+            archive = emptyMap(),
+            nicknames = called,
+        )
+        val away = list.known.first { it.id == "A" }
+        assertEquals("Bedroom" to "Kitchen", away.nickname to away.name, "connect saves the name it gets, so it gets the one of the sensor")
+        val near = list.nearby.single()
+        assertEquals("Roof" to "OS-1a2b", near.nickname to near.ownName)
+        val linked = list.active.single()
+        assertEquals("Garden" to "OS-3c4d", linked.nickname to linked.name)
+        assertNull(DeviceListMerge.merge(emptyList(), listOf(a), emptyList(), emptyList(), emptyMap()).known.single().nickname)
     }
 
     @Test

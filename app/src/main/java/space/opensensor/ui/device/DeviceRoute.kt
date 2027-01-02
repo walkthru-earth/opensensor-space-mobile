@@ -51,6 +51,7 @@ fun DeviceRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val controller = viewModel.controller
     val config by controller.state.collectAsStateWithLifecycle()
+    val naming by viewModel.naming.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
     var stickerScan by remember { mutableStateOf<StickerScan?>(null) }
@@ -88,6 +89,7 @@ fun DeviceRoute(
         extras = DeviceExtras(
             stickerScan = stickerScan,
             lanAccess = LanAccess(localNetwork.granted, requestable = LanPermission.name != null),
+            naming = naming,
         ),
         snackbar = snackbar,
         onAction = { action ->
@@ -102,6 +104,8 @@ fun DeviceRoute(
                     }
                 }
                 DeviceAction.RefreshConfig -> controller.refresh()
+                is DeviceAction.EditName -> viewModel.naming.edit(action.name)
+                DeviceAction.SaveName -> viewModel.naming.save()
                 is DeviceAction.SetAutoSync -> notificationPermission.ensureThen { viewModel.setAutoSync(action.on) }
                 DeviceAction.SetupCompanion -> notificationPermission.ensureThen { viewModel.setupCompanion() }
                 DeviceAction.RemoveCompanion -> viewModel.removeCompanion()

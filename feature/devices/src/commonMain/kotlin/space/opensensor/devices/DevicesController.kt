@@ -46,6 +46,8 @@ interface CollectAllPort {
  * The state of My devices, from the ports. A plain class, so Android wraps it in a ViewModel and
  * iOS keeps one per screen. Forget lives on the sensor's own Today page.
  *
+ * [nicknames] is what the person calls each sensor on this phone, by lowercase id.
+ *
  * [setup] is the app's one [ThingSetupWatch] (#272). The scan feeds it, and it marks the rows that
  * ask for setup, counts them in [DevicesUiState.setupCount] and drives [setupOpens].
  */
@@ -56,6 +58,7 @@ class DevicesController(
     archive: Flow<Map<String, ArchiveGlance>>,
     private val collect: CollectAllPort,
     private val setup: ThingSetupWatch? = null,
+    nicknames: Flow<Map<String, String>> = flowOf(emptyMap()),
 ) {
     private val needs: Flow<List<SetupNeed>> = setup?.needs(
         radio.nearby.map { seen -> seen.map { SetupSighting(it.id, it.advertFlags, it.seenMs) } },
@@ -63,9 +66,9 @@ class DevicesController(
 
     private val inputs: Flow<ListInputs> = combine(radio.nearby, known.devices, radio.wifi, radio.active, archive) { n, k, w, a, g -> ListInputs(n, k, w, a, g) }
 
-    private val merged: StateFlow<Merged?> = combine(inputs, needs) { i, n ->
+    private val merged: StateFlow<Merged?> = combine(inputs, needs, nicknames) { i, n, called ->
         val ids = n.map { it.id.lowercase() }.toSet()
-        Merged(DeviceListMerge.merge(i.nearby, i.known, i.wifi, i.active, i.archive, ids), n.size, autoRequest(n, i))
+        Merged(DeviceListMerge.merge(i.nearby, i.known, i.wifi, i.active, i.archive, ids, called), n.size, autoRequest(n, i))
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
     val state: StateFlow<DevicesUiState> = combine(merged.filterNotNull(), radio.scanning, radio.scanProblem, collect.running) { m, s, p, c ->

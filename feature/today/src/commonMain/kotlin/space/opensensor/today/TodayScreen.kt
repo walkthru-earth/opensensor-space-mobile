@@ -132,7 +132,7 @@ fun TodayScreen(
     dialog?.let { open ->
         TodayDialogs(
             open,
-            name = state.snapshot.name,
+            name = state.shownName,
             explainSystemBond = explainSystemBond,
             onConfirm = {
                 controller.confirm()
@@ -241,7 +241,7 @@ fun TodayContent(
                         // The device name titles the page (TalkBack headings list, VoiceOver rotor).
                         // Fits to one line, then wraps only between words, so "OS-7500" never splits (#143).
                         FitText(
-                            snapshot.name ?: stringResource(SharedRes.string.device_unnamed),
+                            state.shownName ?: stringResource(SharedRes.string.device_unnamed),
                             style = MaterialTheme.typography.titleLarge,
                             modifier = Modifier.headingSemantics(),
                         )
@@ -249,6 +249,10 @@ fun TodayContent(
                     // The pipe is a detail. Simple never names Bluetooth or Wi-Fi.
                     transport = snapshot.transport.takeIf { level.detailed },
                     subtitle = {
+                        // The name on the sensor's own screen and in the Bluetooth list of the phone.
+                        snapshot.name?.takeIf { it != state.shownName }?.let {
+                            FitText(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         if (level.developer) {
                             snapshot.info?.thing?.let {
                                 FitText(

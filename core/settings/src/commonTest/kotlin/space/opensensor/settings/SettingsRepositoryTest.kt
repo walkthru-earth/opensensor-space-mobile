@@ -139,6 +139,9 @@ class SettingsRepositoryTest {
         repo.setNickname("11:22:33:44:55:66", "Roof")
         assertEquals(mapOf("aa:bb:cc:dd:ee:ff" to "Balcony", "11:22:33:44:55:66" to "Roof"), repo.nicknames.first())
         assertEquals(AppPrefs(), repo.current())
+        assertEquals("Balcony", repo.nickname("AA:bb:CC:dd:EE:ff").first(), "an address has no case")
+        assertEquals("Roof", repo.nicknames.first().nicknameOf("11:22:33:44:55:66"))
+        assertNull(repo.nickname("77:88").first())
 
         repo.forgetSensor("AA:BB:CC:DD:EE:FF")
         assertEquals(mapOf("11:22:33:44:55:66" to "Roof"), repo.nicknames.first())

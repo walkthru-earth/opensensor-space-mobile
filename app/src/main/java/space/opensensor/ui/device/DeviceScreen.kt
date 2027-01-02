@@ -31,6 +31,8 @@ import space.opensensor.device.DeviceConfigAction
 import space.opensensor.device.DeviceConfigUiState
 import space.opensensor.device.FollowPointer
 import space.opensensor.device.LanAccess
+import space.opensensor.device.SensorNameCard
+import space.opensensor.device.SensorNameState
 import space.opensensor.device.StickerScan
 import space.opensensor.device.deviceSettingsItems
 import space.opensensor.strings.resources.action_back
@@ -51,6 +53,10 @@ sealed interface DeviceAction {
     data object Disconnect : DeviceAction
     data object Reconnect : DeviceAction
     data object RefreshConfig : DeviceAction
+
+    /** Types the name of the sensor on this phone. Nothing is kept until [SaveName]. */
+    data class EditName(val name: String) : DeviceAction
+    data object SaveName : DeviceAction
     data class SetAutoSync(val on: Boolean) : DeviceAction
     data object SetupCompanion : DeviceAction
     data object RemoveCompanion : DeviceAction
@@ -59,10 +65,11 @@ sealed interface DeviceAction {
     data class Config(val action: DeviceConfigAction) : DeviceAction
 }
 
-/** What the Device screen shows besides [DeviceUiState]: the last sticker scan and platform permission state. */
+/** What the Device screen shows besides [DeviceUiState]: the last sticker scan, the platform permission state and the name on this phone. */
 data class DeviceExtras(
     val stickerScan: StickerScan? = null,
     val lanAccess: LanAccess = LanAccess(granted = true, requestable = false),
+    val naming: SensorNameState = SensorNameState(),
 )
 
 /**
@@ -94,7 +101,7 @@ fun DeviceScreen(
                 // The pipe is a detail. Simple never names Bluetooth or Wi-Fi.
                 transport = state.transport.takeIf { state.detailLevel.detailed },
                 subtitle = {
-                    Text(state.name ?: stringResource(SharedRes.string.device_unnamed), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(extras.naming.saved ?: state.name ?: stringResource(SharedRes.string.device_unnamed), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 },
                 actions = {
                     IconButton(onClick = { onAction(DeviceAction.RefreshConfig) }, enabled = state.ready && state.isV2) {
@@ -123,6 +130,10 @@ fun DeviceScreen(
                 contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, top = 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(CardGap),
             ) {
+                // It needs no link, so it is there when the sensor is away.
+                item(key = "name") {
+                    SensorNameCard(extras.naming, state.name, onEdit = { onAction(DeviceAction.EditName(it)) }, onSave = { onAction(DeviceAction.SaveName) })
+                }
                 item(key = "info") {
                     DeviceInfoCard(
                         name = state.name,

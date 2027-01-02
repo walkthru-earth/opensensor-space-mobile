@@ -103,10 +103,7 @@ import space.opensensor.setup.resources.setup_leave_body_again
 import space.opensensor.setup.resources.setup_leave_body_settings
 import space.opensensor.setup.resources.setup_leave_title
 import space.opensensor.setup.resources.setup_location_needed
-import space.opensensor.setup.resources.setup_name_info
 import space.opensensor.setup.resources.setup_name_label
-import space.opensensor.setup.resources.setup_name_title
-import space.opensensor.setup.resources.setup_name_too_long
 import space.opensensor.setup.resources.setup_next
 import space.opensensor.setup.resources.setup_pairing
 import space.opensensor.setup.resources.setup_pin_ready
@@ -119,6 +116,9 @@ import space.opensensor.setup.resources.setup_waiting
 import space.opensensor.setup.resources.setup_wifi_title
 import space.opensensor.strings.resources.action_try_again
 import space.opensensor.strings.resources.msg_pairing_timed_out
+import space.opensensor.strings.resources.sensor_name_note
+import space.opensensor.strings.resources.sensor_name_title
+import space.opensensor.strings.resources.sensor_name_too_long
 import space.opensensor.strings.resources.setting_not_saved
 import space.opensensor.strings.resources.word_location
 import space.opensensor.strings.resources.Res as SharedRes
@@ -227,7 +227,7 @@ private fun pageTitleRes(s: SetupUiState): StringResource = when (val page = s.p
         s.step?.kind == PlanStepKind.UNSUPPORTED -> Res.string.setup_title
         s.step?.kind == PlanStepKind.GENERIC -> Res.string.setup_board_title
         else -> when (page.id) {
-            StepId.NAME -> Res.string.setup_name_title
+            StepId.NAME -> SharedRes.string.sensor_name_title
             StepId.LOCATION, StepId.MOBILITY -> SharedRes.string.word_location
             StepId.SITE -> Res.string.setup_site_title
             StepId.WIFI -> Res.string.setup_wifi_title
@@ -354,9 +354,9 @@ private fun CandidateRow(candidate: SetupCandidate, pairing: Boolean, enabled: B
 
 @Composable
 private fun NameCard(s: SetupUiState, controller: SetupController) {
-    val title = stringResource(Res.string.setup_name_title)
+    val title = stringResource(SharedRes.string.sensor_name_title)
     BrandCard {
-        CardHeader(title, info = InfoContent(title, stringResource(Res.string.setup_name_info)))
+        CardHeader(title, info = InfoContent(title, stringResource(SharedRes.string.sensor_name_note)))
         OutlinedTextField(
             value = s.nickname,
             onValueChange = controller::setNickname,
@@ -369,7 +369,7 @@ private fun NameCard(s: SetupUiState, controller: SetupController) {
             } else {
                 (
                     {
-                        Text(stringResource(Res.string.setup_name_too_long), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                        Text(stringResource(SharedRes.string.sensor_name_too_long), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     }
                     )
             },

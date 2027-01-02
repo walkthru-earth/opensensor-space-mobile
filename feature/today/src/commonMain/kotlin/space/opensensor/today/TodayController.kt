@@ -46,10 +46,11 @@ class TodayController(
     detailLevel: Flow<DetailLevel>,
     nowCast: Flow<Pm25NowCast?> = flowOf(null),
     sights: StateFlow<Map<String, GpsSight>> = GpsSights.shared.all,
+    nickname: Flow<String?> = flowOf(null),
 ) {
-    val state: StateFlow<TodayUiState> = combine(source.snapshot.withLiveQc(), detailLevel, nowCast, sights) { (snapshot, flags), level, cast, seen ->
+    val state: StateFlow<TodayUiState> = combine(source.snapshot.withLiveQc(), detailLevel, nowCast, sights, nickname) { (snapshot, flags), level, cast, seen, called ->
         val gps = snapshot.info?.thing?.takeIf { snapshot.connection.isReady }?.let(seen::get)
-        TodayUiState(snapshot, level, nowCast = cast, liveFlags = flags, gps = gps)
+        TodayUiState(snapshot, level, nowCast = cast, liveFlags = flags, gps = gps, nickname = called)
     }.stateIn(scope, SharingStarted.Eagerly, TodayUiState(source.snapshot.value))
 
     private val gps = GpsFollower(

@@ -161,7 +161,7 @@ class ScanViewModel @Inject constructor(
         }
     }
 
-    private val controller = DevicesController(viewModelScope, knownStore, radio, summaries, collect, setupWatch)
+    private val controller = DevicesController(viewModelScope, knownStore, radio, summaries, collect, setupWatch, settings.nicknames)
     val state: StateFlow<DevicesUiState> get() = controller.state
 
     /** The controller's one shot automatic setup opens (#272), collected by My devices while it shows. */

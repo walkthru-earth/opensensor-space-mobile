@@ -8,6 +8,7 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import space.opensensor.data.DeviceConnectionManager
@@ -53,6 +54,10 @@ class HistoryViewModel @AssistedInject constructor(
     )
 
     val transport: StateFlow<TransportKind?> = manager.controller(deviceAddress).activeTransport
+
+    /** What the page calls the sensor. */
+    val sensor: StateFlow<String?> = combine(manager.controller(deviceAddress).displayName, settings.nickname(deviceAddress)) { own, called -> called ?: own }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val level: StateFlow<DetailLevel> = settings.detailLevel.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DetailLevel.SIMPLE)
 }
