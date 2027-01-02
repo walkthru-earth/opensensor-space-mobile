@@ -19,7 +19,7 @@ enum class TopTab(val root: AppKey) {
  *
  * [stacks] holds one list per tab, each starting with that tab's root (Navigation 3's
  * `NavBackStack` in the shell, plain lists in tests). The selected tab lives outside so Compose can
- * save it, reached through [readTab] and [writeTab]. [newOpening] gives each wizard its
+ * save it, reached through [readTab] and [writeTab], as is [home] through [readHome]. [newOpening] gives each wizard its
  * [SetupKey.opening]. It is random, as a count would start again beside a key that was saved before.
  */
 class TabNavigator(
@@ -27,9 +27,12 @@ class TabNavigator(
     private val readTab: () -> TopTab,
     private val writeTab: (TopTab) -> Unit,
     private val newOpening: () -> Long = { Random.nextLong() },
-    private val home: TopTab = TopTab.DISCOVER,
+    private val readHome: () -> TopTab = { TopTab.DISCOVER },
 ) {
     val tab: TopTab get() = readTab()
+
+    /** The tab the app opened on, or came back to ([homeAfterReturn]). */
+    private val home: TopTab get() = readHome()
 
     fun stack(tab: TopTab): MutableList<NavKey> = stacks.getValue(tab)
 
@@ -38,6 +41,9 @@ class TabNavigator(
 
     /** What the user sees now. */
     val top: NavKey get() = stack(tab).last()
+
+    /** The page the app opened on shows, with nothing over it. */
+    val onFirstPage: Boolean get() = tab == home && stack(home).size == 1
 
     /** The bar steps aside only for the full-screen inspectors and the setup wizard, which have their own back arrow. */
     val showsBottomBar: Boolean get() = top !is DebugKey && top !is FileMetricsKey && top !is SetupKey

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +15,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavEntry
@@ -51,7 +55,8 @@ import space.opensensor.strings.resources.tab_my_devices
  *
  * [entries] supplies each platform's screens until they move to common. [bottomBar] defaults to
  * [ShellBottomBar]. [home] is the tab Back ends on, which the phones take from [rememberFirstTab]. The app
- * starts there too, unless a web link names another [startTab].
+ * starts there too, unless a web link names another [startTab]. With [hasSensor] the app asks once more when it
+ * comes back to the map ([homeAfterReturn]), since Android keeps its pages for days.
  */
 @Composable
 fun AppShell(
@@ -60,19 +65,44 @@ fun AppShell(
     modifier: Modifier = Modifier,
     home: TopTab = TopTab.DISCOVER,
     startTab: TopTab = home,
+    hasSensor: (suspend () -> Boolean)? = null,
     bottomBar: @Composable (TabNavigator) -> Unit = { ShellBottomBar(it) },
 ) {
     val discover = rememberNavBackStack(AppNavConfig, TopTab.DISCOVER.root)
     val devices = rememberNavBackStack(AppNavConfig, TopTab.MY_DEVICES.root)
     val settings = rememberNavBackStack(AppNavConfig, TopTab.SETTINGS.root)
     var tab by rememberSaveable { mutableStateOf(startTab) }
-    val nav = remember(discover, devices, settings, home) {
+    // Only a first start runs this. Pages that Android restored were away, so the app asks again there too.
+    val firstStart = remember { mutableStateOf(false) }
+    var homeNow by rememberSaveable {
+        firstStart.value = true
+        mutableStateOf(home)
+    }
+    val nav = remember(discover, devices, settings) {
         TabNavigator(
             stacks = mapOf(TopTab.DISCOVER to discover, TopTab.MY_DEVICES to devices, TopTab.SETTINGS to settings),
             readTab = { tab },
             writeTab = { tab = it },
-            home = home,
+            readHome = { homeNow },
         )
+    }
+
+    val latestHasSensor by rememberUpdatedState(hasSensor)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        var wasAway = !firstStart.value
+        // Runs at each start of the app, also after a stop too short to draw anything.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val returns = wasAway
+            wasAway = true
+            val ask = latestHasSensor
+            if (!returns || ask == null) return@repeatOnLifecycle
+            val next = homeAfterReturn(homeNow, onFirstPage = { nav.onFirstPage }) { ask() }
+            if (next != homeNow) {
+                homeNow = next
+                tab = next
+            }
+        }
     }
 
     val notice = rememberDatabaseNotice(database)
