@@ -60,6 +60,7 @@ private fun EntryProviderScope<NavKey>.androidEntries(nav: TabNavigator, develop
             onOpen = { address -> nav.open(ScanKey, TodayKey(address)) },
             onAdd = { address, name -> nav.openSetup(pick = address, pickName = name) },
             onSetup = { address -> nav.openSetup(resume = address) },
+            onPrivacy = { nav.openSettings(ScanKey) },
         )
     }
     entry<SettingsKey> {

@@ -105,7 +105,7 @@ class StandingRowsTest {
         val link = ActiveLink(long, long, LinkPhase.CONNECTING)
         val onWifi = listOf(WifiSensor("x", "t-$long"))
         val heard = near(long, -60, bonded = true)
-        for (phone in listOf(false, true).flatMap { arabic -> listOf(1f, 2f).map { Phone(arabic, it, width = 360, height = 2600) } }) {
+        for (phone in listOf(false, true).flatMap { arabic -> listOf(1f to 360, 2f to 360, 2f to 320).map { (font, width) -> Phone(arabic, font, width, height = 2600) } }) {
             for (level in DetailLevel.entries) {
                 state = DevicesUiState(list = list(*new, saved = saved), scanning = true)
                 page(phone, level) { nodes ->
@@ -124,6 +124,9 @@ class StandingRowsTest {
                     stands("it is connected", list(*new, saved = saved, wifi = onWifi, active = listOf(open)))
                     stands("it reads its files", list(*new, saved = saved, active = listOf(open.copy(collecting = true))))
                     stands("files arrive", list(*new, saved = saved, active = listOf(open.copy(collecting = true, filesDone = 3, filesTotal = 120))))
+                    val broken = open.copy(phase = LinkPhase.RECONNECTING)
+                    stands("the link breaks under the sync", list(*new, saved = saved, active = listOf(broken.copy(collecting = true, filesDone = 3, filesTotal = 120))))
+                    stands("the link breaks", list(*new, saved = saved, active = listOf(broken)))
                     stands("it is away again", list(*new, saved = saved))
                 }
             }

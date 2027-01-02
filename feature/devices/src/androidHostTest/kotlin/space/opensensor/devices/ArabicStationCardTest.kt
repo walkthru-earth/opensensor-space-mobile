@@ -65,7 +65,7 @@ class ArabicStationCardTest {
         val syncedMs = nowEpochMillis() - 3 * 3_600_000L - 1_800_000L
         val glance = ArchiveGlance(files = 7, lastSyncedMs = syncedMs, lastDataUtcNs = 1L, lastDay = LatestDay(86_400, 12.34f, 1f, AirMetrics.PM25_CORRECTED))
         val row = DeviceRow("AA:BB:CC:DD:EE:01", "Balcony", null, rssi = null, bonded = true, known = true, wifi = null, lastSeenMs = null, archive = glance)
-        val line = layouts { KnownRow(row, DetailLevel.DETAILED, onClick = {}) }.map { it.text }.single { "12.3" in it }
+        val line = layouts { OwnSensorCard(row, DetailLevel.DETAILED, onClick = {}) }.map { it.text }.single { "12.3" in it }
         assertTrue(line.count { it == '،' } >= 3, line)
         assertFalse(',' in line, line)
         assertEquals(1, line.split("7").size - 1, line)

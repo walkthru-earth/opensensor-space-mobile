@@ -250,7 +250,7 @@ class CollectionGapLayoutTest {
     fun aKnownReasonIsSaidOnceOnTheCard() = runComposeUiTest {
         showPage(source(CollectionState.NO_PROVIDER, on = true))
         scrollToCard()
-        val words = "The sensor will not publish a summary yet. Add the Organisation in the Site card."
+        val words = "The sensor will not publish a summary yet. Add the Organisation under About this place."
         waitUntil("the hint shows", WAIT_MS) { onAllNodesWithText(words).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(1, onAllNodesWithText(words).fetchSemanticsNodes().size)
         onNodeWithTag("publish-preview").assertDoesNotExist()

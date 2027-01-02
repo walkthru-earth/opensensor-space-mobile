@@ -29,6 +29,7 @@ kotlin {
         }
         // Robolectric gives the Android host a real window and the real font scale tables, for the
         // FLAG_SECURE capture guard and the display numeral clamp.
+        getByName("androidHostTest").kotlin.srcDir(rootProject.file("tools/ui-test/android"))
         getByName("androidHostTest").dependencies {
             implementation(libs.robolectric)
             implementation(libs.androidx.activity.compose)

@@ -21,6 +21,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -62,6 +63,10 @@ data class InfoContent(val title: String, val body: List<String>) {
     constructor(title: String, vararg body: String) : this(title, body.toList())
 }
 
+/** One way on from an [InfoSheet], to the page that says more. */
+@Immutable
+class InfoLink(val label: String, val onOpen: () -> Unit)
+
 /**
  * An outlined info icon (48 dp touch target) that opens [InfoSheet]. Its content description is
  * "More about <title>", so TalkBack and VoiceOver name the topic before the sheet opens.
@@ -71,27 +76,29 @@ fun InfoButton(
     info: InfoContent,
     modifier: Modifier = Modifier,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    link: InfoLink? = null,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     IconButton(onClick = { open = true }, modifier = modifier.touchTarget()) {
         Icon(AppIcons.Outlined.Info, contentDescription = stringResource(Res.string.info_more, info.title), tint = tint)
     }
-    if (open) InfoSheet(info, onDismiss = { open = false })
+    if (open) InfoSheet(info, onDismiss = { open = false }, link = link)
 }
 
 /**
  * The bottom sheet behind [InfoButton]: a heading, short paragraphs, and a visible Close button.
- * [lead] goes between the heading and the paragraphs, for a picture the text explains.
+ * [lead] goes between the heading and the paragraphs, for a picture the text explains. [link] stands under them and
+ * closes the sheet before it opens its page.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun InfoSheet(info: InfoContent, onDismiss: () -> Unit, lead: (@Composable () -> Unit)? = null) {
+fun InfoSheet(info: InfoContent, onDismiss: () -> Unit, link: InfoLink? = null, lead: (@Composable () -> Unit)? = null) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
-        InfoSheetContent(info = info, closeLabel = stringResource(Res.string.info_close), onDismiss = onDismiss, lead = lead)
+        InfoSheetContent(info = info, closeLabel = stringResource(Res.string.info_close), onDismiss = onDismiss, lead = lead, link = link)
     }
 }
 
@@ -102,6 +109,7 @@ internal fun InfoSheetContent(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     lead: (@Composable () -> Unit)? = null,
+    link: InfoLink? = null,
 ) {
     Column(
         modifier
@@ -119,6 +127,17 @@ internal fun InfoSheetContent(
         info.body.forEach { paragraph ->
             Spacer(Modifier.height(10.dp))
             BodyText(paragraph, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (link != null) {
+            Spacer(Modifier.height(4.dp))
+            TextButton(
+                onClick = {
+                    onDismiss()
+                    link.onOpen()
+                },
+                contentPadding = PaddingValues(0.dp),
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { BodyText(link.label, color = MaterialTheme.colorScheme.primary) }
         }
         Spacer(Modifier.height(20.dp))
         OutlinePillButton(

@@ -539,6 +539,23 @@ class DevicesBridgeTest {
         assertFalse(IosKnown.isPeripheral("AA:BB:CC:DD:EE:FF"))
     }
 
+    /** A new search forgets the names it found, and the card of a linked sensor still has its link. */
+    @Test fun aWifiLinkKeepsItsSensorWhileANewSearchStarts() {
+        val state = CompanionState()
+        val bridge = bridge(state = state)
+        bridge.sensorOpened(a, "Kitchen", "st-a", "aabbccddeeff")
+        state.lanScanStarted()
+        state.lanSensorsFound(listOf("aq-kitchen", "aq-b"), listOf("st-a", "st-b"))
+        state.lanSessionNoticed("aq-kitchen", false, true, CompanionNotice.LAN_SYNCING, 0, 0, 0, 0.0)
+        assertEquals("st-a", bridge.activeNow().single().thing)
+        state.lanScanStarted()
+        assertEquals("st-a", bridge.activeNow().single().thing)
+        assertEquals(emptyList(), bridge.wifiNow())
+        state.lanSensorsFound(listOf("aq-b"), listOf("st-b"))
+        assertEquals("st-a", bridge.activeNow().single().thing)
+        assertNull(bridge.peripheralForLan("aq-b"))
+    }
+
     @Test fun activeWifiServiceOpensItsEnrolledSensor() {
         val state = CompanionState()
         val bridge = bridge(state = state)

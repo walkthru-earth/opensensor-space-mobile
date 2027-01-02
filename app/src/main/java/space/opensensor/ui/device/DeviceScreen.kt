@@ -24,10 +24,10 @@ import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.ble.BleConnectionFailure
 import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.CardGap
-import space.opensensor.designsystem.ReconnectAction
 import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.headingSemantics
 import space.opensensor.designsystem.pageSides
+import space.opensensor.device.ConnectFirstCard
 import space.opensensor.device.DeviceConfigAction
 import space.opensensor.device.DeviceConfigUiState
 import space.opensensor.device.FollowPointer
@@ -38,8 +38,8 @@ import space.opensensor.device.SensorNameState
 import space.opensensor.device.StickerScan
 import space.opensensor.device.UploadPageScreen
 import space.opensensor.device.deviceSettingsItems
+import space.opensensor.device.saysMoreThanAway
 import space.opensensor.strings.resources.action_back
-import space.opensensor.strings.resources.action_reconnect
 import space.opensensor.strings.resources.device_refresh
 import space.opensensor.strings.resources.device_screen_title
 import space.opensensor.strings.resources.device_unnamed
@@ -117,10 +117,8 @@ fun DeviceScreen(
                     IconButton(onClick = { onAction(DeviceAction.RefreshConfig) }, enabled = state.ready && state.isV2) {
                         Icon(AppIcons.Refresh, contentDescription = stringResource(SharedRes.string.device_refresh))
                     }
-                    // Reconnect and Disconnect live only here, in the thing header, as on Today.
-                    if (state.thing.offersReconnect) {
-                        ReconnectAction(stringResource(SharedRes.string.action_reconnect), onClick = { onAction(DeviceAction.Reconnect) })
-                    } else {
+                    // Disconnect lives only here. Reconnect stands in the first card.
+                    if (!state.thing.offersReconnect) {
                         IconButton(onClick = { onAction(DeviceAction.Disconnect) }) { Icon(AppIcons.LinkOff, contentDescription = stringResource(SharedRes.string.nav_disconnect)) }
                     }
                 },
@@ -129,7 +127,7 @@ fun DeviceScreen(
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
-            if (state.thing.showsBanner) {
+            if (state.thing.saysMoreThanAway) {
                 Box(Modifier.pageSides().padding(vertical = 4.dp)) {
                     ConnectionBanner(state.connection, technical = state.detailLevel.developer, heldInBackground = state.heldInBackground)
                 }
@@ -140,6 +138,9 @@ fun DeviceScreen(
                 contentPadding = PaddingValues(start = pageSides(), end = pageSides(), top = 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(CardGap),
             ) {
+                if (state.thing.offersReconnect) {
+                    item(key = "not_ready") { ConnectFirstCard(onReconnect = { onAction(DeviceAction.Reconnect) }) }
+                }
                 // It needs no link, so it is there when the sensor is away.
                 item(key = "name") {
                     SensorNameCard(extras.naming, state.name, onEdit = { onAction(DeviceAction.EditName(it)) }, onSave = { onAction(DeviceAction.SaveName) })

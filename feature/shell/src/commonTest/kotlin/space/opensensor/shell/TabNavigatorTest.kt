@@ -187,6 +187,17 @@ class TabNavigatorTest {
     }
 
     @Test
+    fun `the line about privacy opens settings and back returns to the map`() {
+        nav.select(TopTab.MY_DEVICES)
+        nav.openSettings(ScanKey)
+        assertEquals(TopTab.SETTINGS, nav.tab)
+        nav.select(TopTab.MY_DEVICES)
+        show(TodayKey("A"))
+        nav.openSettings(ScanKey)
+        assertEquals(TopTab.MY_DEVICES, nav.tab, "a late tap leaves no page that was opened meanwhile")
+    }
+
+    @Test
     fun `only the page on top closes its sensor`() {
         nav.select(TopTab.MY_DEVICES)
         show(TodayKey("A"), DeviceKey("A"))

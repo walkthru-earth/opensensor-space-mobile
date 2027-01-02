@@ -149,8 +149,17 @@ class SetupKeyboardTest {
         },
     ) { keyboard -> type(0, keyboard) }
 
-    private fun PhonePage.saysThatItSaves() =
-        nodes().any { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text in setOf("Your sensor saves what it measures from now on.", "من دلوقتي الحساس بيحفظ اللي بيقيسه.") } }
+    private fun PhonePage.says(vararg words: String) =
+        nodes().any { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text in words } }
+
+    /** Whether the last page says that the sensor saves. Its title and its sentence always agree. */
+    private fun PhonePage.saysThatItSaves(): Boolean {
+        val saves = says("Your sensor saves what it measures from now on.", "من دلوقتي الحساس بيحفظ اللي بيقيسه.")
+        assertEquals(saves, says("All set", "اكتمل الإعداد"), "the title")
+        assertEquals(!saves, says("Not saving yet", "لسه مش بيحفظ"), "the other title")
+        assertEquals(emptyList(), cutTexts())
+        return saves
+    }
 
     @Test
     fun theLastPageSaysThatTheSensorSavesOnceTheSensorSaysSo() = step(

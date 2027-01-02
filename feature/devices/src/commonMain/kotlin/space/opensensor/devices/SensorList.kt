@@ -1,7 +1,12 @@
 package space.opensensor.devices
 
-/** One row of My devices. [row] is null only for a link to a sensor that is in neither list. [link] is open or opening. */
-internal data class ListedSensor(val id: String, val row: DeviceRow?, val link: ActiveLink?)
+/** One row of My devices. [link] is open or opening. */
+internal data class ListedSensor(val row: DeviceRow, val link: ActiveLink?) {
+    val id: String get() = row.id
+}
+
+/** What is known of a sensor that is in neither list, its link alone. */
+private fun ActiveLink.row() = DeviceRow(id, name, thing = null, rssi = null, bonded = false, known = false, wifi = null, lastSeenMs = null, archive = null, nickname = nickname)
 
 /**
  * The sensors of this phone, one row for each, also while one is connected or near. A link whose id is not that of a saved
@@ -13,21 +18,18 @@ internal fun DeviceList.added(): List<ListedSensor> {
     val strangers = nearby.filter { !it.known }.mapTo(HashSet()) { it.id.lowercase() }
     val byThing = rows.values.mapNotNull { row -> row.thing?.let { it to row } }.toMap()
     val linked = active.filter { it.id.lowercase() !in strangers }
-        .map { link ->
-            val row = rows[link.id.lowercase()] ?: link.thing?.let(byThing::get)
-            ListedSensor(row?.id ?: link.id, row, link)
-        }
+        .map { link -> ListedSensor(rows[link.id.lowercase()] ?: link.thing?.let(byThing::get) ?: link.row(), link) }
         // Bluetooth and Wi-Fi can both be open to one sensor. The link that syncs says the most, then one that is ready.
         .groupBy { it.id.lowercase() }.values
         .map { same -> same.maxBy { (if (it.link?.collecting == true) 2 else 0) + (if (it.link?.phase == LinkPhase.CONNECTED) 1 else 0) } }
     val open = linked.mapTo(HashSet()) { it.id.lowercase() }
-    return linked + rows.filterKeys { it !in open }.values.map { ListedSensor(it.id, it, link = null) }
+    return linked + rows.filterKeys { it !in open }.values.map { ListedSensor(it, link = null) }
 }
 
 /** The sensors near that this phone has not added. */
 internal fun DeviceList.notAdded(): List<ListedSensor> {
     val links = active.associateBy { it.id.lowercase() }
-    return nearby.filter { !it.known }.map { ListedSensor(it.id, it, links[it.id.lowercase()]) }
+    return nearby.filter { !it.known }.map { ListedSensor(it, links[it.id.lowercase()]) }
 }
 
 /**

@@ -61,6 +61,7 @@ import space.opensensor.designsystem.FloatingControl
 import space.opensensor.designsystem.FloatingTextButton
 import space.opensensor.designsystem.InfoButton
 import space.opensensor.designsystem.InfoContent
+import space.opensensor.designsystem.InfoLink
 import space.opensensor.designsystem.pageSides
 import space.opensensor.devices.resources.Res
 import space.opensensor.devices.resources.devices_on_wifi
@@ -69,6 +70,8 @@ import space.opensensor.devices.resources.info_collect_body
 import space.opensensor.devices.resources.info_collect_foreground
 import space.opensensor.devices.resources.info_connect_body1
 import space.opensensor.devices.resources.info_connect_body2
+import space.opensensor.devices.resources.info_connect_body3
+import space.opensensor.devices.resources.info_connect_privacy
 import space.opensensor.devices.resources.info_connect_title
 import space.opensensor.devices.resources.scan_bluetooth_off
 import space.opensensor.devices.resources.scan_button_scan
@@ -83,7 +86,6 @@ import space.opensensor.devices.resources.scan_new_sensors
 import space.opensensor.devices.resources.scan_unnamed
 import space.opensensor.permissions.RuntimeAccess
 import space.opensensor.settings.DetailLevel
-import space.opensensor.strings.resources.info_privacy
 import space.opensensor.strings.resources.perm_open_settings
 import space.opensensor.strings.resources.tab_my_devices
 import space.opensensor.units.UnitFormatter
@@ -143,12 +145,10 @@ fun MyDevicesScreen(
         bluetooth.run(onDeclined = start, action = start)
     }
 
-    fun open(id: String, name: String?) = openThing(id, name, bluetooth, onAction)
-
     val list = state.list
     val added = addedOrder.arrange(list.added())
     val notAdded = nearbyOrder.arrange(list.notAdded())
-    val newOnes = notAdded.filter { it.row?.setUp == false }
+    val newOnes = notAdded.filter { !it.row.setUp }
     // How many entries the list has from the first new one to its end, with the sensors on the Wi-Fi and their heading.
     val fromNew by rememberUpdatedState(
         if (newOnes.isEmpty()) {
@@ -175,8 +175,9 @@ fun MyDevicesScreen(
                                 stringResource(Res.string.info_connect_title),
                                 stringResource(Res.string.info_connect_body1),
                                 stringResource(Res.string.info_connect_body2),
-                                stringResource(SharedRes.string.info_privacy),
+                                stringResource(Res.string.info_connect_body3),
                             ),
+                            link = InfoLink(stringResource(Res.string.info_connect_privacy)) { onAction(DevicesAction.OpenPrivacy) },
                         )
                         topActions()
                     },
@@ -261,24 +262,25 @@ fun MyDevicesScreen(
                 // What only the person can change stands on top. The search says what it finds below the sensors of this phone,
                 // so they stay where they are when it does.
                 val onTop = guide == NearbyGuide.NOT_ALLOWED || guide == NearbyGuide.BLUETOOTH_OFF
-                val guideItem = { guide?.let { item(key = "guide") { NearbyGuideCard(it, platform.turnsBluetoothOn, onBluetooth = scan) } } }
+                val guideItem = {
+                    guide?.let {
+                        item(key = "guide") {
+                            if (it.onlySearch && added.isNotEmpty()) NearbyGuideLine(it) else NearbyGuideCard(it, platform.turnsBluetoothOn, onBluetooth = scan)
+                        }
+                    }
+                }
                 if (onTop) guideItem()
 
                 if (added.isNotEmpty()) {
                     item(key = "known-header") { Eyebrow(stringResource(Res.string.scan_known), heading = true) }
                     items(added, key = { "k:" + it.id }) { sensor ->
-                        val row = sensor.row
-                        if (row != null) {
-                            KnownRow(
-                                row = row,
-                                level = level,
-                                onClick = { open(row.id, row.name) },
-                                onSetup = { onAction(DevicesAction.FinishSetup(row.id)) },
-                                link = sensor.link,
-                            )
-                        } else {
-                            sensor.link?.let { link -> ActiveRow(link, onClick = { open(link.id, link.name) }) }
-                        }
+                        OwnSensorCard(
+                            row = sensor.row,
+                            level = level,
+                            onClick = { openThing(sensor.id, sensor.row.name, bluetooth, onAction) },
+                            onSetup = { onAction(DevicesAction.FinishSetup(sensor.id)) },
+                            link = sensor.link,
+                        )
                     }
                 }
 
@@ -305,7 +307,7 @@ fun MyDevicesScreen(
                         Eyebrow(stringResource(Res.string.scan_nearby), heading = true)
                     }
                     items(notAdded, key = { "n:" + it.id }) { sensor ->
-                        sensor.row?.let { row -> NearbyRow(row, level, onClick = { onAction(DevicesAction.Add(row.id, row.name)) }, link = sensor.link) }
+                        NearbyRow(sensor.row, level, onClick = { onAction(DevicesAction.Add(sensor.id, sensor.row.name)) }, link = sensor.link)
                     }
                 }
 

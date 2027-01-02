@@ -1,13 +1,25 @@
 package space.opensensor.devices
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import space.opensensor.data.history.LatestReading
 import space.opensensor.data.sync.SetupSighting
 import space.opensensor.data.sync.ThingSetupWatch
 
@@ -44,6 +56,8 @@ interface CollectAllPort {
  *
  * [nicknames] is what the person calls each sensor on this phone, by lowercase id.
  *
+ * [newest] is the last 15 minutes with a reading of a thing in the archive of this phone, the number on its card.
+ *
  * [setup] is the app's one [ThingSetupWatch] (#272). The scan feeds it, and it marks the rows that
  * ask for setup.
  */
@@ -55,12 +69,13 @@ class DevicesController(
     private val collect: CollectAllPort,
     setup: ThingSetupWatch? = null,
     nicknames: Flow<Map<String, String>> = flowOf(emptyMap()),
+    newest: (thing: String) -> Flow<LatestReading?> = { flowOf(null) },
 ) {
     private val needs: Flow<List<String>> = setup?.needs(
         radio.nearby.map { seen -> seen.map { SetupSighting(it.id, it.advertFlags, it.seenMs) } },
     ) ?: flowOf(emptyList())
 
-    private val inputs: Flow<ListInputs> = combine(radio.nearby, known.devices, radio.wifi, radio.active, archive) { n, k, w, a, g -> ListInputs(n, k, w, a, g) }
+    private val inputs: Flow<ListInputs> = combine(radio.nearby, known.devices, radio.wifi, radio.active, archive.withNewest(newest)) { n, k, w, a, g -> ListInputs(n, k, w, a, g) }
 
     private val merged: Flow<DeviceList> = combine(inputs, needs, nicknames) { i, n, called ->
         DeviceListMerge.merge(i.nearby, i.known, i.wifi, i.active, i.archive, n.mapTo(HashSet()) { it.lowercase() }, called)
@@ -79,7 +94,7 @@ class DevicesController(
             DevicesAction.StartScan -> radio.startScan()
             DevicesAction.StopScan -> radio.stopScan()
             DevicesAction.CollectAll -> if (!state.value.collecting) collect.collectAll()
-            is DevicesAction.Open, is DevicesAction.Add, is DevicesAction.FinishSetup -> Unit
+            is DevicesAction.Open, is DevicesAction.Add, is DevicesAction.FinishSetup, DevicesAction.OpenPrivacy -> Unit
         }
     }
 
@@ -91,3 +106,24 @@ class DevicesController(
         val archive: Map<String, ArchiveGlance>,
     )
 }
+
+/**
+ * These glances with the newest reading of each thing from [newest]. The cards show at once and each number joins
+ * when its archive answers, so a slow thing never holds back another, and a read that fails leaves its card without one.
+ * A new thing starts the reads again, and the others keep what they said last until they answer.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun Flow<Map<String, ArchiveGlance>>.withNewest(newest: (thing: String) -> Flow<LatestReading?>): Flow<Map<String, ArchiveGlance>> = flow {
+    val answers = MutableStateFlow(emptyMap<String, Answer>())
+    val reads = map { it.keys }.distinctUntilChanged().flatMapLatest { things ->
+        answers.update { it.filterKeys(things::contains) }
+        channelFlow<Nothing> {
+            for (thing in things) launch { newest(thing).catch { emit(null) }.collect { reading -> answers.update { it + (thing to Answer(reading)) } } }
+        }
+    }
+    val glances = combine(this@withNewest, answers) { glances, read -> glances.mapValues { (thing, glance) -> glance.copy(newest = read[thing]?.reading, newestRead = thing in read) } }
+    emitAll(merge(glances, reads))
+}
+
+/** What the archive said of a thing, null when it has no reading. */
+private class Answer(val reading: LatestReading?)

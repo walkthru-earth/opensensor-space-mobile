@@ -203,7 +203,7 @@ logged or sent.
 
 The owner site describes where and by whom a Thing is deployed (firmware #148, mobile #272). It
 holds five optional values. Device settings show them under the area as one "Location and site"
-card, and the setup wizard does not ask for them. The info text says
+card, folded under "About this place" while all are empty, and the setup wizard does not ask for them. The info text says
 plainly that these values are public when the owner shares the sensor's data, and asks a home
 owner not to type a home address.
 
