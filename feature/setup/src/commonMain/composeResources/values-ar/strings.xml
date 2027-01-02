@@ -22,6 +22,7 @@
     <string name="setup_later">بعدين</string>
     <string name="setup_location_why">الحساس مش هيحفظ حاجة لحد ما يعرف منطقته. لازم حفظ منطقة عشان نكمّل.</string>
     <string name="setup_done_body">من دلوقتي الحساس بيحفظ اللي بيقيسه.</string>
+    <string name="setup_done_not_saving">عشان الإعداد يكمل، لازم فتح الحساس والضغط على «إكمال الإعداد».</string>
     <string name="setup_done_title">كل حاجة جاهزة</string>
     <string name="setup_done_open">فتح الحساس</string>
     <string name="setup_leave_title">الخروج من الإعداد؟</string>

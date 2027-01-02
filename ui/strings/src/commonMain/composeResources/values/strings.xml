@@ -15,6 +15,7 @@
     <string name="device_refresh">Refresh settings</string>
     <string name="device_unnamed">Unnamed sensor</string>
     <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
     <string name="conn_ready">Connected</string>
     <string name="conn_connecting">Connecting…</string>
     <string name="conn_disconnected">Not connected</string>

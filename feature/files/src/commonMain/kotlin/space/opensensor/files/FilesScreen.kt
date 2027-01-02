@@ -2,7 +2,6 @@ package space.opensensor.files
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,7 +18,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -132,10 +130,8 @@ import space.opensensor.files.resources.files_refresh_failed
 import space.opensensor.files.resources.files_refresh_failed_simple
 import space.opensensor.files.resources.files_refreshing
 import space.opensensor.files.resources.files_resumed
-import space.opensensor.files.resources.files_save_zip
 import space.opensensor.files.resources.files_share_all
 import space.opensensor.files.resources.files_share_daily
-import space.opensensor.files.resources.files_share_zip
 import space.opensensor.files.resources.files_stop
 import space.opensensor.files.resources.files_sync_all
 import space.opensensor.files.resources.files_syncing
@@ -181,14 +177,12 @@ sealed interface DeviceFilesAction {
     data object CancelSync : DeviceFilesAction
 }
 
-/** The extra rows a platform puts in the overflow menu. [close] dismisses the menu. */
-typealias MenuItems = @Composable ColumnScope.(close: () -> Unit) -> Unit
-
 /**
  * The Files screen for Android and iOS (docs/screens.md, Files). Without a [device] it lists the phone
- * archive, grouped by local day, with the inspector and every export. With one it shows the sensor's
- * listing, each file's sync state, and the sync controls. Platform pieces (the link banner, the
- * chart, background sync) come in through the slots. [onBack] returns to the Station page.
+ * archive, grouped by local day. With one it shows the sensor's listing, each file's sync state, and the
+ * sync controls. [SaveOrShare] is there at every level. Loose files and the daily files are for
+ * Detailed, as is the inspector. Platform pieces (the link banner, the chart, background sync) come in
+ * through the slots. [onBack] returns to the Station page.
  */
 @Composable
 fun FilesScreen(
@@ -207,17 +201,16 @@ fun FilesScreen(
     chart: (@Composable () -> Unit)? = null,
     /** Shown while no sensor is connected and there is no listing, before the archive groups. */
     idleHint: String? = null,
-    menuLead: MenuItems? = null,
-    menuTail: MenuItems? = null,
     /** Live transfer bytes collected only by the progress card. Without it, [device] supplies the snapshot. */
     progress: StateFlow<SyncProgress>? = null,
     /** What the page calls the one sensor whose files it lists. */
     sensor: String? = null,
     /** What to call each Thing in a list of several sensors, by Thing UUID. */
     sensors: Map<String, String> = emptyMap(),
+    /** Where the exports go, null in the browser, which offers none. */
+    presenter: ExportPresenter? = rememberScreenPresenter(controller),
 ) {
     val state by controller.state.collectAsState()
-    val presenter = rememberScreenPresenter(controller)
     val zone = rememberSystemTimeZone()
 
     LaunchedEffect(controller) {
@@ -277,43 +270,25 @@ fun FilesScreen(
                             Icon(AppIcons.Refresh, contentDescription = stringResource(Res.string.files_refresh))
                         }
                     }
-                    if (presenter != null || menuLead != null || menuTail != null) {
+                    if (presenter != null && level.detailed) {
                         IconButton(onClick = { menu = true }) { Icon(AppIcons.MoreVert, contentDescription = stringResource(Res.string.files_more)) }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             val close = { menu = false }
                             val hasFiles = state.shown.isNotEmpty() && !state.exporting
-                            if (menuLead != null) {
-                                menuLead(close)
-                                HorizontalDivider()
-                            }
-                            if (presenter != null) {
+                            DropdownMenuItem(
+                                text = { Text(pluralStringResource(Res.plurals.files_share_all, state.shown.size, state.shown.size)) },
+                                leadingIcon = { Icon(AppIcons.IosShare, contentDescription = null) },
+                                enabled = hasFiles,
+                                onClick = { close(); controller.shareAll(presenter) },
+                            )
+                            if (state.dailyAvailable) {
                                 DropdownMenuItem(
-                                    text = { Text(stringResource(Res.string.files_share_zip)) },
+                                    text = { Text(stringResource(Res.string.files_share_daily)) },
                                     leadingIcon = { Icon(AppIcons.IosShare, contentDescription = null) },
                                     enabled = hasFiles,
-                                    onClick = { close(); controller.shareZip(presenter) },
+                                    onClick = { close(); controller.shareDaily(presenter) },
                                 )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(Res.string.files_save_zip)) },
-                                    leadingIcon = { Icon(AppIcons.Download, contentDescription = null) },
-                                    enabled = hasFiles,
-                                    onClick = { close(); controller.saveZip(presenter) },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(pluralStringResource(Res.plurals.files_share_all, state.shown.size, state.shown.size)) },
-                                    enabled = hasFiles,
-                                    onClick = { close(); controller.shareAll(presenter) },
-                                )
-                                if (state.dailyAvailable) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(Res.string.files_share_daily)) },
-                                        leadingIcon = { Icon(AppIcons.IosShare, contentDescription = null) },
-                                        enabled = hasFiles,
-                                        onClick = { close(); controller.shareDaily(presenter) },
-                                    )
-                                }
                             }
-                            menuTail?.invoke(this, close)
                         }
                     }
                 },
@@ -358,6 +333,7 @@ fun FilesScreen(
                     if (progress == null) SyncProgressCard(sync, level) else SyncProgressCard(progress, level)
                 }
             }
+            if (presenter != null && state.shown.isNotEmpty()) item(key = "save-or-share") { SaveOrShare(state, controller, presenter) }
             if (chart != null && level.detailed) item(key = "file-chart") { chart() }
             // The last successful listing stays on screen through a refresh and through its failure
             // (ManifestState keeps `last`), Loading and Error only add a line above it.
@@ -455,7 +431,7 @@ fun FilesScreen(
                         showDetail = level.developer,
                         canSync = level.detailed && ready && !sync.running,
                         onSync = { guard { onDeviceAction(DeviceFilesAction.SyncOne(entry.name)) } },
-                        onShare = presenter?.let { { record?.let { r -> controller.shareFile(r, it) } } },
+                        onShare = presenter?.takeIf { level.detailed }?.let { { record?.let { r -> controller.shareFile(r, it) } } },
                         onInspect = if (level.detailed && record != null) {
                             { onOpenFileMetrics(record.thing, record.name) }
                         } else {

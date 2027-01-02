@@ -35,32 +35,33 @@ import space.opensensor.uitest.SidePhones
 import space.opensensor.uitest.SmallPhones
 import kotlin.test.assertTrue
 
+/** An archive, its index and its export space with nothing in them. */
+internal object EmptyArchive : ArchiveStore, ArchiveIndex, ExportSpace {
+    override suspend fun partialLengths(thing: String): Map<String, Long> = emptyMap()
+    override suspend fun openPartial(key: ArchiveKey, meta: PartialMeta): PartialWriter = error("read only")
+    override suspend fun discardPartial(key: ArchiveKey) = error("read only")
+    override suspend fun exists(key: ArchiveKey): Boolean = false
+    override suspend fun reader(key: ArchiveKey, partial: Boolean): ByteReader = error("no file is read")
+    override suspend fun commit(key: ArchiveKey) = error("read only")
+    override suspend fun listFinal(thing: String?): List<ArchiveKey> = emptyList()
+    override fun observeAll(): Flow<List<ArchiveRecord>> = flowOf(emptyList())
+    override fun observeThing(thing: String): Flow<List<ArchiveRecord>> = flowOf(emptyList())
+    override suspend fun get(key: ArchiveKey): ArchiveRecord? = null
+    override suspend fun put(record: ArchiveRecord) = error("read only")
+    override suspend fun remove(key: ArchiveKey) = error("read only")
+    override suspend fun unindexed(limit: Int): List<ArchiveRecord> = emptyList()
+    override suspend fun timeline(thing: String, fromNs: Long, toNs: Long): List<ArchiveRecord> = emptyList()
+    override suspend fun indexedForThing(thing: String): List<ArchiveRecord> = emptyList()
+    override suspend fun things(): List<String> = emptyList()
+    override fun freeBytes(): Long? = null
+    override fun newRun(): ExportRun = error("no export")
+}
+
 /** Sync all floats over the files, stays inside the page with its long label, and the last file scrolls clear of it. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SyncAllButtonTest {
-    private object Empty : ArchiveStore, ArchiveIndex, ExportSpace {
-        override suspend fun partialLengths(thing: String): Map<String, Long> = emptyMap()
-        override suspend fun openPartial(key: ArchiveKey, meta: PartialMeta): PartialWriter = error("read only")
-        override suspend fun discardPartial(key: ArchiveKey) = error("read only")
-        override suspend fun exists(key: ArchiveKey): Boolean = false
-        override suspend fun reader(key: ArchiveKey, partial: Boolean): ByteReader = error("no file is read")
-        override suspend fun commit(key: ArchiveKey) = error("read only")
-        override suspend fun listFinal(thing: String?): List<ArchiveKey> = emptyList()
-        override fun observeAll(): Flow<List<ArchiveRecord>> = flowOf(emptyList())
-        override fun observeThing(thing: String): Flow<List<ArchiveRecord>> = flowOf(emptyList())
-        override suspend fun get(key: ArchiveKey): ArchiveRecord? = null
-        override suspend fun put(record: ArchiveRecord) = error("read only")
-        override suspend fun remove(key: ArchiveKey) = error("read only")
-        override suspend fun unindexed(limit: Int): List<ArchiveRecord> = emptyList()
-        override suspend fun timeline(thing: String, fromNs: Long, toNs: Long): List<ArchiveRecord> = emptyList()
-        override suspend fun indexedForThing(thing: String): List<ArchiveRecord> = emptyList()
-        override suspend fun things(): List<String> = emptyList()
-        override fun freeBytes(): Long? = null
-        override fun newRun(): ExportRun = error("no export")
-    }
-
     private val thing = "53315f5f-cb85-4d8d-b623-d56266084189"
 
     /** More than a thousand files, so the label of the button is about as long as it gets. */
@@ -72,7 +73,7 @@ class SyncAllButtonTest {
     }
 
     private fun page(phone: Phone, level: DetailLevel = DetailLevel.SIMPLE) = PhonePage(phone) {
-        val controller = remember { FilesController(CoroutineScope(Dispatchers.Unconfined), Empty, Empty, Empty, owner = flowOf(thing)) }
+        val controller = remember { FilesController(CoroutineScope(Dispatchers.Unconfined), EmptyArchive, EmptyArchive, EmptyArchive, owner = flowOf(thing)) }
         val device = remember {
             DeviceFiles(
                 ready = true,

@@ -157,6 +157,7 @@ class SetupKeyboardTest {
         val saves = says("Your sensor saves what it measures from now on.", "من دلوقتي الحساس بيحفظ اللي بيقيسه.")
         assertEquals(saves, says("All set", "كل حاجة جاهزة"), "the title")
         assertEquals(!saves, says("Not saving yet", "لسه مش بيحفظ"), "the other title")
+        assertEquals(!saves, says("To go on, open the sensor and tap Finish setup.", "عشان الإعداد يكمل، لازم فتح الحساس والضغط على «إكمال الإعداد»."), "the way on")
         assertEquals(emptyList(), cutTexts())
         return saves
     }
@@ -173,7 +174,7 @@ class SetupKeyboardTest {
 
     /** As with a board whose template the phone could not get. No setup record goes out, so the board still asks for setup. */
     @Test
-    fun theLastPageIsSilentWhenTheSensorStillAsksForSetup() = step(
+    fun theLastPageSaysHowToGoOnWhenTheSensorStillAsksForSetup() = step(
         StepId.WIFI,
         arrive = { controller ->
             controller.skip { SetupForms() }

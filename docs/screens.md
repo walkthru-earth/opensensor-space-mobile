@@ -74,7 +74,8 @@ after an earlier tap on Scan. The web app opens on Discover, or on the page its 
   ([sync-engine.md](sync-engine.md#thing-setup)), and *Do it later* opens the Station page, which says *Not saving yet* with a
   button *Finish setup* that goes on at the first step not done.
   Only the place, Wi-Fi and what the board requires have a page (`SetupController.shows`), each with its place in the row, as in *1 of 2*.
-  The name has its field on the last page, which saves it on the phone with *Open sensor*, the arrow or system back. Site, Pairing,
+  The name has its field on the last page, which saves it on the phone with *Open sensor*, the arrow or system back. When the sensor still asks for setup then, the page says *Not saving
+  yet* and points to *Finish setup*. Site, Pairing,
   Paired phones and an optional step of the board, such as the altitude, are cards of Sensor settings only, and the board is told that
   they are done. `DeviceSection.of` gives each step a card there also when the template names it in `firmware.setup` alone.
   A required board step is a `GenericFieldsForm` of its declared keys titled with its template `label` in the app language, or
@@ -97,7 +98,7 @@ after an earlier tap on Scan. The web app opens on Discover, or on the page its 
   step and Retry sends only the bit again. A setup left before the sensor has what it needs resumes at the
   first step not done. What is left after that, such as Wi-Fi, is in Device settings. When Android ended the app during a setup, the wizard takes up the
   sensor it had paired (`SetupStart`). When it had shown a step, it goes on at the first one not done, also when the sensor has what it needs
-  by then, or on the last page when none is left. Each opening of the wizard is a page of its own (`SetupKey.opening`), so one opened
+  by then, or on the last page when none is left. A name typed there and not saved is in the field again. Each opening of the wizard is a page of its own (`SetupKey.opening`), so one opened
   again while the last one fades out is not that closed one.
   After pairing, the close arrow and system back both ask
   "Leave setup?" first. It says to tap Finish setup on My devices while the sensor still asks for setup, and that the other
@@ -438,7 +439,7 @@ flips once when a reading goes stale.
 | **History** | Day, Week, Month or Year of one logger from the phone archive. See [History page](#history-page) | `HistoryController` → `HistoryWindow` → `HistorySeriesReader.observe` → rows (Day) or tiers (Week/Month/Year); `Columns.rebinHours/rebinLocalDays/rebinLocalWeeks`. See [history-pipeline.md](history-pipeline.md#shared-screen-featurehistory-18) |
 | **Files › Chart by file** | Android only, from Detailed. See [Files page](#files-page) | `HistoryRepository.fileSummaries` → `FileSummary`, chips from `fileChartMetrics` |
 | **Files** | The files of a sensor or of the phone archive, by local day. See [Files page](#files-page) | `FilesController` (`:feature:files`), `SyncPlanner`, repository `sync` state |
-| **Export** (from Files) | From the Files menu, share or save. See [Export](#export) | `FilesController` over `ArchiveExport` (`:core:archive`), `ExportPresenter` per platform |
+| **Export** (from Files) | **Save or share** on Files. See [Export](#export) | `FilesController` over `ArchiveExport` (`:core:archive`), `ExportPresenter` per platform |
 | **Device** | Auto-sync, the cards the board template declares and Cloud upload. See [Device settings page](#device-settings-page) and [Cloud upload card](#cloud-upload-card) | `DeviceSession.getConfig/setConfig/wifiScan/reboot/getToken` via repository |
 | **Settings** (tab) | Display (language, theme, units, detail level), Data (the public network switch, storage), Permissions, and About and help. See [Settings page](#settings-page) | `SettingsController` over `SettingsRepository` (`:core:settings`), `SettingsCopy` for the lines a browser words its own way and `StorageControls` (Android `AppStorageControls`, iOS `IosArchive.storageControls`), old format cleanup in `LegacyFileCleanup` (`:core:history`), removed files in `PrunedFiles` (`:core:archive`) |
 | **Metrics** (Detailed) | Shared on both apps (`:feature:files`). One archived file through the app's own reader: rows, row groups, schema/writer version, codec, footer size, UTC/uptime span, sequence range, valid rows of the headline metric, per-row-group spans from footer statistics, every column decoded (nulls/min/max/first/last/"footer agrees", only the first and last value formatted), key/value metadata. A geometry cell shows a point as `lon` and `lat` to five decimals, the H3 cell centre the file holds, and any other shape by its type. A status column with `classification:bitfields` in the file's board template shows in place of min and max what it had set in any row, in the template's words, and a set bit the template does not declare as its number (#350). A field longer than one bit shows its value, also a 0 the template names, and one that held only its `nodata` value shows as missing. After six lines it says how many more there are. A floating point value is read as bits only when it is a whole number. The template has these words in one language, so Arabic shows them as written. At Developer level a Rows card pages through the rows by row index, 20 at a time, decoding only the row groups that hold the page and formatting only its rows (#98), with the short template names in a status cell. A page that cannot be read shows "Rows could not be read" with a retry button instead of a spinner. The archive copy is never touched. | `FileInspector` over `ParquetFile` (`:core:parquet`) |
@@ -675,8 +676,9 @@ name, rows, valid rows, span, mean, minimum and maximum. An older file whose col
 
 ### Export
 
-The Files menu can share one file, share all files loose, share or save a zip of the raw archive, and share a
-zip of the derived daily files. Every level has it. Exports only read the archive.
+**Save or share** is above the list at every level while the phone has files. It asks where the zip of the raw archive goes, and
+that zip is the one that the web app opens. From Detailed a row can share its one file, and the menu can share all files
+loose or a zip of the derived daily files. At Simple there is no menu and no share icon on a row. Exports only read the archive.
 
 - **What goes in.** Exactly the verified records the page lists, the connected thing's alone when it is known
   and every thing's on the phone archive page. A final without an index record is never exported.
@@ -737,7 +739,8 @@ of a known sensor. Both then draw the same cards from `:feature:device`.
 
 **The name card (`SensorNameCard`)** comes first on both phones, at every level and without a link. It changes the
 name that the wizard asks for, which lives in the settings of the phone (`SettingsRepository.nicknames`). **Save name**
-shows only after a change, and an empty field brings back the name of the sensor.
+shows only after a change, and an empty field brings back the name of the sensor. Leaving the page saves a name that was typed
+too (`SensorNameController.leave`), but not after *Give away* took the sensor off the phone.
 
 - My devices, the Station page, Device settings, History, Files and Discover show that name. My devices and the
   Station page add the name of the sensor (`OS-xxxx`) in small type, so the label on the box can still be found.

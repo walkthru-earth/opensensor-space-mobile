@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.pluralStringResource
@@ -289,14 +290,22 @@ private fun DrawnNumber(value: String, unit: String, ink: Color, modifier: Modif
     }
 }
 
-/** What the number says, the mood or the step of its scale, or else what it measures. */
+/** The height of one whole line of [style]. A text that shrinks to fit is lower, so what stands in one line is at least this high. */
+@Composable
+private fun lineHeight(style: TextStyle): Dp {
+    val whole = rememberTextMeasurer().measure(stringResource(Res.string.scan_near_now), style, maxLines = 1).size.height
+    return with(LocalDensity.current) { whole.toDp() }
+}
+
+/** What the number says, the mood or the step of its scale, in one line as [WordRoom] has it, or else what it measures. */
 @Composable
 private fun ReadingWord(reading: LatestReading, line: DayLine?) {
     val old = rememberOld(reading)
     val judged = line?.step?.let { moodWord(it) } ?: line?.scaleStep?.label?.get(preferredLanguage())
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    val style = MaterialTheme.typography.bodyMedium
+    Row(Modifier.heightIn(min = lineHeight(style)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         line?.color?.let { StatusDot(if (old) airInk(old) else it) }
-        Text(judged ?: metricLabel(reading.metric), style = MaterialTheme.typography.bodyMedium, color = airInk(old))
+        if (judged != null) FitText(judged, style = style, color = airInk(old), maxLines = 1) else Text(metricLabel(reading.metric), style = style, color = airInk(old))
     }
 }
 
@@ -365,10 +374,7 @@ private fun StatusLine(row: DeviceRow, level: DetailLevel, link: ActiveLink?, mo
         row.wifi?.let { wifiTagText(it, level) },
     )
     val phase = link?.phase ?: LinkPhase.FAILED.takeIf { row.failed }
-    // A text that shrinks to fit is lower than a whole line, so the line is measured.
-    val whole = rememberTextMeasurer().measure(stringResource(Res.string.scan_near_now), style, maxLines = 1).size.height
-    val lineHeight = with(LocalDensity.current) { whole.toDp() }
-    Row(modifier.heightIn(min = lineHeight), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(modifier.heightIn(min = lineHeight(style)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         when {
             phase == LinkPhase.PAIRING || phase == LinkPhase.FAILED -> PhaseLine(phase, row.failure.takeIf { link == null })
             link != null -> {

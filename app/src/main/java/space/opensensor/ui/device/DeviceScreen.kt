@@ -57,7 +57,7 @@ sealed interface DeviceAction {
     data object Reconnect : DeviceAction
     data object RefreshConfig : DeviceAction
 
-    /** Types the name of the sensor on this phone. Nothing is kept until [SaveName]. */
+    /** Types the name of the sensor on this phone. It is kept with [SaveName] or when the page is left. */
     data class EditName(val name: String) : DeviceAction
     data object SaveName : DeviceAction
     data class SetAutoSync(val on: Boolean) : DeviceAction

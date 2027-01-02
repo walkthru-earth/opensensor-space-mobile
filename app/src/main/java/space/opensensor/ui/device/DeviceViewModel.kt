@@ -259,10 +259,13 @@ class DeviceViewModel @AssistedInject constructor(
 
     val naming = SensorNameController(viewModelScope, settings.nickname(deviceAddress)) { settings.setNickname(deviceAddress, it) }
 
+    override fun onCleared() = naming.leave(appScope)
+
     fun disconnect() = repository.disconnect()
 
     /** Takes the sensor off this phone, at the end of *Give away*, as [TodayViewModel.forget] does. */
     fun forget() {
+        naming.drop()
         appScope.launch { forgetWhenFree(repository.busy) { quiet -> repository.forget(deviceAddress, quiet) } }
     }
 

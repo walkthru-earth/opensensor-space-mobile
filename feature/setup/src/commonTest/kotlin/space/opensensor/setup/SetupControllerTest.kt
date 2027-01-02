@@ -821,6 +821,19 @@ class SetupControllerTest {
         assertTrue(c.state.value.toSensor)
     }
 
+    /** Android ended the app on the last page. The phone still has the name from before. */
+    @Test
+    fun aNameTypedBeforeTheAppEndedIsInTheFieldAgainAndIsSaved() = runTest(UnconfinedTestDispatcher()) {
+        val port = FakePort()
+        port.nicknames["AA"] = "Kitchen"
+        val c = SetupController(backgroundScope, port, resumeId = "AA", goesOn = true, typed = "Balcony")
+        c.onPlan(Plans.plan(page = Plans.page(cell = Plans.CELL, setupV = Plans.BOARD_V, ack = 0b1111111)))
+        assertEquals(SetupPage.Done, c.at)
+        assertEquals("Balcony", c.state.value.nickname)
+        c.next { SetupForms() }
+        assertEquals("Balcony", port.nicknames["AA"])
+    }
+
     @Test
     fun nicknameIsAtMost32CharactersAndOnlyReachesTheStore() = runTest(UnconfinedTestDispatcher()) {
         val port = FakePort()

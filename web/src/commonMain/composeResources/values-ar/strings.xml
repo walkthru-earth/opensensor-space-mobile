@@ -16,7 +16,7 @@
     <string name="web_add_more">و%1$d كمان</string>
     <string name="web_phone_title">جلب الملفات من الموبايل</string>
     <string name="web_phone_step1">في تطبيق الموبايل، افتح الحساس من «أجهزتي» وبعدين «الملفات».</string>
-    <string name="web_phone_step2">اضغط على التلات نقط، وبعدين «حفظ ملف zip في…» أو «مشاركة الأرشيف كملف zip».</string>
+    <string name="web_phone_step2">اضغط على «حفظ أو مشاركة». هيطلع ملف zip واحد فيه كل ملفات الحساس ده.</string>
     <string name="web_phone_step3">انقل ملف zip للجهاز ده واختاره هنا.</string>
     <string name="web_phone_only">الوصول للحساس من تطبيق الموبايل بس.</string>
     <string name="web_here">محفوظ في المتصفح ده</string>

@@ -54,6 +54,22 @@ class EmptyDayTest {
         assertEquals(1, taps)
     }
 
+    /** A tap on the chip of another sensor keeps the day, and that sensor can have started after it. */
+    @Test
+    fun theButtonIsThereAlsoWhenTheReadingsStartLater() = renderTests {
+        val metric = MetricCatalog.shared.union.value.first()
+        val day = 86_400L
+        val series = HistorySeries(metric, HistoryRange.DAY, 9 * day, 10 * day, emptyList(), 0, 0, null, null, binned = false)
+        for ((last, shown) in listOf(8 * day to true, 9 * day to false, 10 * day to true, 20 * day to true)) {
+            render {
+                setContent { MaterialTheme { EmptySpan(HistoryUiState(metric = metric, thing = "b", zone = TimeZone.UTC, toS = 10 * day, series = series, days = DaySpan(1, last, last))) } }
+                awaitContent()
+                val button = onNodeWithText("Latest readings are from", substring = true)
+                if (shown) button.assertIsDisplayed() else button.assertDoesNotExist()
+            }
+        }
+    }
+
     private companion object {
         const val NONE = "No timed readings in this window."
         const val AVERAGES = "This app cannot show the single readings of this day. Week, Month and Year show its averages."
