@@ -379,8 +379,7 @@ class CompanionTodaySourceTest {
         val state = connected("{\"utc\":0,\"clk\":0}")
         state.receiveLive("{\"st\":4,\"pm25\":12.0}")
         val calls = Calls()
-        // The other sensor's day, as a thing flow that is not guarded would read it.
-        val source = source(state, calls, mutableListOf(), flowOf(TodaySoFar(30f, 12, 0.5f, AirMetrics.PM25)))
+        val source = source(state, calls, mutableListOf())
         state.connectionStarted("other")
         assertTrue(state.receiveInfo("{\"proto\":3,\"dev\":\"665544332211\",\"thing\":\"st2\"}"))
         state.receiveLive("{\"st\":4,\"pm25\":30.0}")
@@ -390,11 +389,19 @@ class CompanionTodaySourceTest {
         assertEquals(ConnectionState.Disconnected, snapshot.connection)
         assertNull(snapshot.info)
         assertNull(snapshot.live)
-        assertNull(snapshot.todaySoFar)
         source.sync()
         source.flush()
         source.disconnect()
         assertTrue(calls.list.isEmpty())
+    }
+
+    /** The day comes from the archive of this sensor, and the host picks it by address. */
+    @Test fun todaySoFarStaysWhenTheSensorIsAway() = runTest {
+        val today = TodaySoFar(30f, 12, 0.5f, AirMetrics.PM25)
+        val source = source(CompanionState(), Calls(), mutableListOf(), flowOf(today))
+        settle(this)
+        assertEquals(ConnectionState.Disconnected, source.snapshot.value.connection)
+        assertEquals(today, source.snapshot.value.todaySoFar)
     }
 
     @Test fun arrivalTimesStayPutWhenTheScreenLooksAgain() = runTest {

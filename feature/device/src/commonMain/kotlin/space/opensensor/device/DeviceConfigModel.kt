@@ -140,11 +140,14 @@ data class DeviceConfigUiState(
     val stores: StoreChoice = StoreChoice(),
     /** The open page behind the Cloud upload card. Null shows the settings. */
     val uploadPage: UploadPage? = null,
-    /** A join went out and the sensor was not read since, see [WifiFollower]. */
-    val joiningWifi: Boolean = false,
+    /** What [WifiFollower] tells of the Wi-Fi, null before it knows more than the sensor said. */
+    val wifiShown: WifiState? = null,
 ) {
-    /** What the sensor does on Wi-Fi. Its answer to a join still holds the state from before it. */
-    val wifiState: WifiState? get() = if (joiningWifi) WifiState.CONNECTING else snapshot.config?.config?.wifi?.wifiState
+    /**
+     * What the sensor does on Wi-Fi. Its answer to a join still holds the state from before it. After a failure the
+     * board tries again by itself, which stays a failure until it is connected.
+     */
+    val wifiState: WifiState? get() = wifiShown ?: snapshot.config?.config?.wifi?.wifiState
 
     /** The store that the form fills in and the button asks. */
     val store: HostedPlace get() = stores.chosen(upload.stored)

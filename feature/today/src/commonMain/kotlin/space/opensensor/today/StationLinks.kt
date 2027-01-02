@@ -21,21 +21,19 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.BrandCard
-import space.opensensor.designsystem.CardHeader
 import space.opensensor.designsystem.CardTone
 import space.opensensor.designsystem.FitText
-import space.opensensor.designsystem.InfoContent
+import space.opensensor.designsystem.InfoNote
 import space.opensensor.designsystem.MinTouchTarget
 import space.opensensor.settings.DetailLevel
 import space.opensensor.strings.resources.nav_debug
 import space.opensensor.today.resources.Res
+import space.opensensor.today.resources.station_away_note
 import space.opensensor.today.resources.station_files
 import space.opensensor.today.resources.station_history
-import space.opensensor.today.resources.station_more
-import space.opensensor.today.resources.station_more_info
 import space.opensensor.strings.resources.Res as SharedRes
 
-/** One row of the Station page's More card, the page it opens and the level that shows it. */
+/** One row at the end of the Station page, the page it opens and the level that shows it. */
 internal enum class StationLink(val label: StringResource, val action: TodayAction) {
     HISTORY(Res.string.station_history, TodayAction.OpenHistory),
     FILES(Res.string.station_files, TodayAction.OpenFiles),
@@ -61,20 +59,20 @@ internal fun stationLinks(level: DetailLevel): List<StationLink> = buildList {
 }
 
 /**
- * The More card at the end of the Station page. Each row is a plain push, so Back returns here.
+ * The rows at the end of the Station page that open another page, with no heading, as each row says where it leads.
+ * Each row is a plain push, so Back returns here. With [away] a line says that the phone archive opens without the sensor.
  * Device settings sit behind the gear in the top bar. Neutral ink, since brand blue marks only a
  * selection, and every label fits one line.
  */
 @Composable
-internal fun StationLinksCard(level: DetailLevel, onAction: (TodayAction) -> Unit, modifier: Modifier = Modifier) {
-    val title = stringResource(Res.string.station_more)
-    BrandCard(modifier = modifier, tone = CardTone.PLAIN, contentPadding = PaddingValues(start = 22.dp, end = 12.dp, top = 12.dp, bottom = 8.dp)) {
-        CardHeader(title, info = InfoContent(title, stringResource(Res.string.station_more_info)))
+internal fun StationLinksCard(level: DetailLevel, onAction: (TodayAction) -> Unit, modifier: Modifier = Modifier, away: Boolean = false) {
+    BrandCard(modifier = modifier, tone = CardTone.PLAIN, contentPadding = PaddingValues(start = 22.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)) {
         Column {
             stationLinks(level).forEachIndexed { index, link ->
                 if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 StationLinkRow(link, onClick = { onAction(link.action) })
             }
+            if (away) InfoNote(stringResource(Res.string.station_away_note), Modifier.padding(vertical = 8.dp))
         }
     }
 }

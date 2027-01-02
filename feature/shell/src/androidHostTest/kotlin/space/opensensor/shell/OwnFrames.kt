@@ -1,4 +1,4 @@
-package space.opensensor.device
+package space.opensensor.shell
 
 import android.os.Looper
 import android.view.Choreographer

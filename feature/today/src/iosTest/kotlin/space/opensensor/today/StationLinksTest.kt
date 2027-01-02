@@ -6,11 +6,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToKeyAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -24,12 +21,11 @@ import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.DeviceMessage
 import space.opensensor.settings.DetailLevel
 import space.opensensor.strings.resources.action_back
+import space.opensensor.strings.resources.device_screen_title
 import space.opensensor.strings.resources.nav_debug
 import space.opensensor.today.resources.Res
-import space.opensensor.today.resources.nav_device_settings
 import space.opensensor.today.resources.station_files
 import space.opensensor.today.resources.station_history
-import space.opensensor.today.resources.station_more
 import space.opensensor.units.UnitFormatter
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -37,8 +33,8 @@ import kotlin.test.assertFailsWith
 import space.opensensor.strings.resources.Res as SharedRes
 
 /**
- * The Station page is the hub of one sensor (#117). Its More card opens History and Files at every
- * level and Debug at Developer, the gear opens Device settings and the back arrow leaves for My
+ * The Station page is the hub of one sensor (#117). The rows at its end open History and Files at every
+ * level and Debug at Developer, the gear opens the sensor settings and the back arrow leaves for My
  * devices. Each is one action the platform turns into a plain push or a pop.
  */
 @OptIn(ExperimentalTestApi::class)
@@ -68,16 +64,14 @@ class StationLinksTest {
         val labels = mutableMapOf<String, String>()
         setContent {
             MaterialTheme {
-                labels["more"] = stringResource(Res.string.station_more)
                 labels["history"] = stringResource(Res.string.station_history)
                 labels["files"] = stringResource(Res.string.station_files)
                 labels["debug"] = stringResource(SharedRes.string.nav_debug)
                 StationLinksCard(DetailLevel.SIMPLE, onAction = { actions += it })
             }
         }
-        // The eyebrow is uppercased, so it speaks its title through its content description.
-        val more = labels.getValue("more")
-        onNode(hasContentDescription(more) or hasText(more), useUnmergedTree = true).assert(isHeading)
+        // Each row says where it leads, so the card needs no heading.
+        onAllNodes(isHeading, useUnmergedTree = true).assertCountEquals(0)
         onAllNodesWithText(labels.getValue("debug"), useUnmergedTree = true).assertCountEquals(0)
         onNodeWithText(labels.getValue("history"), useUnmergedTree = true).performClick()
         onNodeWithText(labels.getValue("files"), useUnmergedTree = true).performClick()
@@ -110,7 +104,7 @@ class StationLinksTest {
                 val scope = rememberCoroutineScope()
                 val c = controller ?: TodayController(scope, Source, MutableStateFlow(DetailLevel.SIMPLE)).also { controller = it }
                 back = stringResource(SharedRes.string.action_back)
-                gear = stringResource(Res.string.nav_device_settings)
+                gear = stringResource(SharedRes.string.device_screen_title)
                 history = stringResource(Res.string.station_history)
                 TodayScreen(c, UnitFormatter.Metric, onAction = { actions += it })
             }
@@ -118,10 +112,10 @@ class StationLinksTest {
         waitForIdle()
         onNodeWithContentDescription(back).performClick()
         onNodeWithContentDescription(gear).performClick()
-        // The More card closes the Station page list, after every reading card.
+        // These rows close the Station page list, after every reading card.
         val list = onNode(hasScrollToKeyAction())
         list.performScrollToKey(STATION_LINKS_KEY)
-        // No item follows it, so the list refuses to scroll one index past the More card.
+        // No item follows it, so the list refuses to scroll one index past them.
         val config = list.fetchSemanticsNode().config
         val more = config[SemanticsProperties.IndexForKey](STATION_LINKS_KEY)
         assertFailsWith<IllegalArgumentException> { runOnIdle { config[SemanticsActions.ScrollToIndex].action?.invoke(more + 1) } }

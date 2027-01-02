@@ -1,10 +1,7 @@
 package space.opensensor.device
 
 import android.view.View
-import android.view.WindowInsets
 import android.view.WindowManager
-import android.view.inspector.WindowInspector
-import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -12,14 +9,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import space.opensensor.data.WifiScanState
@@ -32,6 +26,8 @@ import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.Frame
 import space.opensensor.data.protocol.WifiConfig
 import space.opensensor.designsystem.OpenSensorTheme
+import space.opensensor.uitest.Phone
+import space.opensensor.uitest.PhonePage
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -42,9 +38,12 @@ import kotlin.test.assertTrue
 private const val PSK = "correct horse"
 private const val KEYBOARD_DP = 260
 
+/** As long as the sheet takes to open or close. */
+private const val OPENING_MS = 800L
+
 /** Joining a network from the list, in a sheet that stands above the keyboard. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h640dp-xhdpi")
+@Config(sdk = [36])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WifiJoinSheetTest {
     init {
@@ -52,6 +51,7 @@ class WifiJoinSheetTest {
     }
 
     private val joins = mutableListOf<WifiJoin>()
+    private val typing = mutableListOf<Boolean>()
 
     private fun state(scan: WifiScanState = WifiScanState.Done(listOf(Frame.WifiAp(-50, 3, 6, "home"), Frame.WifiAp(-60, 0, 1, "cafe")), atEpochMs = 1)) = DeviceConfigUiState(
         DeviceConfigSnapshot(
@@ -63,23 +63,16 @@ class WifiJoinSheetTest {
         ),
     )
 
-    private fun settle() = settleFrames(800)
+    private fun PhonePage.parts(window: View = decor): List<SemanticsNode> = nodes(merged = true, window = window)
 
-    private inner class Page(val activity: ActivityController<ComponentActivity>) {
-        /** The window of the sheet, which is a dialog of its own on Android. */
-        val sheet: View? get() = WindowInspector.getGlobalWindowViews().firstOrNull { it !== activity.get().window.decorView && it.isAttachedToWindow }
+    private fun PhonePage.tap(words: String, window: View = decor) {
+        parts(window).button(words).config[SemanticsActions.OnClick].action?.invoke()
+        settle(OPENING_MS)
+    }
 
-        fun nodes(view: View = activity.get().window.decorView): List<SemanticsNode> = checkNotNull(composeRoot(view)).semanticsOwner.getAllSemanticsNodes(mergingEnabled = true)
-
-        fun tap(words: String, view: View = activity.get().window.decorView) {
-            nodes(view).button(words).config[SemanticsActions.OnClick].action?.invoke()
-            settle()
-        }
-
-        fun type(field: Int, words: String) {
-            nodes(checkNotNull(sheet)).fields()[field].config[SemanticsActions.SetText].action?.invoke(AnnotatedString(words))
-            settle()
-        }
+    private fun PhonePage.type(field: Int, words: String) {
+        parts(checkNotNull(sheet)).fields()[field].config[SemanticsActions.SetText].action?.invoke(AnnotatedString(words))
+        settle()
     }
 
     private fun List<SemanticsNode>.texts() = flatMap { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
@@ -91,29 +84,19 @@ class WifiJoinSheetTest {
 
     private val SemanticsNode.enabled get() = !config.contains(SemanticsProperties.Disabled)
 
-    private fun page(state: DeviceConfigUiState = state(), check: Page.() -> Unit) {
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-        activity.get().showWithOwnFrames {
-            OpenSensorTheme {
-                Box(Modifier.verticalScroll(rememberScrollState())) {
-                    WifiCard(state, onToggleWifi = {}, onScan = {}, onClearScan = {}, onJoin = { joins += it })
-                }
+    private fun page(state: DeviceConfigUiState = state(), phone: Phone = Phone(width = 360, height = 640), check: PhonePage.() -> Unit) = PhonePage(phone) {
+        OpenSensorTheme {
+            Box(Modifier.verticalScroll(rememberScrollState())) {
+                WifiCard(state, onToggleWifi = {}, onScan = {}, onClearScan = {}, onJoin = { joins += it }, onTyping = { typing += it })
             }
         }
-        settle()
-        try {
-            Page(activity).check()
-        } finally {
-            activity.pause().stop().destroy()
-            settle()
-        }
-    }
+    }.use { it.check() }
 
     @Test
     fun aTapOnANetworkOpensTheSheetWithTheFieldReadyToType() = page {
         assertNull(sheet)
         tap("home")
-        val nodes = nodes(assertNotNull(sheet))
+        val nodes = parts(assertNotNull(sheet))
         assertTrue(nodes.texts().any { "home" in it })
         assertEquals(true, nodes.fields().single().config.getOrNull(SemanticsProperties.Focused))
         assertFalse(nodes.button("Save and connect").enabled)
@@ -121,12 +104,13 @@ class WifiJoinSheetTest {
         tap("Save and connect", checkNotNull(sheet))
         assertEquals(listOf(WifiJoin("home", PSK, open = false)), joins)
         assertNull(sheet, "the sheet goes with the tap")
+        assertEquals(listOf(true, false), typing)
     }
 
     @Test
     fun anOpenNetworkAsksForNothing() = page {
         tap("cafe")
-        assertEquals(0, nodes(checkNotNull(sheet)).fields().size)
+        assertEquals(0, parts(checkNotNull(sheet)).fields().size)
         tap("Save and connect", checkNotNull(sheet))
         assertEquals(listOf(WifiJoin("cafe", "", open = true)), joins)
     }
@@ -134,12 +118,12 @@ class WifiJoinSheetTest {
     @Test
     fun aNetworkThatHidesItsNameIsTyped() = page {
         tap("Another network")
-        assertFalse(nodes(checkNotNull(sheet)).button("Save and connect").enabled)
+        assertFalse(parts(checkNotNull(sheet)).button("Save and connect").enabled)
         type(0, "attic")
         // Without a passphrase it is an open network, with one it is not.
-        assertTrue(nodes(checkNotNull(sheet)).button("Save and connect").enabled)
+        assertTrue(parts(checkNotNull(sheet)).button("Save and connect").enabled)
         type(1, "short")
-        assertFalse(nodes(checkNotNull(sheet)).button("Save and connect").enabled)
+        assertFalse(parts(checkNotNull(sheet)).button("Save and connect").enabled)
         type(1, PSK)
         tap("Save and connect", checkNotNull(sheet))
         tap("Another network")
@@ -152,15 +136,15 @@ class WifiJoinSheetTest {
     fun aNameThatIsTooLongSaysSo() = page {
         tap("Another network")
         type(0, "ش".repeat(17))
-        val nodes = nodes(checkNotNull(sheet))
+        val nodes = parts(checkNotNull(sheet))
         assertTrue("Too long for the name of a network" in nodes.texts())
         assertFalse(nodes.button("Save and connect").enabled)
     }
 
     @Test
     fun anotherNetworkIsThereWhenTheSearchFindsNothingOrFails() {
-        page(state(WifiScanState.Done(emptyList(), atEpochMs = 1))) { nodes().button("Another network") }
-        page(state(WifiScanState.Failed("", unavailable = false))) { nodes().button("Another network") }
+        page(state(WifiScanState.Done(emptyList(), atEpochMs = 1))) { parts().button("Another network") }
+        page(state(WifiScanState.Failed("", unavailable = false))) { parts().button("Another network") }
     }
 
     @Test
@@ -168,10 +152,10 @@ class WifiJoinSheetTest {
         fun View.secure() = (layoutParams as WindowManager.LayoutParams).flags and WindowManager.LayoutParams.FLAG_SECURE != 0
         tap("home")
         assertTrue(checkNotNull(sheet).secure(), "the window of the sheet")
-        assertTrue(activity.get().window.decorView.secure(), "the window of the page")
+        assertTrue(decor.secure(), "the window of the page")
         tap("Cancel", checkNotNull(sheet))
         assertNull(sheet)
-        assertFalse(activity.get().window.decorView.secure())
+        assertFalse(decor.secure())
     }
 
     /** How often a card that [finds] by itself asked for networks when it opened. */
@@ -181,13 +165,9 @@ class WifiJoinSheetTest {
             val config = wifi?.let { ConfigSnapshot(DeviceConfig(wifi = WifiConfig(on = 1, ssid = "home", state = it)), rebootRequired = false, rawJson = "", atEpochMs = 1) }
             s.copy(snapshot = s.snapshot.copy(config = config))
         }
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-        activity.get().showWithOwnFrames {
+        PhonePage(Phone(width = 360, height = 640)) {
             OpenSensorTheme { WifiCard(state, onToggleWifi = {}, onScan = { scans++ }, onClearScan = {}, onJoin = {}, findsByItself = finds) }
-        }
-        settle()
-        activity.pause().stop().destroy()
-        settle()
+        }.close()
         return scans
     }
 
@@ -202,18 +182,13 @@ class WifiJoinSheetTest {
     }
 
     /** The field and the button that sends it are both whole between the top of the screen and the keyboard. */
-    private fun assertAboveTheKeyboard(row: String) = page {
+    private fun assertAboveTheKeyboard(row: String, phone: Phone = Phone(width = 360, height = 640)) = page(phone = phone) {
         tap(row)
         val window = checkNotNull(sheet)
-        val density = window.resources.displayMetrics.density
-        val keyboard = (KEYBOARD_DP * density).toInt()
-        window.dispatchApplyWindowInsets(
-            WindowInsets.Builder().setInsets(WindowInsets.Type.ime(), android.graphics.Insets.of(0, 0, 0, keyboard)).setVisible(WindowInsets.Type.ime(), true).build(),
-        )
-        settle()
-        val nodes = nodes(window)
-        val limit = window.height - keyboard
-        val parts = nodes.fields() + nodes.button(checkNotNull(nodes.texts().firstOrNull { it == "Save and connect" || it == "حفظ واتصال" }) { "${nodes.texts()}" })
+        keyboard(KEYBOARD_DP, window)
+        val nodes = parts(window)
+        val limit = window.height - (KEYBOARD_DP * window.resources.displayMetrics.density).toInt()
+        val parts = nodes.fields() + nodes.button("Save and connect")
         parts.forEach { node ->
             val box = node.boundsInWindow
             assertTrue(box.height >= node.size.height - 1 && box.bottom <= limit && box.top >= 0f, "$box of ${node.size} above $limit")
@@ -227,6 +202,5 @@ class WifiJoinSheetTest {
     }
 
     @Test
-    @Config(qualifiers = "en-rUS-w320dp-h568dp-xhdpi")
-    fun alsoOnASmallPhone() = assertAboveTheKeyboard("home")
+    fun alsoOnASmallPhone() = assertAboveTheKeyboard("home", Phone())
 }

@@ -6,6 +6,7 @@ import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.inspector.WindowInspector
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -58,7 +59,14 @@ class PhonePage(private val phone: Phone, content: @Composable () -> Unit) : Aut
         // No title bar of the window, as in the app, so the page starts where the window does.
         Robolectric.buildActivity(ComponentActivity::class.java).apply { get().setTheme(android.R.style.Theme_Material_Light_NoActionBar) }.setup()
     }
-    private val decor: View = controller.get().window.decorView
+
+    val activity: ComponentActivity get() = controller.get()
+
+    /** The window of the page. */
+    val decor: View = controller.get().window.decorView
+
+    /** The window of an open sheet or dialog, which is one of its own on Android. */
+    val sheet: View? get() = WindowInspector.getGlobalWindowViews().firstOrNull { it !== decor && it.isAttachedToWindow }
 
     init {
         val activity = controller.get()
@@ -76,20 +84,16 @@ class PhonePage(private val phone: Phone, content: @Composable () -> Unit) : Aut
     private fun root(view: View): RootForTest? =
         view as? RootForTest ?: (view as? ViewGroup)?.let { group -> (0 until group.childCount).firstNotNullOfOrNull { root(group.getChildAt(it)) } }
 
-    fun nodes(merged: Boolean = false): List<SemanticsNode> = checkNotNull(root(decor)).semanticsOwner.getAllSemanticsNodes(mergingEnabled = merged)
+    fun nodes(merged: Boolean = false, window: View = decor): List<SemanticsNode> = checkNotNull(root(window)).semanticsOwner.getAllSemanticsNodes(mergingEnabled = merged)
 
     fun tagged(tag: String): SemanticsNode = nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
 
-    /**
-     * Lets [ms] pass frame by frame and lays the page out after each, as a phone does. Robolectric skips that for most frames.
-     * A state that the test changed is told to the page first, which Compose does itself only for the first test class of a process.
-     */
-    fun settle(ms: Long = 500) {
+    /** Lets [ms] pass frame by frame and lays every window out after each, as a phone does. Robolectric skips that for most frames. */
+    fun settle(ms: Long = 500) = repeat((ms / FRAME_MS).toInt().coerceAtLeast(1)) {
+        // A write outside a composition is told to the page here, since Compose starts to do so once for a whole run.
         Snapshot.sendApplyNotifications()
-        repeat((ms / FRAME_MS).toInt().coerceAtLeast(1)) {
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(FRAME_MS))
-            root(decor)?.measureAndLayoutForTest()
-        }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(FRAME_MS))
+        WindowInspector.getGlobalWindowViews().forEach { root(it)?.measureAndLayoutForTest() }
     }
 
     /** A finger down and up at [at], through the window as a person does it. */
@@ -104,13 +108,13 @@ class PhonePage(private val phone: Phone, content: @Composable () -> Unit) : Aut
         settle()
     }
 
-    /** Opens a keyboard [dp] high over the end of the page, as an edge to edge window hears of it. */
-    fun keyboard(dp: Int) {
+    /** Opens a keyboard [dp] high over the end of [window], as an edge to edge window hears of it. */
+    fun keyboard(dp: Int, window: View = decor) {
         val insets = WindowInsetsCompat.Builder()
             .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, dp * PX))
             .setVisible(WindowInsetsCompat.Type.ime(), dp > 0)
             .build()
-        ViewCompat.dispatchApplyWindowInsets(decor, insets)
+        ViewCompat.dispatchApplyWindowInsets(window, insets)
         settle()
     }
 

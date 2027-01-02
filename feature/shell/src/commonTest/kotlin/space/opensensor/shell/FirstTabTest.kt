@@ -24,4 +24,27 @@ class FirstTabTest {
         assertEquals(TopTab.DISCOVER, firstTab { awaitCancellation() })
         assertEquals(2_000, currentTime)
     }
+
+    @Test
+    fun anAppThatComesBackToTheMapOpensTheSensorAddedSince() = runTest {
+        assertEquals(TopTab.MY_DEVICES, homeAfterReturn(TopTab.DISCOVER, { true }) { true })
+        assertEquals(TopTab.DISCOVER, homeAfterReturn(TopTab.DISCOVER, { true }) { false })
+        assertEquals(TopTab.DISCOVER, homeAfterReturn(TopTab.DISCOVER, { true }) { error("the database is not open") })
+    }
+
+    @Test
+    fun aPageSomebodyOpenedStays() = runTest {
+        assertEquals(TopTab.DISCOVER, homeAfterReturn(TopTab.DISCOVER, { false }) { true })
+        var onFirstPage = true
+        val tapped = homeAfterReturn(TopTab.DISCOVER, { onFirstPage }) {
+            onFirstPage = false
+            true
+        }
+        assertEquals(TopTab.DISCOVER, tapped, "a tap while the sensors were read")
+    }
+
+    @Test
+    fun aPhoneThatLostItsLastSensorStaysWhereANewOneIsAdded() = runTest {
+        assertEquals(TopTab.MY_DEVICES, homeAfterReturn(TopTab.MY_DEVICES, { true }) { false })
+    }
 }

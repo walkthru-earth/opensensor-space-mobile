@@ -91,7 +91,6 @@ import space.opensensor.setup.resources.Res
 import space.opensensor.setup.resources.setup_ack_failed
 import space.opensensor.setup.resources.setup_added
 import space.opensensor.setup.resources.setup_back
-import space.opensensor.setup.resources.setup_board_title
 import space.opensensor.setup.resources.setup_bonds_title
 import space.opensensor.setup.resources.setup_close
 import space.opensensor.setup.resources.setup_done_open
@@ -111,7 +110,6 @@ import space.opensensor.setup.resources.setup_leave_body_again
 import space.opensensor.setup.resources.setup_leave_body_settings
 import space.opensensor.setup.resources.setup_leave_title
 import space.opensensor.setup.resources.setup_location_needed
-import space.opensensor.setup.resources.setup_name_label
 import space.opensensor.setup.resources.setup_next
 import space.opensensor.setup.resources.setup_pairing
 import space.opensensor.setup.resources.setup_pin_ready
@@ -124,6 +122,7 @@ import space.opensensor.setup.resources.setup_waiting
 import space.opensensor.setup.resources.setup_wifi_title
 import space.opensensor.setup.resources.setup_without_wifi
 import space.opensensor.strings.resources.action_try_again
+import space.opensensor.strings.resources.device_screen_title
 import space.opensensor.strings.resources.msg_pairing_timed_out
 import space.opensensor.strings.resources.sensor_name_note
 import space.opensensor.strings.resources.sensor_name_title
@@ -237,7 +236,7 @@ private fun pageTitleRes(s: SetupUiState): StringResource = when (val page = s.p
     SetupPage.Done -> Res.string.setup_done_title
     is SetupPage.Step -> when {
         s.step?.kind == PlanStepKind.UNSUPPORTED -> Res.string.setup_title
-        s.step?.kind == PlanStepKind.GENERIC -> Res.string.setup_board_title
+        s.step?.kind == PlanStepKind.GENERIC -> SharedRes.string.device_screen_title
         else -> when (page.id) {
             StepId.NAME -> SharedRes.string.sensor_name_title
             StepId.LOCATION, StepId.MOBILITY -> SharedRes.string.word_location
@@ -264,7 +263,7 @@ private fun LazyListScope.stepItems(
         step?.kind == PlanStepKind.GENERIC -> configItem(config) { state -> GenericFieldsForm(state, step.fields, onConfigAction) }
         id == StepId.NAME -> item(key = "name") { NameCard(s, controller) }
         s.drawsAreaMap -> {
-            configItem(config) { state -> DeviceLocationForm(state, onConfigAction) }
+            configItem(config) { state -> DeviceLocationForm(state, onConfigAction, inSetup = true) }
             val unsaved = config?.location?.unsaved == true
             if (unsaved || (step?.required == true && !step.satisfied)) item(key = "location-needed") { InfoNote(stringResource(Res.string.setup_location_needed)) }
         }
@@ -373,7 +372,7 @@ private fun NameCard(s: SetupUiState, controller: SetupController) {
         OutlinedTextField(
             value = s.nickname,
             onValueChange = controller::setNickname,
-            label = { Text(stringResource(Res.string.setup_name_label)) },
+            label = { Text(title) },
             placeholder = s.sensorName?.let { name -> { Text(name) } },
             singleLine = true,
             isError = !s.nicknameValid,
@@ -416,6 +415,7 @@ private fun WifiForm(state: DeviceConfigUiState, onAction: (DeviceConfigAction) 
             onScan = { onAction(DeviceConfigAction.ScanWifi) },
             onClearScan = { onAction(DeviceConfigAction.ClearWifiScan) },
             onJoin = { onAction(DeviceConfigAction.JoinWifi(it)) },
+            onTyping = { onAction(DeviceConfigAction.WifiTyping(it)) },
             findsByItself = true,
         )
         ReconnectOverBluetooth(state, onReconnectBle = { onAction(DeviceConfigAction.ReconnectOverBluetooth) })

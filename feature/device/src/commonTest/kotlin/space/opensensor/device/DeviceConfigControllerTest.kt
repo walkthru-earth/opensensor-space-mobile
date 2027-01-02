@@ -8,6 +8,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -57,6 +59,7 @@ import space.opensensor.settings.DetailLevel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -525,6 +528,48 @@ class DeviceConfigControllerTest {
         assertEquals(listOf<DeviceConfigNotice>(DeviceConfigNotice.WifiStillJoining), notices)
     }
 
+    @Test
+    fun theTriesOfTheBoardAfterAFailureChangeNoWord() = runTest {
+        val source = joined("off", "failed", "connecting", "failed", "connecting", "connected")
+        val c = controller(source)
+        val notices = collectNotices(c)
+        c.watchWifi(true)
+        runCurrent()
+        c.joinWifi(WifiJoin("home", SECRET_PSK, open = false))
+        val seen = mutableListOf<WifiState?>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { c.state.map { it.wifiState }.distinctUntilChanged().collect { seen += it } }
+        advanceTimeBy(WifiFollower.SLOW_MS * 10)
+        assertEquals(listOf<WifiState?>(WifiState.CONNECTING, WifiState.FAILED, WifiState.CONNECTED), seen.dropWhile { it == WifiState.OFF })
+        assertEquals(emptyList(), notices.filter { it == DeviceConfigNotice.WifiStillJoining })
+    }
+
+    @Test
+    fun aNewTryAfterAFailureIsToldAsOne() = runTest {
+        val source = joined("failed", "connecting", "failed")
+        val c = controller(source)
+        runCurrent()
+        assertEquals(WifiState.FAILED, c.state.value.wifiState)
+        c.joinWifi(WifiJoin("home", SECRET_PSK, open = false))
+        runCurrent()
+        advanceTimeBy(WifiFollower.QUICK_MS + 1)
+        assertEquals(WifiState.CONNECTING, c.state.value.wifiState)
+        advanceTimeBy(WifiFollower.QUICK_MS + 1)
+        assertEquals(WifiState.FAILED, c.state.value.wifiState)
+    }
+
+    @Test
+    fun nothingIsReadWhileAPasswordIsTyped() = runTest {
+        val source = joined("failed", "failed")
+        val c = controller(source)
+        c.watchWifi(true)
+        c.onAction(DeviceConfigAction.WifiTyping(true))
+        advanceTimeBy(WifiFollower.SLOW_MS * 5 + 1)
+        assertEquals(0, source.calls.count { it == "refresh" })
+        c.onAction(DeviceConfigAction.WifiTyping(false))
+        advanceTimeBy(WifiFollower.SLOW_MS)
+        assertEquals(1, source.calls.count { it == "refresh" })
+    }
+
     private fun joined(before: String, vararg reads: String) = FakeSource().apply {
         snapshot.value = snapshot.value.copy(config = config(before))
         wifiOnSave = before
@@ -542,7 +587,6 @@ class DeviceConfigControllerTest {
             assertEquals(WifiState.CONNECTING, c.state.value.wifiState, "after $old")
             advanceTimeBy(WifiFollower.QUICK_MS + 1)
             assertEquals(WifiState.CONNECTING, c.state.value.wifiState, "read once after $old")
-            assertFalse(c.state.value.joiningWifi)
             advanceTimeBy(WifiFollower.QUICK_MS + 1)
             assertEquals(WifiState.CONNECTED, c.state.value.wifiState, "read twice after $old")
         }
@@ -582,7 +626,7 @@ class DeviceConfigControllerTest {
         runCurrent()
         source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Disconnected)
         runCurrent()
-        assertFalse(c.state.value.joiningWifi)
+        assertNotEquals(WifiState.CONNECTING, c.state.value.wifiState)
         advanceTimeBy(WifiFollower.SLOW_MS * 3)
         assertEquals(0, source.calls.count { it == "refresh" })
     }
@@ -594,7 +638,7 @@ class DeviceConfigControllerTest {
         runCurrent()
         c.setWifiOn(false)
         runCurrent()
-        assertFalse(c.state.value.joiningWifi)
+        assertNotEquals(WifiState.CONNECTING, c.state.value.wifiState)
         advanceTimeBy(WifiFollower.QUICK_MS + 1)
         assertEquals(WifiState.OFF, c.state.value.wifiState)
     }

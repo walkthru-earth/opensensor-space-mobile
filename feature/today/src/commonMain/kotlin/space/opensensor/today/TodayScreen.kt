@@ -47,6 +47,7 @@ import space.opensensor.strings.load
 import space.opensensor.strings.resources.action_back
 import space.opensensor.strings.resources.action_cancel
 import space.opensensor.strings.resources.action_reconnect
+import space.opensensor.strings.resources.device_screen_title
 import space.opensensor.strings.resources.device_unnamed
 import space.opensensor.strings.resources.nav_disconnect
 import space.opensensor.strings.text
@@ -54,7 +55,6 @@ import space.opensensor.today.resources.Res
 import space.opensensor.today.resources.flush
 import space.opensensor.today.resources.flush_button
 import space.opensensor.today.resources.flush_confirm
-import space.opensensor.today.resources.nav_device_settings
 import space.opensensor.today.resources.today_forget
 import space.opensensor.today.resources.today_forget_body
 import space.opensensor.today.resources.today_forget_bond_ios
@@ -272,7 +272,7 @@ fun TodayContent(
                         }
                     },
                     actions = {
-                        IconButton(onClick = { onAction(TodayAction.OpenDevice) }) { Icon(AppIcons.Settings, contentDescription = stringResource(Res.string.nav_device_settings)) }
+                        IconButton(onClick = { onAction(TodayAction.OpenDevice) }) { Icon(AppIcons.Settings, contentDescription = stringResource(SharedRes.string.device_screen_title)) }
                         // Reconnect and Disconnect live only here, in the thing header.
                         if (snapshot.thing.offersReconnect) {
                             ReconnectAction(stringResource(SharedRes.string.action_reconnect), onClick = { onAction(TodayAction.Reconnect) })
@@ -288,7 +288,9 @@ fun TodayContent(
             Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
                 // The banner lives outside the list, so no list index shifts when it comes and goes.
                 val thing = snapshot.thing
-                if (thing.showsBanner) {
+                // The hero says already that nothing is connected. A link that failed still says why.
+                val saidAway = state.showsKept && state.notConnected
+                if (thing.showsBanner && !saidAway) {
                     Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                         ConnectionBanner(
                             snapshot.connection,
@@ -317,7 +319,10 @@ fun TodayContent(
                     state.cards.forEach { card ->
                         item(key = card.key) {
                             when (card) {
-                                TodayCard.NOW -> state.presenter.Hero(state, Modifier)
+                                TodayCard.NOW -> {
+                                    val kept = state.kept?.takeIf { state.showsKept }
+                                    if (kept != null) KeptReadingCard(kept, state.notConnected, level) else state.presenter.Hero(state, Modifier)
+                                }
                                 TodayCard.TODAY_SO_FAR -> TodaySoFarCard(snapshot.todaySoFar, clockMissing = snapshot.status?.utcSynced == false, level = level)
                                 TodayCard.ENVIRONMENT -> EnvironmentCard(state.liveSupport, capabilities, reading, receivedAt, hero = false)
                                 TodayCard.SMART_SYNC -> SmartSyncCard(
@@ -362,12 +367,12 @@ fun TodayContent(
                         }
                     }
                     // History and Files read the phone archive, so they need no link. Debug joins them at Developer.
-                    item(key = STATION_LINKS_KEY) { StationLinksCard(level, onAction) }
+                    item(key = STATION_LINKS_KEY) { StationLinksCard(level, onAction, away = snapshot.thing.offersReconnect) }
                 }
             }
         }
     }
 }
 
-/** The list key of the Station page More card, after every [TodayCard]. */
+/** The list key of the rows at the end of the Station page, after every [TodayCard]. */
 internal const val STATION_LINKS_KEY = "station_links"

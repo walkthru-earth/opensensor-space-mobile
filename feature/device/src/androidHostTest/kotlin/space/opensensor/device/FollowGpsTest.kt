@@ -37,7 +37,7 @@ class FollowGpsTest {
         Metrics.install(emptyList())
         val told = mutableListOf<Boolean>()
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-        activity.get().setContent { OpenSensorTheme { DeviceLocationForm(state) { if (it is DeviceConfigAction.GpsShown) told += it.shown } } }
+        activity.get().setContent { OpenSensorTheme { DeviceLocationForm(state, { if (it is DeviceConfigAction.GpsShown) told += it.shown }) } }
         fun settle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
         settle()
         val view = activity.get().findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ComposeView

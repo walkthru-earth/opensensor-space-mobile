@@ -1,9 +1,7 @@
 package space.opensensor.shell
 
-import android.os.Looper
 import android.provider.Settings
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.compose.material3.Text
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.ViewModel
@@ -13,12 +11,9 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowChoreographer
 import space.opensensor.designsystem.OpenSensorTheme
 import space.opensensor.storage.DatabaseGate
-import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotSame
@@ -32,16 +27,14 @@ private class FadingWizard : ViewModel()
 class ReopenedWizardFadeTest {
     private val drawn = mutableListOf<FadingWizard>()
 
-    private fun pass(ms: Long) = repeat((ms / FRAME_MS).toInt()) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(FRAME_MS)) }
+    private fun pass(ms: Long) = settleFrames(ms)
 
     @Test
     fun aWizardOpenedWhileTheLastOneFadesOutIsANewOne() {
-        ShadowChoreographer.setPaused(true)
-        ShadowChoreographer.setFrameDelay(Duration.ofMillis(FRAME_MS))
         Settings.Global.putFloat(RuntimeEnvironment.getApplication().contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         lateinit var nav: TabNavigator
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-        activity.get().setContent {
+        activity.get().showWithOwnFrames {
             OpenSensorTheme {
                 AppShell(
                     database = DatabaseGate(open = {}, context = Dispatchers.Unconfined),
@@ -82,8 +75,6 @@ class ReopenedWizardFadeTest {
     }
 
     private companion object {
-        const val FRAME_MS = 16L
-
         /** Longer than any change of pages. */
         const val SETTLED_MS = 2_000L
     }

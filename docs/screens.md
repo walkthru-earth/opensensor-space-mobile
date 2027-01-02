@@ -32,8 +32,10 @@ its screens in from `MainNavigation`, iOS from `AppRoot`. No screen draws its ow
 
 **The first page.** A phone with a sensor opens on My devices, one without on Discover (owner decision 2027-01-02, in
 place of the one of 2026-10-08, when Discover was always first). `rememberFirstTab` in `:feature:shell` reads the saved
-sensors once per start. When they cannot be read, or not within 2 seconds, the app opens on Discover. The page is kept
-while the app is in use, so a sensor added or forgotten changes only the next start. Nothing is asked at launch. My
+sensors at the start. When they cannot be read, or not within 2 seconds, the app opens on Discover. The page is kept
+while the app is in use, so a sensor added or forgotten moves nothing under the hand. Android can keep the pages for
+days, so an app that comes back to the map asks once more, and opens My devices when there is a sensor now
+(`homeAfterReturn`). Any other page stays as it was left. Nothing is asked of the person at launch. My
 devices then searches only with what is allowed already, over Bluetooth, and on the iPhone over the local network only
 after an earlier tap on Scan. The web app opens on Discover, or on the page its link names.
 
@@ -48,8 +50,8 @@ after an earlier tap on Scan. The web app opens on Discover, or on the page its 
   cell sheet returns to peek, through a `NavigationBackHandler`
   in the shared `DiscoverScreen` that wins over the shell's.
 - A sensor opens on its Station page (`TodayScreen`), the hub of that sensor. The gear in its
-  header opens Device settings, and a **More** card at the end opens History and Files at every
-  level and Debug at Developer. Each opens over the page that asks for it (`TabNavigator.open`), so Back always returns
+  header opens **Sensor settings**, which these documents call Device settings, and the rows at the end open History and Files
+  at every level and Debug at Developer. They have no heading, and while the sensor is away a line says that both open without it. Each opens over the page that asks for it (`TabNavigator.open`), so Back always returns
   to the Station page, and the back arrow of the Station page returns to My devices. The bottom
   bar stays visible with My devices selected.
 - A page opens another one only while it is itself on top. It still takes taps while the next page slides in, so
@@ -69,7 +71,7 @@ after an earlier tap on Scan. The web app opens on Discover, or on the page its 
   "Sensor settings" without one, and its action keys always confirm first. A required step
   this app cannot draw says to update the app and offers Leave. Location has no Skip on a fixed
   Thing. Mobility has no page of its own when Location is planned, the Location page shows the
-  Fixed or Moving choice. Its area is picked on the full screen area map, the same one Device
+  Fixed or Moving choice, or at Simple on a board with no receiver the line *I carry this sensor with me*. Its area is picked on the full screen area map, the same one Device
   settings opens ([device-location.md](device-location.md)), and Moving needs no cell
   ([device-location.md](device-location.md#mobility-and-gnss)). Next waits until the sensor confirms
   a saved H3 cell or Moving. Only the area map's Save sends an area, so while the drafted area or
@@ -376,7 +378,9 @@ The other Android hosts are `DebugScreen.kt`, `HistoryScreen.kt`, `SettingsScree
 wake when nearby, is in `ui/device/cards/`. Previews in
 `ui/device/ScreenPreviews.kt` render light and dark at Simple and Developer from fake state.
 The board answers a join with the Wi-Fi state from before it, so `WifiFollower` of the shared `DeviceConfigController`
-always reads again after one, and goes on reading on the Wi-Fi page of setup until the sensor is connected. The reads that
+always reads again after one, and goes on reading on the Wi-Fi page of setup until the sensor is connected, except while
+the sheet for the password is open. After a failed join the board tries again each 30 s by itself, and the page keeps
+*Could not join* until the sensor is connected or the person tries again. The reads that
 follow an upload live in its `DeviceUploadController`. Capability questions (sensor sticker,
 LIVE, configurable) come from `DeviceCapabilities.from(info)` in
 `:core:history` `commonMain`, never from schema strings in the UI. The 1 Hz clock is read only
@@ -414,7 +418,8 @@ The Station page of one sensor, shared by both apps.
 - The particle cards also need the sample to carry the status column that gates PM2.5, or PM2.5 itself,
   even as null, on a board whose template names no status. A status that is not valid hides every PM
   value of its sensor. Without a status each value stands on its own.
-- Before INFO arrives the live card waits quietly. INFO with a dictionary that no verified template
+- A sensor that is away shows the last reading this phone has, and not a card that waits (`KeptReadingCard`). See the hero below.
+- Before INFO arrives over an open link the live card waits quietly. INFO with a dictionary that no verified template
   matches shows "This app version cannot read live values from this sensor yet". Sync still works.
 - The capabilities of the Thing pick the `FamilyPresenter`, which draws the hero and names the family's
   cards (`HeroRegistry`). The air one is for a Thing whose LIVE shows PM2.5. Any other Thing gets
@@ -438,6 +443,12 @@ The Station page of one sensor, shared by both apps.
 
 **Hero (`MetricHeroCard`, `NowReading`)**
 
+- Without a live sample the hero is the newest 15 minutes of the archive on this phone, the same reading as the own pin of
+  Discover (`LatestReadings`), with its age. It is told as the past: the peacock sleeps, and there is no advice, only the name of the
+  mood. With nothing linked or trying to link it says "Not connected" and how new readings come, in place of the banner. After a link that failed the banner gives the reason and the card adds nothing. A reading with a time more than 15 minutes ahead of the phone has no age, as a clock was wrong. A phone that has none says so. After a link
+  closed, the newer of the last live sample and the archive shows (`TodayUiState.showsKept`). Today so far reads the
+  archive of the saved Thing then too (`KeptThing`), and the board and storage cards leave until the sensor was read once.
+- Only a fresh reading has a line of advice. An old one keeps its number, its age and the name of its mood.
 - On an air board it shows the EPA NowCast of the last 12 whole UTC hours of the phone archive
   (`pm25NowCast`, corrected PM2.5 first, then raw) once two of the three latest hours are there. Until
   then it shows the live value, corrected from the live CF=1 value and RH when RH is valid, else the raw
@@ -636,7 +647,8 @@ zip of the derived daily files. Every level has it. Exports only read the archiv
 
 ### Device settings page
 
-After the name, the Android page has a device card and the Auto-sync card, and the iOS page the Auto-sync switch
+After the name, the Android page has a device card from Detailed on, which at Simple would only repeat the top bar, and the
+Auto-sync card, and the iOS page the Auto-sync switch
 of a known sensor. Both then draw the same cards from `:feature:device`.
 
 **The name card (`SensorNameCard`)** comes first on both phones, at every level and without a link. It changes the
@@ -657,7 +669,7 @@ shows only after a change, and an empty field brings back the name of the sensor
   is Developer only.
 - `sensor` adds the sticker card from Detailed, on a board with sensor identity.
 - Any other section is a `GenericFieldsForm` of its page 7 keys with *Save on device*, titled with its
-  template `label` in the app language, or **Sensor settings**. A section with no key the app may show is
+  template `label` in the app language, or **More settings**. A section with no key the app may show is
   left out.
 - Cloud upload comes last, at every level, when the board answers page 8 or that read failed. With a stored
   target the Location and site card shows even when no template declares it, unless the firmware has no site keys.
@@ -684,7 +696,7 @@ shows only after a change, and an empty field brings back the name of the sensor
 - **Auto-sync** is a switch per sensor. On Android it also has the line about waking when nearby at every level,
   with *Set up wake when nearby* (one system dialog, a Bluetooth session is dropped for it and restored) and
   *Turn off*. The Bluetooth line is from Detailed and the Wi-Fi token line at Developer.
-- **Location and site** has Fixed or Moving where the firmware reports it, the area, and the country, filled
+- **Location and site** has Fixed or Moving where the firmware reports it, at Simple only on a board that has a receiver or is set to Moving, the area, and the country, filled
   offline when empty and editable from Detailed. On firmware with site keys it adds the owner name,
   organisation, link, description and deployment ID with **Save site**. Without them it is **Location**
   ([device-location.md](device-location.md)).

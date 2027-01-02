@@ -1,6 +1,5 @@
 package space.opensensor.device
 
-import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -16,19 +15,19 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import space.opensensor.data.history.Metrics
+import space.opensensor.uitest.Phone
+import space.opensensor.uitest.PhonePage
 import kotlin.test.assertEquals
 
 /** The notice that an upload stopped opens the page it talks about, once the sensor was read. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h640dp-xhdpi")
+@Config(sdk = [36])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class OpenAtUploadTest {
     init {
@@ -38,37 +37,24 @@ class OpenAtUploadTest {
     private var state by mutableStateOf(DeviceConfigUiState())
     private val list = LazyListState()
     private val opened = mutableListOf<DeviceConfigAction>()
-    private val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
 
     /** A page like Device settings, two cards of its own and then one tall card for each section. */
-    private fun show() {
-        activity.get().showWithOwnFrames {
-            OpenAtUpload(state, list) { opened += it }
-            LazyColumn(Modifier.fillMaxSize(), state = list) {
-                items(listOf("info", "autosync"), key = { it }) { Spacer(Modifier.height(400.dp)) }
-                items(state.sections, key = { if (it == DeviceSection.Upload) UPLOAD_CARD_KEY else it.toString() }) { Spacer(Modifier.height(400.dp)) }
-                // Nothing may follow the sections, as in Device settings.
-            }
+    private fun show(check: PhonePage.() -> Unit) = PhonePage(Phone(width = 360, height = 640)) {
+        OpenAtUpload(state, list) { opened += it }
+        LazyColumn(Modifier.fillMaxSize(), state = list) {
+            items(listOf("info", "autosync"), key = { it }) { Spacer(Modifier.height(400.dp)) }
+            items(state.sections, key = { if (it == DeviceSection.Upload) UPLOAD_CARD_KEY else it.toString() }) { Spacer(Modifier.height(400.dp)) }
+            // Nothing may follow the sections, as in Device settings.
         }
-        settle()
-    }
+    }.use { it.check() }
 
-    private fun settle() = settleFrames()
-
-    @After
-    fun close() {
-        activity.pause().stop().destroy()
-        settle()
-    }
-
-    private fun read() {
+    private fun PhonePage.read() {
         state = state.copy(upload = DeviceUploadState(supported = true))
         settle()
     }
 
     @Test
-    fun thePageOpensOnceTheSensorWasRead() {
-        show()
+    fun thePageOpensOnceTheSensorWasRead() = show {
         assertEquals(emptyList(), opened, "nothing opens before the sensor was read")
         read()
         read()
@@ -76,8 +62,7 @@ class OpenAtUploadTest {
     }
 
     @Test
-    fun aPersonWhoScrollsFirstIsLeftAlone() {
-        show()
+    fun aPersonWhoScrollsFirstIsLeftAlone() = show {
         val scope = CoroutineScope(Dispatchers.Main)
         scope.launch { list.scroll { awaitCancelledScroll() } }
         settle()

@@ -47,7 +47,7 @@ fun MainNavigation(modifier: Modifier = Modifier, level: ShellLevelViewModel = h
     // Read at tap time, so a level changed in Settings applies without recomposing the entries.
     val developer = { level.developer.value == true }
     val home = rememberFirstTab(level::hasSensor) ?: return
-    AppShell(database = level.database, entries = { nav -> androidEntries(nav, developer) }, modifier = modifier, home = home)
+    AppShell(database = level.database, entries = { nav -> androidEntries(nav, developer) }, modifier = modifier, home = home, hasSensor = level::hasSensor)
 }
 
 /** Every Android destination. Hilt stays at this edge, the shell never sees it. */

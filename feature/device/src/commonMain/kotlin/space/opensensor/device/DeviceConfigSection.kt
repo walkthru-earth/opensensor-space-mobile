@@ -148,6 +148,9 @@ sealed interface DeviceConfigAction {
     data object ScanWifi : DeviceConfigAction
     data object ClearWifiScan : DeviceConfigAction
 
+    /** The sheet for the password of a network opened or closed, see [WifiFollower]. */
+    data class WifiTyping(val open: Boolean) : DeviceConfigAction
+
     /** Prints the network name only, [WifiJoin] redacts the passphrase. */
     data class JoinWifi(val join: WifiJoin) : DeviceConfigAction
     data object RequestLanAccess : DeviceConfigAction
@@ -279,6 +282,7 @@ fun DeviceConfigController.onAction(action: DeviceConfigAction): Boolean {
         DeviceConfigAction.ScanWifi -> scanWifi()
         DeviceConfigAction.ClearWifiScan -> clearWifiScan()
         is DeviceConfigAction.JoinWifi -> joinWifi(action.join)
+        is DeviceConfigAction.WifiTyping -> typeWifi(action.open)
         is DeviceConfigAction.SetLanOn -> setLanOn(action.on)
         DeviceConfigAction.FetchToken -> fetchToken()
         DeviceConfigAction.RequestRotateToken -> requestRotateToken()
@@ -347,6 +351,7 @@ fun LazyListScope.deviceSettingsItems(
                     onScan = { onAction(DeviceConfigAction.ScanWifi) },
                     onClearScan = { onAction(DeviceConfigAction.ClearWifiScan) },
                     onJoin = { onAction(DeviceConfigAction.JoinWifi(it)) },
+                    onTyping = { onAction(DeviceConfigAction.WifiTyping(it)) },
                 )
             }
             DeviceSection.Pairing -> item(key = "pairing") {
