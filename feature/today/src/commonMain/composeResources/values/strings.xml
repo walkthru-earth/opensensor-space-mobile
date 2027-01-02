@@ -163,6 +163,7 @@
     <string name="today_forget">Forget sensor</string>
     <string name="today_forget_title">Forget %1$s?</string>
     <string name="today_forget_body">Removes it from this app. Collected files stay. To unpair it fully, also forget it in Bluetooth settings on your phone.</string>
+    <string name="today_forget_goes_on">Only this phone forgets it. The sensor keeps its place, its Wi-Fi and its other settings. If its upload is on, it goes on uploading.</string>
     <string name="today_forget_bond_ios">iOS keeps the Bluetooth pairing. Remove it in Settings, Bluetooth.</string>
     <string name="today_forget_button">Forget sensor</string>
     <string name="today_forget_unnamed">this sensor</string>

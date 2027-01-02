@@ -499,7 +499,7 @@ none for 15 minutes also gets the hint about the antenna and the sky.
 **Header and link**
 
 - The back arrow returns to My devices and keeps the connection. **Disconnect** closes only this sensor.
-- **Forget** is in the header menu, needs no link and asks first. Android keeps the system bond. iOS
+- **Forget** is in the header menu, needs no link and asks first. The question says that only this phone forgets the sensor, and that an upload that is on goes on. Android keeps the system bond. iOS
   removes the app record and the Keychain Wi-Fi access and says the bond is removed in iOS Settings. Both
   keep the files on the phone.
 - iOS reads INFO, STATUS and LIVE over an authenticated LAN session when there is one, prefers it for Sync,
