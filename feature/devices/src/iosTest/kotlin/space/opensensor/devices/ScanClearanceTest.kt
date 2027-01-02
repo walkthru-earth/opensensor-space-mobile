@@ -8,6 +8,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasContentDescription
@@ -16,6 +18,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import space.opensensor.designsystem.MinTouchTarget
@@ -43,6 +46,10 @@ class ScanClearanceTest {
                 listOf(false, true).map { Setup(known, scale, direction, it) }
             }
         }
+    }
+
+    private class PhoneWindow(override val containerSize: IntSize) : WindowInfo {
+        override val isWindowFocused = true
     }
 
     private fun state(setup: Setup): DevicesUiState {
@@ -77,6 +84,8 @@ class ScanClearanceTest {
         setContent {
             val base = LocalDensity.current
             CompositionLocalProvider(
+                // The window of the test is a wide one, where the cards stand in the middle with room beside them.
+                LocalWindowInfo provides PhoneWindow(with(base) { IntSize(360.dp.roundToPx(), 640.dp.roundToPx()) }),
                 LocalDensity provides Density(base.density, setup.fontScale),
                 LocalLayoutDirection provides setup.direction,
             ) {

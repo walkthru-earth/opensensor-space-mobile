@@ -49,10 +49,10 @@ import space.opensensor.designsystem.InfoNote
 import space.opensensor.designsystem.OutlinePillButton
 import space.opensensor.designsystem.PillButton
 import space.opensensor.designsystem.ReconnectAction
-import space.opensensor.designsystem.ScreenPadding
 import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.WarningNote
 import space.opensensor.designsystem.headingSemantics
+import space.opensensor.designsystem.pageSides
 import space.opensensor.device.resources.Res
 import space.opensensor.device.resources.device_back
 import space.opensensor.device.resources.device_not_ready
@@ -280,7 +280,7 @@ fun UploadPageScreen(state: DeviceConfigUiState, onAction: (DeviceConfigAction) 
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
+            contentPadding = PaddingValues(start = pageSides(), end = pageSides(), top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
             verticalArrangement = Arrangement.spacedBy(CardGap),
         ) {
             item(key = page.name) {

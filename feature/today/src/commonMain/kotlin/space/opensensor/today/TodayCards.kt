@@ -502,16 +502,16 @@ internal fun TodaySoFarCard(today: TodaySoFar?, clockMissing: Boolean, level: De
             )
             return@BrandCard
         }
-        // The current reading owns the page's character. This summary adds the average and coverage.
-        Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                val average = stringResource(Res.string.today_average, drawnNumbers(todayMean(today)), drawnUnit(LocalTodayUnits.current.unit(today.metric.unit)))
-                Text(average, Modifier.readsPlain(average), style = MaterialTheme.typography.titleLarge)
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text("${(today.coverage * 100).toInt()} %", style = MaterialTheme.typography.displaySmall)
-                Text(stringResource(Res.string.today_of_the_day), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+        // The average is what the card is for. How much of the day it stands on is small below it.
+        Column(Modifier.semantics(mergeDescendants = true) {}) {
+            val average = stringResource(Res.string.today_average, drawnNumbers(todayMean(today)), drawnUnit(LocalTodayUnits.current.unit(today.metric.unit)))
+            FitText(average, Modifier.readsPlain(average), style = MaterialTheme.typography.headlineMedium)
+            Spacer(Modifier.height(2.dp))
+            BodyText(
+                stringResource(Res.string.today_of_the_day, (today.coverage * 100).toInt()),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         if (level.detailed) {
             Spacer(Modifier.height(6.dp))

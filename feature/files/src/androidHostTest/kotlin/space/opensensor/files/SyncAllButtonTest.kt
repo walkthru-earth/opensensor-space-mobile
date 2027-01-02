@@ -31,6 +31,7 @@ import space.opensensor.designsystem.OpenSensorTheme
 import space.opensensor.settings.DetailLevel
 import space.opensensor.uitest.Phone
 import space.opensensor.uitest.PhonePage
+import space.opensensor.uitest.SidePhones
 import space.opensensor.uitest.SmallPhones
 import kotlin.test.assertTrue
 
@@ -90,7 +91,7 @@ class SyncAllButtonTest {
 
     @Test
     fun theButtonKeepsInsideThePage() {
-        for (phone in SmallPhones) {
+        for (phone in SmallPhones + SidePhones) {
             page(phone).use { page ->
                 val node = page.nodes(merged = true).single { it.boundsInRoot == page.button() && it.config.contains(SemanticsActions.OnClick) }
                 val left = node.positionInRoot.x

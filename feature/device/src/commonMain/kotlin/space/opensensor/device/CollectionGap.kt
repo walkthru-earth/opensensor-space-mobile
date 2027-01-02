@@ -26,7 +26,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -100,23 +99,23 @@ sealed interface DeviceConfigPointer {
 }
 
 /**
- * The index of the card [of] in a list of [totalItems] whose last items are the [sections] cards, the Site
- * card when none is named, null when the list does not show it.
+ * The index of the card with the key [of] in a list of [totalItems] that ends with the cards [keys] of
+ * [deviceSettingsKeys]. The Site card when none is named, null when the list does not show it.
  */
-internal fun cardIndex(totalItems: Int, sections: List<DeviceSection>, of: DeviceSection = DeviceSection.Location): Int? =
-    sections.indexOf(of).takeIf { it >= 0 && totalItems >= sections.size }?.let { totalItems - sections.size + it }
+internal fun cardIndex(totalItems: Int, keys: List<String>, of: String = LOCATION_CARD_KEY): Int? =
+    keys.indexOf(of).takeIf { it >= 0 && totalItems >= keys.size }?.let { totalItems - keys.size + it }
 
 /** Scrolls [list], which ends with [deviceSettingsItems], to the Site card the owner was sent to. */
 @Composable
 fun FollowPointer(state: DeviceConfigUiState, list: LazyListState, onAction: (DeviceConfigAction) -> Unit) {
     val pointer = state.pointer
-    val sections by rememberUpdatedState(state.sections)
+    val keys by rememberUpdatedState(deviceSettingsKeys(state))
     val latest by rememberUpdatedState(onAction)
     LaunchedEffect(pointer) {
         if (pointer !is DeviceConfigPointer.Site || pointer.reached) return@LaunchedEffect
         // A page that just opened, as after a rotation, has no items until its first layout.
         snapshotFlow { list.layoutInfo.totalItemsCount }.first { it > 0 }
-        cardIndex(list.layoutInfo.totalItemsCount, sections)?.let { list.scrollToItem(it) }
+        cardIndex(list.layoutInfo.totalItemsCount, keys)?.let { list.scrollToItem(it) }
         latest(DeviceConfigAction.PointerReached)
     }
 }
@@ -140,6 +139,9 @@ fun OpenAtUpload(state: DeviceConfigUiState, list: LazyListState, onAction: (Dev
 
 /** The key of the Cloud upload card in the list of Device settings. */
 internal const val UPLOAD_CARD_KEY = "upload"
+
+/** The key of the card with the place and the site. */
+internal const val LOCATION_CARD_KEY = "location"
 
 /** Takes the focus once when [pointed], which also scrolls the field into view, then drops the pointer. */
 @Composable

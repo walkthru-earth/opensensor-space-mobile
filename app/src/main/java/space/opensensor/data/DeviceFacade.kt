@@ -476,6 +476,7 @@ class DeviceFacade internal constructor(
     fun flush() = linkOwner.flush()
     fun requestStatus() = linkOwner.requestStatus()
     fun refreshConfig() = linkOwner.refreshConfig()
+    suspend fun readConfig() = linkOwner.readConfig()
     fun applyConfig(patch: ConfigPatch, change: DeviceMessage.ConfigChange = DeviceMessage.ConfigChange.SETTINGS) = linkOwner.applyConfig(patch, change)
     suspend fun applySensorConfig(patch: ConfigPatch) = linkOwner.applySensorConfig(patch)
     suspend fun readLocation() = linkOwner.readLocation()

@@ -17,6 +17,7 @@ import space.opensensor.permissions.RuntimeAccess
 import space.opensensor.settings.DetailLevel
 import space.opensensor.uitest.Phone
 import space.opensensor.uitest.PhonePage
+import space.opensensor.uitest.SidePhones
 import space.opensensor.uitest.SmallPhones
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -81,6 +82,19 @@ class ScanButtonTest {
                 val last = page.nodes(merged = true).filter { it.config.getOrNull(SemanticsProperties.Role) != null && it.boundsInRoot != scan && it.positionInRoot.y > 200 }
                     .maxBy { it.boundsInRoot.bottom }
                 assertTrue(last.boundsInRoot.height > 0 && last.boundsInRoot.bottom <= scan.top, "$phone, the last entry ${last.boundsInRoot} is under Scan $scan")
+            }
+        }
+    }
+
+    /** The cards stand in the middle there, 688 dp wide, and lose no word. */
+    @Test
+    fun aPhoneOnItsSideKeepsTheCardsInTheMiddleAndEveryWordWhole() {
+        for (phone in SidePhones) {
+            page(phone, known = 3).use { page ->
+                assertEquals(emptySet<String>(), page.cutTextsOfThePage(), "$phone")
+                val card = page.nodes(merged = true).first { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "OS-3" } }
+                assertEquals(688 * 2, card.size.width, "$phone")
+                assertEquals((page.width - card.size.width) / 2f, card.positionInRoot.x, "$phone")
             }
         }
     }

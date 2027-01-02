@@ -61,7 +61,7 @@
     <string name="history_loading_short">جارٍ التحميل…</string>
     <string name="history_covered">%1$d % مغطّى</string>
     <string name="history_average">المتوسط</string>
-    <string name="history_peak">الذروة</string>
+    <string name="history_peak">أعلى قراءة</string>
     <string name="history_coverage">التغطية</string>
     <plurals name="history_readings">
         <item quantity="zero">%1$d قراءة</item>
@@ -79,9 +79,11 @@
     <string name="history_week_of">أسبوع %1$s</string>
     <string name="history_no_readings_short">لا قراءات</string>
     <string name="history_no_value">غير متاح</string>
-    <string name="history_peak_value">الذروة %1$s</string>
+    <string name="history_peak_value">أعلى قراءة %1$s</string>
     <string name="history_estimated_time">وقت تقديري</string>
     <string name="history_day_coverage">%1$d % من اليوم</string>
+    <!-- Today, which is not over. -->
+    <string name="history_day_coverage_so_far">%1$d % من اليوم لحد دلوقتي</string>
     <string name="history_dev_title">للمطوّرين</string>
     <string name="history_dev_source">المصدر</string>
     <string name="history_dev_tier">مستوى التجميع %1$d د</string>

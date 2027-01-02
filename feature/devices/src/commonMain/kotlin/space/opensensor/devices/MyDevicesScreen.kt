@@ -56,7 +56,7 @@ import space.opensensor.designsystem.FloatingControl
 import space.opensensor.designsystem.FloatingTextButton
 import space.opensensor.designsystem.InfoButton
 import space.opensensor.designsystem.InfoContent
-import space.opensensor.designsystem.ScreenPadding
+import space.opensensor.designsystem.pageSides
 import space.opensensor.devices.resources.Res
 import space.opensensor.devices.resources.devices_on_wifi
 import space.opensensor.devices.resources.info_collect_background
@@ -193,8 +193,8 @@ fun MyDevicesScreen(
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    start = ScreenPadding,
-                    end = ScreenPadding,
+                    start = pageSides(),
+                    end = pageSides(),
                     top = padding.calculateTopPadding() + 8.dp,
                     bottom = padding.calculateBottomPadding() + 8.dp,
                 ),

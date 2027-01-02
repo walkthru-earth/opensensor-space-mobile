@@ -270,9 +270,25 @@ class DeviceConfigController(
 
     private val tripsState = MutableStateFlow(TripsState())
 
-    private val forms = combine(location, site, board, phoneFix, upload.state, ::Forms)
-
     private val wifi = WifiFollower(scope, source) { _notices.tryEmit(DeviceConfigNotice.WifiStillJoining) }
+
+    private val giveAway = GiveAwayController(
+        scope = scope,
+        source = source,
+        ui = { now },
+        time = time,
+        begun = {
+            // A key on its way from the desk, or a wait for the time of trips, could still write to the sensor by itself.
+            hosted?.storeChanges()
+            trips?.reset()
+            upload.close()
+            wifi.drop()
+        },
+        changed = ::refresh,
+        notify = { _notices.tryEmit(it) },
+    )
+
+    private val forms = combine(location, site, board, phoneFix, upload.state, ::Forms)
 
     /** A store that cannot be read counts as nothing confirmed, so at worst the warning shows once more. */
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -286,8 +302,8 @@ class DeviceConfigController(
         },
         refusedConfirmed,
         sights,
-        combine(placeState, tripsState, uploadPage, wifi.shown) { place, trips, page, wifiShown ->
-            { drawn: DeviceConfigUiState -> drawn.copy(place = place, trips = trips, uploadPage = page, wifiShown = wifiShown) }
+        combine(placeState, tripsState, uploadPage, giveAway.state, wifi.shown) { place, trips, page, given, wifiShown ->
+            { drawn: DeviceConfigUiState -> drawn.copy(place = place, trips = trips, uploadPage = page, giveAway = given, wifiShown = wifiShown) }
         },
         stores.state,
     ) { drawn, confirmed, seen, pages, _ ->
@@ -465,6 +481,22 @@ class DeviceConfigController(
     fun backToTrips() {
         trips?.wantTrips()
     }
+
+    /** Opens the page *Give away* ([GiveAwayController]). It reads the sensor and changes nothing. */
+    fun openGiveAway() = giveAway.open()
+
+    fun closeGiveAway() = giveAway.close()
+
+    /** The button on that page, which only asks. */
+    fun askGiveAway() = giveAway.ask()
+
+    fun dismissGiveAway() = giveAway.dismiss()
+
+    /** The yes to its one question. */
+    fun confirmGiveAway() = giveAway.confirm()
+
+    /** Goes on with what the sensor did not confirm, or reads it again. */
+    fun giveAwayAgain() = giveAway.again()
 
     fun refresh() {
         if (now.ready && now.isV2) {

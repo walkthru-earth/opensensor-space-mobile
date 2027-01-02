@@ -17,6 +17,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -37,6 +39,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.flowOf
 import org.jetbrains.compose.resources.stringResource
@@ -67,6 +70,10 @@ private const val WAIT_MS = 30_000L
  */
 @OptIn(ExperimentalTestApi::class)
 class CollectionGapLayoutTest {
+    private class PhoneWindow(override val containerSize: IntSize) : WindowInfo {
+        override val isWindowFocused = true
+    }
+
     private fun source(collection: CollectionState?, on: Boolean) = UploadSource().apply {
         target = UploadTarget(
             on = on,
@@ -87,8 +94,11 @@ class CollectionGapLayoutTest {
             val scope = rememberCoroutineScope()
             val controller = remember { DeviceConfigController(scope, source, flowOf(DetailLevel.SIMPLE)) }
             MaterialTheme {
-                Box(Modifier.size(320.dp, 480.dp)) {
-                    DeviceConfigScreen(controller, LanAccess(granted = true, requestable = false), onBack = {}, onPlatformAction = {})
+                // The window of the test is a wide one, where the cards stand in the middle with room beside them.
+                CompositionLocalProvider(LocalWindowInfo provides PhoneWindow(with(LocalDensity.current) { IntSize(320.dp.roundToPx(), 480.dp.roundToPx()) })) {
+                    Box(Modifier.size(320.dp, 480.dp)) {
+                        DeviceConfigScreen(controller, LanAccess(granted = true, requestable = false), onBack = {}, onPlatformAction = {})
+                    }
                 }
             }
         }

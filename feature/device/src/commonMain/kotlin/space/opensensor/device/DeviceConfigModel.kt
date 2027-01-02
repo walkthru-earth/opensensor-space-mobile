@@ -142,6 +142,8 @@ data class DeviceConfigUiState(
     val uploadPage: UploadPage? = null,
     /** What [WifiFollower] tells of the Wi-Fi, null before it knows more than the sensor said. */
     val wifiShown: WifiState? = null,
+    /** The page *Give away*, which covers the cards while it is open. */
+    val giveAway: GiveAwayState = GiveAwayState(),
 ) {
     /**
      * What the sensor does on Wi-Fi. Its answer to a join still holds the state from before it. After a failure the
@@ -358,6 +360,9 @@ interface DeviceConfigSource {
 
     /** `GET_CONFIG`. */
     fun refreshConfig()
+
+    /** Page 0 read now, under the platform command guard, for a caller that waits for it. Throws on any failure. */
+    suspend fun readConfig(): ConfigSnapshot = throw UnsupportedOperationException("page 0 cannot be read on demand on this platform")
 
     /** One validated `SET_CONFIG`. [patch] prints its keys only. */
     fun applyConfig(patch: ConfigPatch, change: DeviceMessage.ConfigChange)

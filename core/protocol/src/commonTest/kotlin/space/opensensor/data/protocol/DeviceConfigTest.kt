@@ -66,6 +66,11 @@ class DeviceConfigTest {
     }
 
     @Test
+    fun `Wi-Fi is forgotten in one request that turns it off first`() {
+        assertEquals("wifi.on=0\nwifi.ssid=\nwifi.psk=\n", ConfigPatch.build { forgetWifi() }.encode())
+    }
+
+    @Test
     fun `patch never prints secret values`() {
         val p = ConfigPatch.build { wifiSsid("home"); wifiPsk("hunter2hunter2") }
         assertFalse(p.toString().contains("hunter2"))

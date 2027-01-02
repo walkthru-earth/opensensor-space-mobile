@@ -10,6 +10,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -18,6 +19,7 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.device.DeviceConfigAction
 import space.opensensor.device.DeviceConfigEffects
+import space.opensensor.device.GiveAwayPage
 import space.opensensor.device.LanAccess
 import space.opensensor.device.StickerScan
 import space.opensensor.device.StickerScans
@@ -84,47 +86,65 @@ fun DeviceRoute(
     // Bluetooth reconnect asks for Bluetooth like the card's.
     DeviceConfigEffects(controller, snackbar) { bluetooth.run { controller.reconnectOverBluetooth() } }
 
-    DeviceScreen(
-        state = state,
-        config = config,
-        extras = DeviceExtras(
-            stickerScan = stickerScan,
-            lanAccess = LanAccess(localNetwork.granted, requestable = LanPermission.name != null),
-            naming = naming,
-            atUpload = atUpload,
-        ),
-        snackbar = snackbar,
-        onAction = { action ->
-            when (action) {
-                DeviceAction.Back -> onBack()
-                DeviceAction.Disconnect -> { viewModel.disconnect(); onDisconnected() }
-                DeviceAction.Reconnect -> {
-                    if (canReconnectLanOnly(bluetooth.ready, localNetwork.ready, lanReconnectAvailable)) {
-                        viewModel.reconnectLanOnly()
-                    } else {
-                        bluetooth.run { viewModel.reconnect() }
-                    }
-                }
-                DeviceAction.RefreshConfig -> controller.refresh()
-                is DeviceAction.EditName -> viewModel.naming.edit(action.name)
-                DeviceAction.SaveName -> viewModel.naming.save()
-                is DeviceAction.SetAutoSync -> notificationPermission.ensureThen { viewModel.setAutoSync(action.on) }
-                DeviceAction.SetupCompanion -> notificationPermission.ensureThen { viewModel.setupCompanion() }
-                DeviceAction.RemoveCompanion -> viewModel.removeCompanion()
-                is DeviceAction.Config -> when (val a = action.action) {
-                    DeviceConfigAction.ScanSticker -> GmsBarcodeScanning.getClient(context).startScan()
-                        // The same reading as iOS (StickerScans). A cancel has no listener and leaves the card as it was.
-                        .addOnSuccessListener { barcode -> stickerScan = StickerScans.read(stickerScan, barcode.rawValue.orEmpty(), scanUnrecognized) }
-                        .addOnFailureListener { stickerScan = StickerScans.failed(stickerScan, scanUnavailable) }
-                    DeviceConfigAction.RequestLanAccess -> localNetwork.run { }
-                    is DeviceConfigAction.SetLanOn -> if (a.on) localNetwork.run { controller.setLanOn(true) } else controller.setLanOn(false)
-                    // The token is fetched over Bluetooth. Local network is asked for here because the
-                    // token is only useful with it, but a refusal does not block the fetch.
-                    DeviceConfigAction.FetchToken -> localNetwork.run(onDeclined = { controller.fetchToken() }) { controller.fetchToken() }
-                    DeviceConfigAction.ReconnectOverBluetooth -> bluetooth.run { controller.reconnectOverBluetooth() }
-                    else -> controller.onAction(a)
+    val onAction: (DeviceAction) -> Unit = { action ->
+        when (action) {
+            DeviceAction.Back -> onBack()
+            DeviceAction.Disconnect -> { viewModel.disconnect(); onDisconnected() }
+            DeviceAction.Reconnect -> {
+                if (canReconnectLanOnly(bluetooth.ready, localNetwork.ready, lanReconnectAvailable)) {
+                    viewModel.reconnectLanOnly()
+                } else {
+                    bluetooth.run { viewModel.reconnect() }
                 }
             }
-        },
-    )
+            DeviceAction.RefreshConfig -> controller.refresh()
+            is DeviceAction.EditName -> viewModel.naming.edit(action.name)
+            DeviceAction.SaveName -> viewModel.naming.save()
+            is DeviceAction.SetAutoSync -> notificationPermission.ensureThen { viewModel.setAutoSync(action.on) }
+            DeviceAction.SetupCompanion -> notificationPermission.ensureThen { viewModel.setupCompanion() }
+            DeviceAction.RemoveCompanion -> viewModel.removeCompanion()
+            is DeviceAction.Config -> when (val a = action.action) {
+                DeviceConfigAction.ScanSticker -> GmsBarcodeScanning.getClient(context).startScan()
+                    // The same reading as iOS (StickerScans). A cancel has no listener and leaves the card as it was.
+                    .addOnSuccessListener { barcode -> stickerScan = StickerScans.read(stickerScan, barcode.rawValue.orEmpty(), scanUnrecognized) }
+                    .addOnFailureListener { stickerScan = StickerScans.failed(stickerScan, scanUnavailable) }
+                DeviceConfigAction.RequestLanAccess -> localNetwork.run { }
+                is DeviceConfigAction.SetLanOn -> if (a.on) localNetwork.run { controller.setLanOn(true) } else controller.setLanOn(false)
+                // The token is fetched over Bluetooth. Local network is asked for here because the
+                // token is only useful with it, but a refusal does not block the fetch.
+                DeviceConfigAction.FetchToken -> localNetwork.run(onDeclined = { controller.fetchToken() }) { controller.fetchToken() }
+                DeviceConfigAction.ReconnectOverBluetooth -> bluetooth.run { controller.reconnectOverBluetooth() }
+                else -> controller.onAction(a)
+            }
+        }
+    }
+
+    // Keeps the place in the list while the page covers it.
+    val settings = rememberSaveableStateHolder()
+    if (config.giveAway.open) {
+        GiveAwayPage(
+            state = config,
+            name = naming.saved ?: state.name,
+            onAction = { onAction(DeviceAction.Config(it)) },
+            onReconnect = { onAction(DeviceAction.Reconnect) },
+            onForget = { viewModel.forget(); onDisconnected() },
+            snackbar = snackbar,
+        )
+        return
+    }
+
+    settings.SaveableStateProvider("settings") {
+        DeviceScreen(
+            state = state,
+            config = config,
+            extras = DeviceExtras(
+                stickerScan = stickerScan,
+                lanAccess = LanAccess(localNetwork.granted, requestable = LanPermission.name != null),
+                naming = naming,
+                atUpload = atUpload,
+            ),
+            snackbar = snackbar,
+            onAction = onAction,
+        )
+    }
 }
