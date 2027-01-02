@@ -422,7 +422,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             val preview = rememberPublishPreview(state)
             if (preview != null && (gap == null || gap == CollectionGap.UNKNOWN)) {
                 Spacer(Modifier.height(12.dp))
-                PublishPreviewPanel(preview)
+                PublishPreviewPanel(preview, registryAddress = state.registryAddress)
             }
         } else {
             Spacer(Modifier.height(12.dp))

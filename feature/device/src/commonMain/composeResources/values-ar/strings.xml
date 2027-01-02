@@ -471,6 +471,9 @@
     <string name="publish_copy">نسخ ملف الملخص</string>
     <string name="publish_copied">اتنسخ</string>
     <string name="publish_partial">الحساس بيضيف التواريخ والمنطقة والأعمدة.</string>
+    <string name="registry_hint">عشان الحساس يظهر على خريطة الشبكة، لازم يتضاف للقايمة العامة للحساسات. الاستمارة بتفتح في المتصفح وبتطلب العنوان ده. لازم أي حد يقدر يفتح العنوان، فالأحسن تجربته في المتصفح الأول.</string>
+    <string name="registry_copy">نسخ العنوان</string>
+    <string name="registry_open">فتح الاستمارة</string>
     <string name="publish_no_provider">الحساس مش هينشر ملخص دلوقتي. ناقص الجهة في كارت بيانات الموقع.</string>
     <string name="publish_no_host_url">الحساس مش هينشر ملخص دلوقتي. ناقص رابط الموقع أو الصفحة على الإنترنت في كارت بيانات الموقع، أو رابط مستضيف البيانات في إعدادات التخزين.</string>
     <string name="publish_no_source_url">الحساس مش هينشر ملخص دلوقتي. التخزين ده نسخة من مصدر تاني. ناقص رابط البيانات الأصلية في إعدادات التخزين.</string>
