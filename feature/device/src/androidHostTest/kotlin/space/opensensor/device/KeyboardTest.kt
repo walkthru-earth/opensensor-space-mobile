@@ -38,9 +38,11 @@ class KeyboardTest {
                 OpenSensorTheme { DeviceConfigScreen(controller, LanAccess(granted = true, requestable = false), onBack = {}, onPlatformAction = {}) }
             }.use { page ->
                 val top = (phone.height - keyboard) * 2f
-                // Down to a field that the keyboard is going to cover.
-                while (page.fields().none { it.boundsInRoot.center.y > top }) assertTrue(page.scroll(40f), "$phone has no field")
-                page.assertFieldAboveKeyboard(page.fields().first { it.boundsInRoot.center.y > top }, keyboard)
+
+                // Down to a field that the keyboard is going to cover, far enough up that a finger reaches it.
+                fun covered() = page.fields().firstOrNull { it.boundsInRoot.center.y > top && it.boundsInRoot.height >= it.size.height / 2 }
+                while (covered() == null) assertTrue(page.scroll(40f), "$phone has no field")
+                page.assertFieldAboveKeyboard(checkNotNull(covered()), keyboard)
             }
         }
     }
