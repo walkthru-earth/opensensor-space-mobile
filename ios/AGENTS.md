@@ -29,9 +29,9 @@ The iOS app entry point is the Xcode project in this directory. Read the root
 - Core Bluetooth and Bonjour behavior needs iOS simulator/build checks plus real
   iPhone evidence where radio or privacy behavior is involved. Simulator success
   does not establish BLE, Local Network permission, background, or transfer behavior.
-- `DevicesBridge` takes three scans. `startScan` is automatic and stays Bluetooth only until the
-  user has browsed once, `tapScan` (a Scan tap) also browses the LAN, and `findScan` (setup Find)
-  is Bluetooth only, so setup never raises the Local Network prompt. `LanDiscovery.browseAllowed`
+- `DevicesBridge` takes two scans. `startScan` is automatic and stays Bluetooth only until the
+  user has browsed once, and `tapScan` (a Scan tap) also browses the LAN. Setup connects to the sensor
+  tapped on My devices and never scans. `LanDiscovery.browseAllowed`
   (UserDefaults `lanBrowseStarted`, set by `scan()`) gates every later browse, background ones
   included. `migrateBrowseFlag()` runs once at launch and sets it when a Wi-Fi credential exists,
   so an updated install keeps background Wi-Fi sync without a new tap.

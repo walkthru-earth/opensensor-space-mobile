@@ -88,7 +88,7 @@ class SetupKeyboardTest {
         for ((phone, keyboard) in phones) {
             val port = FakePort()
             val scope = CoroutineScope(Dispatchers.Unconfined)
-            val controller = SetupController(scope, port)
+            val controller = SetupController(scope, port, pick = SetupCandidate("AA", "OS-1"))
             PhonePage(phone) {
                 val config = remember {
                     DeviceConfigController(
@@ -103,8 +103,6 @@ class SetupKeyboardTest {
                     SetupScreen(controller, config, bluetooth = null, onConfigAction = {}, onClose = {}, onOpenSensor = {})
                 }
             }.use { page ->
-                controller.find()
-                controller.choose(port.nearby.value.first())
                 page.settle()
                 port.ready("AA")
                 page.settle()

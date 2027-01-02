@@ -116,6 +116,8 @@ data class DeviceRow(
      * name it is given as the one of the board.
      */
     val nickname: String? = null,
+    /** The sensor says in its advert that it needs no setup, as one that somebody has set up before. False when it says nothing. */
+    val setUp: Boolean = false,
 ) {
     val nearby: Boolean get() = rssi != null
 
@@ -146,12 +148,6 @@ data class DevicesUiState(
     val scanning: Boolean = false,
     val scanProblem: ScanProblem? = null,
     val collecting: Boolean = false,
-    /**
-     * How many sensors ask for setup now (#272), dismissed ones too. From two on, the screen shows one
-     * compact prompt with the count, [DevicesAction.SetupMany]. The wizard still opens by itself when
-     * all but one of them are dismissed.
-     */
-    val setupCount: Int = 0,
 ) {
     /** Collect all shows from two known sensors, one sensor syncs from its own row. */
     val showCollectAll: Boolean get() = list.knownCount >= 2
@@ -165,24 +161,10 @@ sealed interface DevicesAction {
     /** Open the sensor. [connect] is false when Bluetooth is not ready, so it opens on its archive. */
     data class Open(val id: String, val name: String?, val connect: Boolean) : DevicesAction
 
-    /** A nearby sensor this phone has not added yet. It opens the Add sensor wizard with it picked, never Today. */
+    /** A nearby sensor this phone has not added yet. It opens the Add sensor wizard, which connects it, never Today. */
     data class Add(val id: String, val name: String?) : DevicesAction
     data object CollectAll : DevicesAction
 
-    /**
-     * Open the setup wizard for a sensor that asks for it, by itself from
-     * [DevicesController.setupOpens] or from the Finish setup chip. The route navigates.
-     */
-    data class FinishSetup(val request: SetupRequest) : DevicesAction
-
-    /** The compact prompt for several sensors that ask for setup. The route opens the wizard on Find. */
-    data object SetupMany : DevicesAction
+    /** Finish setup on the known sensor [id]. The route opens the wizard, which goes on at the first step not done. */
+    data class FinishSetup(val id: String) : DevicesAction
 }
-
-/**
- * A sensor to set up (#272). An [auto] request, the wizard opening by itself, only offers the sensor
- * on Find, so nothing connects before the owner's tap. A tap on Finish setup for a [known] sensor
- * resumes on its Location step over a silent reconnect. A new one is always only offered on Find.
- */
-@Immutable
-data class SetupRequest(val id: String, val name: String?, val known: Boolean, val auto: Boolean = false)

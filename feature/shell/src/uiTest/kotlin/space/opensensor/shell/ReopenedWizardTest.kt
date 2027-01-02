@@ -23,8 +23,8 @@ private class Wizard : ViewModel() {
 }
 
 /**
- * Add sensor opened again while the page before it still fades out. That page is closed, so the new one needs
- * a wizard of its own. Otherwise its search finds nothing and its arrow does nothing.
+ * A new sensor tapped again while its page still fades out. That page is closed, so the new one needs
+ * a wizard of its own. Otherwise it connects nothing and its arrow does nothing.
  */
 @OptIn(ExperimentalTestApi::class)
 class ReopenedWizardTest {
@@ -60,13 +60,14 @@ class ReopenedWizardTest {
         return nav
     }
 
-    private fun reopensAlive(pick: String?) = renderTests {
+    @Test
+    fun theSameNewSensorTappedAgainRightAfterBackIsANewPage() = renderTests {
         for (gap in listOf(0L, 150L, 300L)) {
             made.clear()
             drawn.clear()
             render {
                 val nav = show()
-                nav.openSetup(ScanKey, pick = pick)
+                nav.openSetup(pick = "AA:BB")
                 mainClock.advanceTimeBy(SETTLED_MS)
                 val first = made.single()
 
@@ -74,7 +75,7 @@ class ReopenedWizardTest {
                 nav.pop()
                 // An iPhone still slides the page before away after the longer gaps, a browser has removed it by then.
                 mainClock.advanceTimeBy(gap)
-                nav.openSetup(ScanKey, pick = pick)
+                nav.openSetup(pick = "AA:BB")
                 mainClock.advanceTimeBy(SETTLED_MS)
 
                 assertEquals(1, drawn.size, "after $gap ms")
@@ -86,12 +87,6 @@ class ReopenedWizardTest {
             }
         }
     }
-
-    @Test
-    fun addSensorTappedAgainRightAfterBackIsANewPage() = reopensAlive(pick = null)
-
-    @Test
-    fun theSameNewSensorTappedAgainRightAfterBackIsANewPage() = reopensAlive(pick = "AA:BB")
 
     private companion object {
         /** Longer than any change of pages. */

@@ -23,7 +23,7 @@ class AppNavConfigTest {
         FileMetricsKey("thing", "2026-10-09.parquet"),
         SetupKey(),
         SetupKey("AA:BB"),
-        SetupKey(pick = "AA:BB", pickName = "OS-1", offer = true, opening = Long.MIN_VALUE),
+        SetupKey(pick = "AA:BB", pickName = "OS-1", opening = Long.MIN_VALUE),
     )
 
     @Test

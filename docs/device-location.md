@@ -264,8 +264,8 @@ because it clears the key.
   `H3Grid.gridDisk` lists a cell and its rings on the platform binding.
 - `core/sync` `ThingSetupPolicy.needsSetup` is the one rule for a Thing that still needs setup, and
   `SetupPlan` keeps location required on a fixed Thing whatever the template says.
-  `ThingSetupWatch` applies it to the foreground scan and to each page 1 read, and My devices opens
-  the setup wizard from it. It reads only the cell, never a fix. See
+  `ThingSetupWatch` applies it to the foreground scan and to each page 1 read, and My devices marks
+  the row of that sensor from it. It reads only the cell, never a fix. See
   [sync-engine.md](sync-engine.md#thing-setup).
 - `core/sync` reuses the existing serialized request and config-chunk parser.
 - `ui/map` `CellPicker` draws the cells, takes the tap and emits only the cell id. `CellPickerGrid`

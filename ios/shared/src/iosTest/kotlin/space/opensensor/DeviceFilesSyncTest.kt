@@ -56,7 +56,7 @@ class DeviceFilesSyncTest {
     /** Both links open to one sensor, then [change], and what Files shows once it settled on [expected]. */
     private fun shows(expected: Shown, change: CompanionState.() -> Unit) = runBlocking {
         val state = CompanionState()
-        val devices = DevicesBridge(state, emptyFlow(), NoRecords(), { 5 }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> })
+        val devices = DevicesBridge(state, emptyFlow(), NoRecords(), { 5 }, {}, {}, {}, { _, _ -> }, { _, _ -> })
         devices.sensorOpened(id, wifi, "st-files-sync", "112233445566")
         state.connectionStarted(id)
         state.receiveInfo(info)

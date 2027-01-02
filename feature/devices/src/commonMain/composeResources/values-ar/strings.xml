@@ -2,34 +2,33 @@
 <!-- My devices, shared by Android and iOS. Keys and words follow app/src/main/res/values-ar where they exist. -->
 <resources>
     <string name="scan_known">مستشعرات معروفة</string>
-    <string name="scan_welcome_title">مرحبًا، أنا دليلك</string>
-    <string name="scan_welcome_body">شغّل المستشعر وأبقِ الهاتف قريبًا منه ثم اضغط ابحث.</string>
     <string name="scan_none_nearby_title">لا شيء قريب بعد</string>
     <string name="scan_looking_title">جارٍ البحث عن مستشعراتك…</string>
     <string name="scan_not_allowed_title">لم يُسمح باستخدام Bluetooth بعد</string>
     <string name="scan_off_title">Bluetooth متوقف</string>
     <string name="scan_turn_on_bluetooth">تشغيل Bluetooth</string>
     <string name="scan_turn_on_by_hand">افتح مركز التحكم واضغط على علامة Bluetooth.</string>
-    <string name="scan_none_nearby_body">اقترب أكثر للاتصال. يبقى السجل المحفوظ في الأسفل.</string>
-    <string name="scan_nearby">قريب</string>
-    <string name="scan_connections">متصل الآن</string>
+    <string name="scan_none_nearby_body">شغّل الحساس وقرّب الموبايل منه.</string>
+    <string name="scan_ended_body">شغّل الحساس وقرّب الموبايل منه واضغط "ابحث".</string>
+    <string name="scan_no_new">مفيش حساس جديد قريب. عشان تضيف واحد، شغّله وقرّب الموبايل منه واضغط "ابحث".</string>
+    <plurals name="scan_new_sensors">
+        <item quantity="zero">فيه %1$d حساس جديد</item>
+        <item quantity="one">فيه حساس جديد</item>
+        <item quantity="two">فيه حساسين جداد</item>
+        <item quantity="few">فيه %1$d حساسات جديدة</item>
+        <item quantity="many">فيه %1$d حساس جديد</item>
+        <item quantity="other">فيه %1$d حساس جديد</item>
+    </plurals>
+    <string name="scan_nearby">قريبين ولسه متضافوش</string>
     <string name="scan_button_scan">ابحث</string>
     <string name="scan_button_stop">إيقاف</string>
     <string name="scan_unnamed">مستشعر بلا اسم</string>
     <string name="scan_tag_paired">مقترن</string>
-    <string name="scan_tag_known">معروف</string>
     <string name="scan_tag_on_lan">على Wi-Fi</string>
     <string name="scan_tag_on_lan_no_token">على Wi-Fi، بلا رمز وصول</string>
-    <string name="scan_tag_setup">يحتاج إعدادًا</string>
+    <string name="scan_tag_new">جديد</string>
+    <string name="scan_tag_set_up">متظبط من قبل</string>
     <string name="scan_finish_setup">أكمل الإعداد</string>
-    <plurals name="scan_setup_many">
-        <item quantity="zero">%1$d مستشعر يحتاج إعدادًا</item>
-        <item quantity="one">%1$d مستشعر يحتاج إعدادًا</item>
-        <item quantity="two">مستشعران يحتاجان إعدادًا</item>
-        <item quantity="few">%1$d مستشعرات تحتاج إعدادًا</item>
-        <item quantity="many">%1$d مستشعرًا تحتاج إعدادًا</item>
-        <item quantity="other">%1$d مستشعر يحتاج إعدادًا</item>
-    </plurals>
     <plurals name="scan_collecting">
         <item quantity="zero">جارٍ جمع %1$d من %2$d ملف</item>
         <item quantity="one">جارٍ جمع %1$d من %2$d ملف</item>
@@ -56,6 +55,7 @@
         <item quantity="many">%1$d ملفًا محفوظًا، لا ساعة بعد</item>
         <item quantity="other">%1$d ملف محفوظ، لا ساعة بعد</item>
     </plurals>
+    <string name="scan_near_now">قريب دلوقتي</string>
     <string name="scan_seen">شوهد %1$s</string>
     <string name="scan_synced">تمت المزامنة %1$s</string>
     <string name="scan_failed">تعذّر البحث. حاول مرة أخرى.</string>

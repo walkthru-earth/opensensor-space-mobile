@@ -55,7 +55,7 @@ class IosBluetoothReconnectTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
         val state = CompanionState()
-        val devices = DevicesBridge(state, emptyFlow(), NoRecords(), { 0L }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> })
+        val devices = DevicesBridge(state, emptyFlow(), NoRecords(), { 0L }, {}, {}, {}, { _, _ -> }, { _, _ -> })
         check(devices.sensorOpened(address, "Kitchen", thing, "aabbccddeeff").accepted)
         if (wifi) {
             state.lanSessionNoticed("kitchen", true, false, CompanionNotice.LAN_CONNECTED, 0, 0, 0, 0.0)

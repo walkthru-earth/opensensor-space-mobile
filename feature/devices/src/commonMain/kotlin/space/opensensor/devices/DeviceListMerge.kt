@@ -1,5 +1,6 @@
 package space.opensensor.devices
 
+import space.opensensor.data.protocol.Advertisement
 import space.opensensor.settings.nicknameOf
 
 /**
@@ -55,6 +56,7 @@ object DeviceListMerge {
                 lastSeenMs = k?.lastSeenMs,
                 archive = k?.thing?.let(archive::get),
                 needsSetup = n.id.lowercase() in setup,
+                setUp = n.id.lowercase() !in setup && n.advertFlags?.let { it and Advertisement.FLAG_SETUP == 0 } == true,
                 wifiName = if (name == null) wifiName(k?.thing) else null,
                 failed = n.id.lowercase() in failed,
                 failure = failed[n.id.lowercase()],

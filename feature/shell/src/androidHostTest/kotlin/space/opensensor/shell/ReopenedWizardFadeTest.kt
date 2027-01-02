@@ -57,13 +57,13 @@ class ReopenedWizardFadeTest {
         }
         pass(SETTLED_MS)
         for (gap in listOf(0L, 160L, 480L)) {
-            nav.openSetup(ScanKey)
+            nav.openSetup(pick = "AA:BB")
             pass(SETTLED_MS)
             val left = drawn.single()
             nav.pop()
             pass(gap)
             assertTrue(left in drawn, "the page before is gone after $gap ms, so this proves nothing")
-            nav.openSetup(ScanKey)
+            nav.openSetup(pick = "AA:BB")
             pass(SETTLED_MS)
             assertNotSame(left, drawn.single(), "the page opened $gap ms after Back is the one that was left")
             nav.pop()

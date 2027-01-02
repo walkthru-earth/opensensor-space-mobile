@@ -125,13 +125,10 @@ class TabNavigatorTest {
 
     @Test
     fun `a second tap opens no second wizard and a late one never replaces an open page`() {
-        nav.openSetup(DiscoverKey)
-        nav.openSetup(DiscoverKey)
-        assertEquals(listOf(ScanKey, SetupKey()), stack(TopTab.MY_DEVICES))
-        nav.pop()
-        nav.openSetup(ScanKey, pick = "A")
-        nav.openSetup(ScanKey, pick = "B")
-        nav.openSetup(ScanKey)
+        nav.select(TopTab.MY_DEVICES)
+        nav.openSetup(pick = "A")
+        nav.openSetup(pick = "B")
+        nav.openSetup(resume = "C")
         assertEquals(listOf(ScanKey, SetupKey(pick = "A")), stack(TopTab.MY_DEVICES))
         nav.pop()
         assertEquals(ScanKey, nav.top)
@@ -140,10 +137,11 @@ class TabNavigatorTest {
     @Test
     fun `each opening of the wizard is a page of its own`() {
         val real = TabNavigator(stacks, readTab = { tab }, writeTab = { tab = it })
-        real.openSetup(DiscoverKey, pick = "A")
+        real.select(TopTab.MY_DEVICES)
+        real.openSetup(pick = "A")
         val first = real.top
         real.pop()
-        real.openSetup(ScanKey, pick = "A")
+        real.openSetup(pick = "A")
         assertNotEquals(first, real.top)
         real.popIfTop { it == first }
         assertTrue(real.top is SetupKey, "the arrow of the page before closes nothing")
@@ -151,10 +149,11 @@ class TabNavigatorTest {
 
     @Test
     fun `the page of the sensor takes the place of the wizard so Back never returns to it`() {
-        nav.openSetup(DiscoverKey)
-        nav.finishSetupAt(SetupKey(), "A")
-        nav.finishSetupAt(SetupKey(), "A")
-        nav.popIfTop { it == SetupKey() }
+        nav.select(TopTab.MY_DEVICES)
+        nav.openSetup(pick = "A")
+        nav.finishSetupAt(SetupKey(pick = "A"), "A")
+        nav.finishSetupAt(SetupKey(pick = "A"), "A")
+        nav.popIfTop { it == SetupKey(pick = "A") }
         assertEquals(listOf(ScanKey, TodayKey("A")), stack(TopTab.MY_DEVICES))
         nav.pop()
         assertEquals(ScanKey, nav.top)
@@ -204,56 +203,44 @@ class TabNavigatorTest {
     @Test
     fun `a new sensor tapped on My devices opens the wizard and not Today`() {
         nav.select(TopTab.MY_DEVICES)
-        nav.openSetup(ScanKey, pick = "A", pickName = "OS-1")
+        nav.openSetup(pick = "A", pickName = "OS-1")
         assertEquals(listOf(ScanKey, SetupKey(pick = "A", pickName = "OS-1")), stack(TopTab.MY_DEVICES))
         assertTrue(stack(TopTab.MY_DEVICES).none { it is TodayKey })
     }
 
     @Test
-    fun `a tap on Finish setup resumes a known sensor and offers a new one`() {
+    fun `a tap on Finish setup resumes the sensor full screen`() {
         nav.select(TopTab.MY_DEVICES)
-        nav.finishSetup("A", "OS-1", known = true)
+        nav.openSetup(resume = "A")
         assertEquals(listOf(ScanKey, SetupKey(resume = "A")), stack(TopTab.MY_DEVICES))
-        nav.pop()
-        nav.finishSetup("B", "OS-2", known = false)
-        assertEquals(listOf(ScanKey, SetupKey(pick = "B", pickName = "OS-2", offer = true)), stack(TopTab.MY_DEVICES))
-    }
-
-    @Test
-    fun `an automatic open only offers a known sensor so nothing resumes or connects`() {
-        nav.select(TopTab.MY_DEVICES)
-        nav.finishSetup("A", "OS-1", known = true, auto = true)
-        assertEquals(listOf(ScanKey, SetupKey(pick = "A", pickName = "OS-1", offer = true)), stack(TopTab.MY_DEVICES))
-    }
-
-    @Test
-    fun `a setup request acts only while the My devices root is on top`() {
-        nav.select(TopTab.MY_DEVICES)
-        nav.finishSetup("A", "OS-1", known = false, auto = true)
-        // A second request sent as My devices fades out does not replace the open wizard.
-        nav.finishSetup("B", "OS-2", known = false, auto = true)
-        assertEquals(listOf(ScanKey, SetupKey(pick = "A", pickName = "OS-1", offer = true)), stack(TopTab.MY_DEVICES))
-        nav.pop()
-        show(TodayKey("C"))
-        nav.finishSetup("B", "OS-2", known = true)
-        assertEquals(listOf(ScanKey, TodayKey("C")), stack(TopTab.MY_DEVICES))
-        nav.select(TopTab.DISCOVER)
-        nav.finishSetup("B", "OS-2", known = false)
-        assertEquals(TopTab.DISCOVER, nav.tab)
-        assertEquals(listOf(ScanKey, TodayKey("C")), stack(TopTab.MY_DEVICES))
-    }
-
-    @Test
-    fun `add sensor opens the wizard full screen over the My devices root`() {
-        nav.select(TopTab.MY_DEVICES)
-        show(TodayKey("A"))
-        nav.select(TopTab.DISCOVER)
-        nav.openSetup(DiscoverKey)
-        assertEquals(TopTab.MY_DEVICES, nav.tab)
-        assertEquals(listOf(ScanKey, SetupKey()), stack(TopTab.MY_DEVICES))
         assertFalse(nav.showsBottomBar)
         nav.pop()
         assertTrue(nav.showsBottomBar)
+    }
+
+    @Test
+    fun `the wizard opens only while the My devices root is on top`() {
+        nav.openSetup(pick = "A")
+        assertEquals(TopTab.DISCOVER, nav.tab)
+        nav.select(TopTab.MY_DEVICES)
+        show(TodayKey("C"))
+        nav.openSetup(pick = "A")
+        assertEquals(listOf(ScanKey, TodayKey("C")), stack(TopTab.MY_DEVICES))
+    }
+
+    @Test
+    fun `add your sensor opens the list of sensors and no page over it`() {
+        nav.select(TopTab.MY_DEVICES)
+        show(TodayKey("A"))
+        nav.select(TopTab.DISCOVER)
+        nav.addSensor(DiscoverKey)
+        assertEquals(TopTab.MY_DEVICES, nav.tab)
+        assertEquals(listOf<Any>(ScanKey), stack(TopTab.MY_DEVICES))
+        assertTrue(nav.showsBottomBar)
+        // A late second tap closes no page that was opened meanwhile.
+        nav.openSetup(pick = "A")
+        nav.addSensor(DiscoverKey)
+        assertEquals(SetupKey(pick = "A"), nav.top)
     }
 
     @Test

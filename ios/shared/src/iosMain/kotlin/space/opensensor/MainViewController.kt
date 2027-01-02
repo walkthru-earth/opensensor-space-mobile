@@ -101,6 +101,6 @@ fun mainViewController(
         val filesActions = remember {
             DeviceFilesActions(linkFor, userSyncBluetooth, userSyncOneFile, cancelSync)
         }
-        AppRoot(devices, today, requestBluetooth, userOpen, userOpenLanOnly, linkFor, closeIdle, configLinks, filesActions, autoSync)
+        AppRoot(devices, today, requestBluetooth, userOpen, userOpenLanOnly, linkFor, closeIdle, disconnectSensor, configLinks, filesActions, autoSync)
     }
 }

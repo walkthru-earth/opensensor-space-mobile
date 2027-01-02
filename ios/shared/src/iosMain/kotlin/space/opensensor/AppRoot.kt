@@ -52,7 +52,6 @@ import space.opensensor.device.SensorNameController
 import space.opensensor.devices.DevicesAction
 import space.opensensor.devices.DevicesPlatform
 import space.opensensor.devices.MyDevicesScreen
-import space.opensensor.devices.SetupRequest
 import space.opensensor.devices.bluetoothAccessTexts
 import space.opensensor.discover.DiscoverController
 import space.opensensor.discover.DiscoverPorts
@@ -222,6 +221,7 @@ internal fun AppRoot(
     openLanOnly: (String) -> Unit,
     openDebugLink: (String) -> IosLink?,
     closeIdle: (String) -> Unit,
+    disconnectSensor: (String) -> Unit,
     configLinks: DeviceConfigLinks,
     filesActions: DeviceFilesActions,
     autoSync: AutoSyncSettings,
@@ -254,7 +254,7 @@ internal fun AppRoot(
                 hasSensor = devices::hasSensor,
                 entries = { nav ->
                     entry<DiscoverKey> {
-                        DiscoverEntry(devices = devices, level = level, units = units, onAddSensor = { nav.openSetup(DiscoverKey) }) { thing ->
+                        DiscoverEntry(devices = devices, level = level, units = units, onAddSensor = { nav.addSensor(DiscoverKey) }) { thing ->
                             val peripheral = devices.known.value.firstOrNull { it.thing == thing }?.peripheral
                             // Connects like a tap on My devices. The map asks for no permission for it.
                             if (peripheral != null && nav.openSensor(DiscoverKey, peripheral)) {
@@ -270,9 +270,8 @@ internal fun AppRoot(
                             requestBluetooth = requestBluetooth,
                             onFiles = { nav.open(ScanKey, FilesKey(PHONE_ARCHIVE)) },
                             onHistory = { nav.open(ScanKey, HistoryKey(PHONE_ARCHIVE)) },
-                            onAdd = { id, name -> nav.openSetup(ScanKey, pick = id, pickName = name) },
-                            onSetup = { nav.finishSetup(it.id, it.name, it.known, it.auto) },
-                            onSetupMany = { nav.openSetup(ScanKey) },
+                            onAdd = { id, name -> nav.openSetup(pick = id, pickName = name) },
+                            onSetup = { nav.openSetup(resume = it) },
                         ) { id, connect ->
                             val peripheral = when {
                                 IosKnown.isPeripheral(id) -> id
@@ -313,8 +312,8 @@ internal fun AppRoot(
                         }
                     }
                     entry<SetupKey> { key ->
-                        val pick = key.pick?.let { SetupCandidate(it, key.pickName, added = false) }
-                        SetupEntry(key.resume, pick, key.offer, devices, configLinks, requestBluetooth, openSensor, onClose = { nav.popIfTop { it == key } }) { id ->
+                        val pick = key.pick?.let { SetupCandidate(it, key.pickName) }
+                        SetupEntry(key.resume, pick, devices, configLinks, requestBluetooth, openSensor, disconnectSensor, onClose = { nav.popIfTop { it == key } }) { id ->
                             nav.finishSetupAt(key, id)
                         }
                     }
@@ -471,8 +470,7 @@ private fun MyDevicesEntry(
     onFiles: () -> Unit,
     onHistory: () -> Unit,
     onAdd: (id: String, name: String?) -> Unit,
-    onSetup: (SetupRequest) -> Unit,
-    onSetupMany: () -> Unit,
+    onSetup: (id: String) -> Unit,
     onOpen: (id: String, connect: Boolean) -> Unit,
 ) {
     val controller = viewModel { DevicesHolder(bridge) }.controller
@@ -485,7 +483,6 @@ private fun MyDevicesEntry(
         units = remember(units) { UnitFormatter(units) },
         bluetooth = access,
         platform = IosDevices,
-        setupOpens = controller.setupOpens,
         onOpenLocalNetworkSettings = openSettings,
         // Only a tap browses the local network, so iOS asks for access when the user scans.
         onScanTap = bridge::scanTapped,
@@ -493,11 +490,7 @@ private fun MyDevicesEntry(
             when (action) {
                 is DevicesAction.Open -> onOpen(action.id, action.connect)
                 is DevicesAction.Add -> onAdd(action.id, action.name)
-                is DevicesAction.FinishSetup -> {
-                    controller.onAction(action)
-                    onSetup(action.request)
-                }
-                DevicesAction.SetupMany -> onSetupMany()
+                is DevicesAction.FinishSetup -> onSetup(action.id)
                 // No else, so a new action fails to compile until the route handles it.
                 DevicesAction.CollectAll, DevicesAction.StartScan, DevicesAction.StopScan -> controller.onAction(action)
             }

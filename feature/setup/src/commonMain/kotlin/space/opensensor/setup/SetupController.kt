@@ -16,8 +16,8 @@ import space.opensensor.data.sync.SetupPlan
 import space.opensensor.model.StepId
 import space.opensensor.settings.DetailLevel
 
-/** One nearby sensor on Find. [added] rows are already known and start a re-run. */
-data class SetupCandidate(val id: String, val name: String?, val added: Boolean)
+/** The sensor of this run. [name] is the one of the row tapped on My devices, null when the phone resumes a known sensor. */
+data class SetupCandidate(val id: String, val name: String?)
 
 /** Where the link to the picked sensor is, as the platform sees it. */
 sealed interface SetupLink {
@@ -51,17 +51,14 @@ enum class SetupFailure { UPDATE_FIRMWARE, PAIRING, PAIRING_TIME, UNREACHABLE, B
  * Nothing here sends a frame, every step page and its ack go through `DeviceConfigController`.
  */
 interface SetupPort {
-    val nearby: Flow<List<SetupCandidate>>
-
-    fun startFind()
-
-    fun stopFind()
-
     /**
      * Opens the link to [id]. Pairing shows in the OS dialog. [name] is the one of the tapped row, which the phone may
      * save, and null when no row was tapped.
      */
     fun connect(id: String, name: String?)
+
+    /** Ends the connection that [connect] began for [id], with its pairing. A sensor that is ready by now stays. */
+    fun stop(id: String)
 
     fun link(id: String): Flow<SetupLink>
 
@@ -74,11 +71,11 @@ interface SetupPort {
 }
 
 /**
- * The wizard's page. [Find] lists nearby sensors and pairs the picked one. [Loading] waits for the
+ * The wizard's page. [Connect] pairs the sensor tapped on My devices. [Loading] waits for the
  * paired sensor's page 1, which the [SetupPlan] needs. [Step] is one step of that plan, [Done] the summary.
  */
 sealed interface SetupPage {
-    data object Find : SetupPage
+    data object Connect : SetupPage
 
     data object Loading : SetupPage
 
@@ -88,9 +85,7 @@ sealed interface SetupPage {
 }
 
 data class SetupUiState(
-    val page: SetupPage = SetupPage.Find,
-    val candidates: List<SetupCandidate> = emptyList(),
-    val finding: Boolean = false,
+    val page: SetupPage = SetupPage.Connect,
     val selected: SetupCandidate? = null,
     /** The name the phone keeps for [selected], as it is now. */
     val savedName: String? = null,
@@ -131,7 +126,7 @@ data class SetupUiState(
     val canAdvance: Boolean get() = when (val p = page) {
         is SetupPage.Step -> !saving && (p.id != StepId.NAME || nicknameValid) && step.let { it == null || (it.kind != PlanStepKind.UNSUPPORTED && (!it.required || it.satisfied)) }
         SetupPage.Done -> !saving
-        SetupPage.Find, SetupPage.Loading -> false
+        SetupPage.Connect, SetupPage.Loading -> false
     }
 
     /** A board step's template label in [language], null on a page that keeps its own title. */
@@ -151,9 +146,6 @@ data class SetupUiState(
 
     /** Display name on Done, `nickname ?: sensorName`. */
     val displayName: String? get() = nickname.trim().ifEmpty { null } ?: sensorName
-
-    /** Whether [candidate] is the sensor pairing now. Ids match ignoring case, as a scan may spell one in lower case. */
-    fun pairingWith(candidate: SetupCandidate): Boolean = pairing && selected?.id.equals(candidate.id, ignoreCase = true)
 }
 
 /** Every required step holds its fact, and the app can draw each of them. */
@@ -161,7 +153,7 @@ private val SetupPlan.requiredMet: Boolean get() = steps.none { it.required && (
 
 /**
  * Walks the [SetupPlan] of one sensor, the board template's steps merged with its page 1 record and the
- * app floors. Find pairs the picked sensor, then the wizard waits on Loading for the plan
+ * app floors. It first pairs the sensor tapped on My devices ([pick]), then the wizard waits on Loading for the plan
  * ([onPlan]) and opens the first step not done, or the first step when all are. A sensor that says itself
  * that it is set up, with another phone or an older app for example, shows no step
  * ([SetupUiState.alreadySetUp]), and its own page opens. Back goes one step but
@@ -177,86 +169,36 @@ private val SetupPlan.requiredMet: Boolean get() = steps.none { it.required && (
  * A resumed run ([resumeId]) reconnects silently and opens where the plan says. It shows the saved name and offers
  * the connection none, as one read earlier could replace a name that a scan saved since. With [goesOn] the run
  * before it already showed a step when the system ended the app, so this one goes on with the steps left, or
- * with Done, also when the board has what it needs by now. A [pick] is a new
- * sensor tapped outside Find, paired at once as if chosen there. Find lists it first while it pairs,
- * even before a scan hears it. With [offer] the pick is a sensor that asked for setup by itself
- * (#272). It is only listed first on Find, as pairing stays the owner's tap.
- *
- * [opened] tells the shared setup watch that the wizard ran for a sensor, when it opens on a resume
- * or an offer, whenever it pairs and again when it closes, so it does not open by itself again this
- * foreground session. The close counts too, as the session may have ended while the wizard showed.
- *
- * [shown] tells it that a wizard shows at all, with or without a sensor, when it opens and when it closes,
- * so none opens by itself after this one.
- *
- * [offerClosed] tells it that a run with [offer] closed without pairing the offered sensor, so the
- * wizard never opens by itself for that one again. Only [offer] counts, since a wizard the owner opened
- * by a tap was wanted. [added] tells it that a sensor paired, which takes it off that list.
+ * with Done, also when the board has what it needs by now. Without a sensor, as in a page saved by an older
+ * app, it closes at once.
  */
 class SetupController(
     private val scope: CoroutineScope,
     private val port: SetupPort,
     resumeId: String? = null,
     pick: SetupCandidate? = null,
-    offer: Boolean = false,
     private val goesOn: Boolean = false,
-    private val opened: (String) -> Unit = {},
-    private val offerClosed: (String) -> Unit = {},
-    private val added: (String) -> Unit = {},
-    private val shown: () -> Unit = {},
 ) {
     private val _state = MutableStateFlow(SetupUiState())
     val state: StateFlow<SetupUiState> = _state.asStateFlow()
     private var linkJob: Job? = null
-    private var nearbyJob: Job? = null
     private var nameJob: Job? = null
-    private val offered: SetupCandidate? = pick?.takeIf { offer }
-
-    /** The [offered] sensor paired in this run. Set before the nickname is read, so a close during that read does not dismiss it. */
-    private var offeredPaired = false
-
-    /** A [pick] is listed on Find even before a scan hears it, so its row shows while it pairs. */
-    private val picked: SetupCandidate? = pick
 
     init {
-        shown()
-        if (resumeId != null) {
-            val candidate = SetupCandidate(resumeId, name = null, added = true)
-            _state.update { it.copy(page = SetupPage.Loading, selected = candidate, paired = true) }
-            pair(candidate, silent = true)
-            scope.launch { port.nickname(resumeId)?.let { nickname -> _state.update { it.copy(nickname = nickname) } } }
-        } else {
-            offered?.let { opened(it.id) }
-            picked?.let { p -> _state.update { it.copy(candidates = listOf(p)) } }
-            nearbyJob = scope.launch { port.nearby.collect { list -> _state.update { it.copy(candidates = withPick(list)) } } }
-            if (pick != null && offered == null) pair(pick, silent = false)
+        when {
+            resumeId != null -> {
+                val candidate = SetupCandidate(resumeId, name = null)
+                _state.update { it.copy(page = SetupPage.Loading, selected = candidate, paired = true) }
+                pair(candidate, silent = true)
+                scope.launch { port.nickname(resumeId)?.let { nickname -> _state.update { it.copy(nickname = nickname) } } }
+            }
+            pick != null -> pair(pick, silent = false)
+            else -> finish()
         }
     }
 
-    /** The picked or offered sensor stays listed first until the scan on Find hears it too. */
-    private fun withPick(list: List<SetupCandidate>): List<SetupCandidate> {
-        val p = picked ?: return list
-        return if (list.any { it.id.equals(p.id, ignoreCase = true) }) list else listOf(p) + list
-    }
-
-    /** Starts the scan, after the platform granted Bluetooth from the Look for sensors tap. */
-    fun find() {
-        if (_state.value.page != SetupPage.Find) return
-        _state.update { it.copy(finding = true, failure = null) }
-        port.startFind()
-    }
-
-    /** Picks [candidate] on Find and pairs with it. Its own page opens when it is set up already. */
-    fun choose(candidate: SetupCandidate) {
-        val s = _state.value
-        if (s.page != SetupPage.Find || s.pairing) return
-        pair(candidate, silent = false)
-    }
-
     private fun pair(candidate: SetupCandidate, silent: Boolean) {
-        opened(candidate.id)
-        port.stopFind()
-        _state.update { it.copy(finding = false, selected = candidate, savedName = null, pairing = !silent, failure = null) }
+        _state.update { it.copy(selected = candidate, savedName = null, pairing = !silent, failure = null) }
         nameJob?.cancel()
         nameJob = scope.launch { port.savedName(candidate.id).collect { name -> _state.update { it.copy(savedName = name) } } }
         linkJob?.cancel()
@@ -284,8 +226,6 @@ class SetupController(
             return
         }
         if (_state.value.paired) return
-        if (candidate.id.equals(offered?.id, ignoreCase = true)) offeredPaired = true
-        added(candidate.id)
         val nickname = port.nickname(candidate.id).orEmpty()
         _state.update { it.copy(pairing = false, paired = true, page = SetupPage.Loading, nickname = nickname) }
     }
@@ -354,7 +294,7 @@ class SetupController(
                 if (acks(s, page).isEmpty()) return finish()
                 busy(page, forms) { acked(page, ack) }
             }
-            SetupPage.Find, SetupPage.Loading -> Unit
+            SetupPage.Connect, SetupPage.Loading -> Unit
         }
     }
 
@@ -383,7 +323,7 @@ class SetupController(
     private fun acks(s: SetupUiState, page: SetupPage): List<StepId> = when (page) {
         is SetupPage.Step -> listOf(page.id) + s.hidden
         SetupPage.Done -> s.hidden.filter { s.plan?.step(it)?.acked == false }
-        SetupPage.Find, SetupPage.Loading -> emptyList()
+        SetupPage.Connect, SetupPage.Loading -> emptyList()
     }
 
     /** Sets the bits of [from], and marks [SetupUiState.ackFailed] when the sensor did not confirm them while still on [from]. */
@@ -422,7 +362,7 @@ class SetupController(
         }
     }
 
-    /** One step back. On the first step, and on Find or Loading, it asks to close instead. On Done it closes. */
+    /** One step back. On the first step, and on Connect or Loading, it asks to close instead. On Done it closes. */
     fun back() {
         val s = _state.value
         when (val page = s.page) {
@@ -431,7 +371,7 @@ class SetupController(
                 val at = s.order.indexOf(page.id)
                 if (at <= 0) requestClose() else _state.update { it.copy(page = SetupPage.Step(s.order[at - 1]), ackFailed = false, notSaved = false) }
             }
-            SetupPage.Find, SetupPage.Loading -> requestClose()
+            SetupPage.Connect, SetupPage.Loading -> requestClose()
         }
     }
 
@@ -445,23 +385,19 @@ class SetupController(
         _state.update { it.copy(askClose = false) }
     }
 
-    /** Leaves the wizard. A paired sensor stays added. */
+    /** Leaves the wizard. A paired sensor stays added, and one that still pairs is let go, as it can be the wrong one. */
     fun finish() {
-        val s = _state.value
-        shown()
-        (s.selected ?: offered)?.let { opened(it.id) }
-        offered?.takeUnless { offeredPaired }?.let { offerClosed(it.id) }
-        port.stopFind()
         linkJob?.cancel()
-        nearbyJob?.cancel()
+        _state.value.let { s -> if (s.pairing && !s.paired) s.selected?.let { port.stop(it.id) } }
         nameJob?.cancel()
-        _state.update { it.copy(askClose = false, closed = true, finding = false) }
+        _state.update { it.copy(pairing = false, askClose = false, closed = true) }
     }
 
-    /** Back on Find after a failure. */
+    /** Connects the same sensor again after a failure. */
     fun retry() {
-        linkJob?.cancel()
-        _state.update { it.copy(failure = null, pairing = false, selected = if (it.paired) it.selected else null) }
+        val s = _state.value
+        if (s.page != SetupPage.Connect || s.failure == null) return
+        s.selected?.let { pair(it, silent = false) }
     }
 
     companion object {

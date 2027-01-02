@@ -29,7 +29,6 @@ import space.opensensor.data.DeviceMessage
 import space.opensensor.data.SensorName
 import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.history.LatestDay
-import space.opensensor.data.sync.DismissedSetups
 import space.opensensor.data.sync.ThingSetupWatch
 import space.opensensor.devices.ActiveLink
 import space.opensensor.devices.ArchiveGlance
@@ -234,8 +233,6 @@ class DevicesBridge internal constructor(
     private val startScan: () -> Unit,
     /** The user tapped Scan, which also browses the local network and may ask for access. */
     private val tapScan: () -> Unit,
-    /** The setup wizard's Find. Bluetooth only, so setup never browses or asks for local network. */
-    private val findScan: () -> Unit,
     private val stopScan: () -> Unit,
     private val forget: (peripheral: String, device: String?) -> Unit,
     private val collect: (id: String, wifiName: String?) -> Unit,
@@ -248,8 +245,6 @@ class DevicesBridge internal constructor(
     private val forgetSettings: suspend (id: String) -> Unit = {},
     /** What the person calls each sensor on this phone, by lowercase peripheral. */
     private val nicknames: Flow<Map<String, String>> = flowOf(emptyMap()),
-    /** The sensors whose setup wizard opened by itself and was closed. */
-    dismissedSetups: DismissedSetups? = null,
     /**
      * Outlives every screen, as Android's app scope does, so leaving Today never cancels a Forget.
      * The first read of the saved records runs here too.
@@ -331,18 +326,16 @@ class DevicesBridge internal constructor(
     internal var identityChecked: (peripheral: String, accepted: Boolean) -> Unit = { _, _ -> }
 
     /** Which sensors ask for setup this foreground session, as on Android (#272). */
-    internal val setup = ThingSetupWatch(dismissedSetups)
+    internal val setup = ThingSetupWatch()
 
-    /** The app left the foreground, so the wizard may open by itself again for a sensor heard next time that was not dismissed. */
+    /** The app left the foreground, so a sensor asks for setup only when it is heard again. */
     fun endSetupSession() = setup.endSession(now())
-
-    /** The setup wizard's Find looks for sensors over Bluetooth only, the same as Android. */
-    internal fun startFind() = findScan()
 
     /** The user tapped Scan on My devices. */
     internal fun scanTapped() = tapScan()
 
-    internal fun stopFind() = stopScan()
+    /** Ends the search before the wizard connects the sensor tapped on My devices. */
+    internal fun stopSearch() = stopScan()
 
     /**
      * Hears each Collect all change on the main thread, steps ended and steps planned, then (0, 0)

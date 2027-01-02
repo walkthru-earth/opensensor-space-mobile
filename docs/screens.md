@@ -19,9 +19,9 @@ flowchart LR
   Today <--> Device["DeviceKey"]
   Today -. Developer .-> Debug["DebugKey"]
   Files -. Detailed .-> Metrics["FileMetricsKey(thing, name)"]
-  Discover -. Add your sensor .-> Setup["SetupKey(resume, pick, offer)<br/>Add sensor wizard"]
+  Discover -. Add your sensor .-> Scan
   Discover -. Your sensors .-> Today
-  Scan -. a sensor asks for setup .-> Setup
+  Scan -. tap on a new sensor, or Finish setup .-> Setup["SetupKey(resume, pick)<br/>Add sensor wizard"]
   Setup --> Today
 ```
 
@@ -60,8 +60,12 @@ after an earlier tap on Scan. The web app opens on Discover, or on the page its 
   with their own back arrow.
 - A tap on an own sensor in the sheet of Discover opens its page over the My devices root (`openSensor`), so
   there is one page of a sensor and Back goes to My devices, then to the map.
-- "Add your sensor" on Discover opens the Add sensor wizard over the My devices root, so closing it
-  lands on My devices. A device screen that loses its session returns there too. Settings is reached only from the bottom bar.
+- There is one way to add a sensor. "Add your sensor" on the first card of Discover opens My devices, which searches at
+  once when it may, and says to tap Scan when a search ended and nothing is near. Without the permission or with Bluetooth off it shows one sentence and one button (`NearbyGuide`). A tap on a sensor
+  that this phone does not have opens the wizard, which connects to exactly that sensor. Its first page shows the name, the connecting
+  and the help for the code, and after a failure the reason and Try again. Closing it lands on My devices and ends a connection that
+  still pairs, as the tapped sensor can be the wrong one. The wizard never searches
+  and never opens by itself. A device screen that loses its session returns to My devices too. Settings is reached only from the bottom bar.
   After pairing the wizard waits for page 1. A sensor that says there that it is set up, with another phone or an
   older app for example, shows no step, its Station page takes the place of the wizard. Any other walks its `SetupPlan`
   ([sync-engine.md](sync-engine.md#thing-setup)), one page per step in the board template's order.
@@ -90,25 +94,19 @@ after an earlier tap on Scan. The web app opens on Discover, or on the page its 
   by then, or on the last page when none is left. Each opening of the wizard is a page of its own (`SetupKey.opening`), so one opened
   again while the last one fades out is not that closed one.
   After pairing, the close arrow and system back both ask
-  "Leave setup?" first. It says to tap Add your sensor again while the sensor still asks for setup, and that the other steps are in
-  Device settings once it does not. Old firmware fails on Find with the update message. A sensor under Nearby
-  on My devices that this phone has not added opens the wizard with it picked, so pairing and a missing setup
-  come first on both platforms. Find lists the picked sensor with its Pairing state before
-  the wizard's own scan hears it.
-- My devices opens the wizard by itself when exactly one sensor asks for setup (#272), at most once
-  per foreground session and never again for a sensor whose offer was closed. The shared `ThingSetupWatch` in `:core:sync` applies `ThingSetupPolicy` to
-  the advert flags of the foreground Bluetooth scan (bit 6) and to the last page 1 the phone read
-  from that sensor. Only the board says that it needs setup. Steps of its template that no phone marked as done never
-  ask, as a sensor set up before with an older app or another phone has none. No wizard opens by itself after one that
-  was shown in the same session, so going back from Add sensor never opens it again. One that opened by itself and was
-  not used does not come back when Android starts the app again. The automatic open lands on Find with the sensor
-  offered at the top, and nothing connects until the user taps it. Leaving that wizard without adding the sensor, also with Open sensor
-  after another one was added, dismisses it, also after the app was left or restarted. A wizard opened by a tap dismisses nothing when it closes. The dismissed sensor stays in the list, where
-  the row keeps a compact "Finish setup" chip (added) or a "needs setup" tag (not added). A tap on
-  "Finish setup" resumes an added sensor at its first step not done. A tap on a dismissed sensor, or Look for sensors, still adds it,
-  and that takes it off the list of dismissed ones. When two or more sensors ask, My devices shows
-  one "N sensors need setup" chip that opens Find. The wizard opens by itself only when exactly one of them was not dismissed. Leaving the
-  foreground ends the session (Android `MainActivity.onStop`, iOS `sceneDidEnterBackground`). The
+  "Leave setup?" first. It says to tap Finish setup on My devices while the sensor still asks for setup, and that the other
+  steps are in Device settings once it does not. Old firmware fails on the first page with the update message.
+- My devices has one row for each sensor. Those of this phone come first, then the ones nearby that are not added, then sensors that are
+  only on the Wi-Fi. `StandingOrder` keeps each row where it first stood while the page is open, new ones join at the end. The row of a
+  sensor of this phone has one line for its state (`StatusLine`), which says the running sync, the link, "near now" or when it was last
+  seen, and keeps its height through all of these. Only a sentence that asks for something, such as a failure or a code to type, takes
+  more lines. A new sensor below the screen is named in a button beside Scan, "1 new sensor", and a tap scrolls to it. A sensor that is not added says *new* when it asks for setup and *set up
+  already* when its advert says that it does not, and nothing when its advert has no flags.
+- A sensor that asks for setup opens nothing by itself (#272). Its row keeps a compact "Finish setup" chip (added), which resumes at the
+  first step not done, or the tag *new* (not added). The shared `ThingSetupWatch` in `:core:sync` applies `ThingSetupPolicy` to
+  the advert flags of the foreground Bluetooth scan (bit 6) and to the last page 1 the phone read from that sensor. Only the board says
+  that it needs setup. Steps of its template that no phone marked as done never ask, as a sensor set up before with an older app or
+  another phone has none. Leaving the foreground ends the session (Android `MainActivity.onStop`, iOS `sceneDidEnterBackground`). The
   watch only reads, so it sends nothing to the sensor.
 - Each thing action has one home. Today holds Smart Sync, its Stop, Reconnect or Disconnect in the
   header, Forget in the header menu, and Debug at Developer. Files holds the archive list and Sync all. Device holds the sensor
@@ -162,7 +160,7 @@ Detailed and Developer on both.
 
 | Screen | Simple | Detailed adds | Developer adds |
 | --- | --- | --- | --- |
-| Devices (Scan) | Name, paired and known tags, signal bars, archive line (mood for a banded metric, primary metric, day, synced ago), peacock guide when nothing is nearby (`NearbyGuide`, which tells a missing Bluetooth permission and a radio that is off apart, each with its button, from a search that found nothing), connect and privacy notes behind the top bar info button | Coverage percent and file count on the archive line | MAC address, RSSI dBm, thing prefix |
+| Devices (Scan) | Name, paired and known tags, signal bars, archive line (mood for a banded metric, primary metric, day, synced ago), peacock guide when nothing is nearby (`NearbyGuide`, which tells a missing Bluetooth permission and a radio that is off apart, each with its button, from a search that found nothing, and is one quiet line when only sensors of this phone are near), connect and privacy notes behind the top bar info button | Coverage percent and file count on the archive line | MAC address, RSSI dBm, thing prefix |
 | Connection banner | Connected, Connecting, Setting up the link, pairing repair message | Failure reason | Service discovery, MTU, LAN authentication steps, reconnect reason and attempt count |
 | Today | Hero by the family of the Thing (the peacock expression, number, mood pill, advice and snapshot note in its info sheet on air boards, the first primary reading, unit and scale step name on other things), today so far, temperature and humidity on ambient boards, Smart Sync, the sensor's notice line. The sensor clock is set automatically and not shown | Readings since midnight, placed and unplaced counts, Finalize, PM10 and PM1, particles, every other measured column no card shows (CO2, PM4), board and battery with its state, storage (problem counters only when not zero) with Finalize, device card | Thing in the top bar, sample number, CF=1 raw, raw counts, mV and USB mV, codec, partials, uptime, heap, dropped, errors and missed always, anchor generation, last sample instant on the read only Clock card, metrics left out and checks not run, schema, IDs, dictionary, max_read, payload |
 | Device | Device name and link in words and wake when nearby (Android), Auto-sync one line, Wi-Fi state, scan and join. The pairing card only when it needs attention (default PIN, pending restart). Wi-Fi sync stays on and its token renews by itself | Firmware and protocol, sensor sticker card, pairing mode and Restart, paired phones and Clear, Bluetooth reachability line, network name, passphrase state, IP address, phone installation record (Android). Cloud upload host fields and uploaded count | Display flag, RSSI, MAC, access point security and channel. Cloud upload error detail, plain HTTP and CA. The Sync over Wi-Fi card with its switch, server line, mDNS host, port, clients, discovered address, discovery errors, token held, Get token and Replace token. The Wi-Fi token line on Auto-sync and the no-token tag on My devices. IDs, endpoint, settings read age |

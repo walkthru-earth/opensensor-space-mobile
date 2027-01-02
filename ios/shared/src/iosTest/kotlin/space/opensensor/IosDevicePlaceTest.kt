@@ -24,7 +24,6 @@ import space.opensensor.data.protocol.FrameCodec
 import space.opensensor.data.protocol.Opcode
 import space.opensensor.data.sync.GpsSights
 import space.opensensor.data.sync.GpsState
-import space.opensensor.data.sync.SetupNeed
 import space.opensensor.data.sync.SetupSighting
 import space.opensensor.data.sync.ThingPlace
 import space.opensensor.data.sync.ThingPlaces
@@ -83,7 +82,7 @@ class IosDevicePlaceTest {
             connectionStarted(address)
             check(receiveInfo("""{"proto":3,"dev":"aabbccddeeff"}"""))
         }
-        devices = DevicesBridge(state, emptyFlow(), NoRecords(), { 0L }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> })
+        devices = DevicesBridge(state, emptyFlow(), NoRecords(), { 0L }, {}, {}, {}, { _, _ -> }, { _, _ -> })
         check(devices.sensorOpened(address, "Kitchen", thing, "aabbccddeeff").accepted)
         val links = DeviceConfigLinks(
             openConfigLink = { link },
@@ -155,7 +154,7 @@ class IosDevicePlaceTest {
             link.reply(Frame.Config(0, page("", "fixed")))
             runCurrent()
             unset.await()
-            assertEquals(listOf(SetupNeed(address, opened = false)), devices.setup.needs(nothingSeen).first(), "a fixed page without a cell needs setup")
+            assertEquals(listOf(address), devices.setup.needs(nothingSeen).first(), "a fixed page without a cell needs setup")
 
             val done = async { source.readLocation() }
             runCurrent()

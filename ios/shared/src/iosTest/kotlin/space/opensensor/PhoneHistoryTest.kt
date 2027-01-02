@@ -51,7 +51,7 @@ class PhoneHistoryTest {
         listOf("st-old", "st-new", "st-other").forEachIndexed { i, thing ->
             index.put(ArchiveRecord(thing, "a.parquet", 1, 1, "s", 1, "d", indexedAtEpochMs = 1, purpose = "telemetry", utcRows = 1, firstUtcNs = i + 1L, lastUtcNs = i + 1L))
         }
-        val devices = DevicesBridge(CompanionState(), emptyFlow(), Saved(listOf(kitchen)), { 5 }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> })
+        val devices = DevicesBridge(CompanionState(), emptyFlow(), Saved(listOf(kitchen)), { 5 }, {}, {}, {}, { _, _ -> }, { _, _ -> })
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             val controller = historyController(address, devices, scope, HistorySeriesReader(store, index, database.tiers, gate = database.gate), database.tiers, index, CellTrackReader(store, index, Dispatchers.Default, database.gate))

@@ -443,7 +443,7 @@ class DeviceFacadeTest {
         h.until { h.repo.plan.value != null && !h.repo.busy.value }
         assertTrue("connecting reads no page 1 for setup", needs.first().isEmpty())
         h.repo.readLocation()
-        assertEquals(listOf(ADDRESS), needs.first().map { it.id })
+        assertEquals(listOf(ADDRESS), needs.first())
         val plan = SetupPlan.of(SetupPlan.manifestOf(h.repo.info.value, emptyList()), null)
         h.repo.writeLocation(
             ConfigPatch.build {
