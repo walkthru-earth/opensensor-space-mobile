@@ -593,6 +593,23 @@ the privacy rules above. Uploads are
 signed and go hourly to an ingest endpoint the publisher owns, which checks each signature against
 the device's registered public key and keeps raw rows private until the hourly run aggregates them.
 
+**Stations of the network, only the reader.** `PublicStations` in `:core:publicfeed` reads one file,
+`stations.json`, which the [registry](https://github.com/walkthru-earth/opensensor-registry) is to write once a day beside its
+`catalog.json` in the public store. No screen uses it and no app builds one, so nothing is requested. The file is not there yet.
+
+```json
+{"version": 1, "generated": "2027-01-02T09:39:00Z", "license": "CC-BY-4.0", "stations": [
+  {"id": "<Thing UUID>", "name": "Roof", "entry": true, "cell": "8828308281fffff", "seen": "2027-01-02T09:30:00Z",
+   "column": "pm25_ug_m3", "value": 13.7, "from": "2027-01-02T09:15:00Z", "to": "2027-01-02T09:30:00Z"}]}
+```
+
+- Only stations set to Fixed with a known cell are in it. `cell` is resolution 8 and there is no other place in the file.
+- `name` counts only with `entry` true, once a maintainer accepted the station. Without it the app uses a neutral name.
+- `seen` is the end of the last file. `value` is the mean of `column` over the newest file, and all four are left out when that file
+  did not pass the checks. The values are as old as the daily run, so a screen always says their time.
+- The phone reads at most 1 MB, about 4,400 stations, at most once an hour and with `If-None-Match`. The last good copy answers without
+  internet and for a file that is broken, too large or of another version. With no file there, the copy on the phone goes too.
+
 ### Cloud upload from the board
 
 The board, not the phone, uploads its own files (firmware
