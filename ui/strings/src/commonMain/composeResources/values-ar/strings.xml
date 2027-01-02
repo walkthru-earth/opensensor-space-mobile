@@ -169,12 +169,12 @@
     <string name="perm_camera_settings_title">الكاميرا مقفولة للتطبيق ده</string>
     <string name="perm_camera_settings_body">شغّل الكاميرا لتطبيق opensensor.space من الإعدادات عشان قراءة الباركود اللي على الملصق. ممكن كمان كتابته.</string>
     <plurals name="msg_finalized">
-        <item quantity="zero">%1$d قراءة اكتملت. %2$d ملفات على الكارت.</item>
-        <item quantity="one">قراءة واحدة (%1$d) اكتملت. %2$d ملفات على الكارت.</item>
-        <item quantity="two">قراءتين (%1$d) اكتملوا. %2$d ملفات على الكارت.</item>
-        <item quantity="few">%1$d قراءات اكتملت. %2$d ملفات على الكارت.</item>
-        <item quantity="many">%1$d قراءة اكتملت. %2$d ملفات على الكارت.</item>
-        <item quantity="other">%1$d قراءة اكتملت. %2$d ملفات على الكارت.</item>
+        <item quantity="zero">إنهاء %1$d قراءة نجح. %2$d ملفات على الكارت.</item>
+        <item quantity="one">إنهاء قراءة واحدة (%1$d) نجح. %2$d ملفات على الكارت.</item>
+        <item quantity="two">إنهاء قراءتين (%1$d) نجح. %2$d ملفات على الكارت.</item>
+        <item quantity="few">إنهاء %1$d قراءات نجح. %2$d ملفات على الكارت.</item>
+        <item quantity="many">إنهاء %1$d قراءة نجح. %2$d ملفات على الكارت.</item>
+        <item quantity="other">إنهاء %1$d قراءة نجح. %2$d ملفات على الكارت.</item>
     </plurals>
     <plurals name="msg_reconnect_failed">
         <item quantity="zero">الاتصال ما رجعش بعد %1$d محاولة. اضغط «إعادة الاتصال» لما الحساس يرجع.</item>
@@ -211,7 +211,7 @@
     <string name="msg_config_rejected_sensor">الحساس رفض بيانات حساس الجسيمات. مفيش حاجة اتغيرت.</string>
     <string name="msg_config_rejected_site">الحساس رفض تفاصيل المكان. مفيش حاجة اتغيرت.</string>
     <string name="msg_config_rejected_wifi">الحساس رفض إعدادات Wi-Fi. مفيش حاجة اتغيرت.</string>
-    <string name="msg_failed_flush">القراءات ما اكتملتش. ممكن المحاولة تاني.</string>
+    <string name="msg_failed_flush">إنهاء القراءات ما نجحش. ممكن المحاولة تاني.</string>
     <string name="msg_failed_get_config">إعدادات الحساس ما اتقرتش. ممكن المحاولة تاني.</string>
     <string name="msg_failed_reboot">إعادة تشغيل الحساس ما نجحتش. ممكن المحاولة تاني.</string>
     <string name="msg_failed_rotate_token">رمز الوصول ما اتغيرش. ممكن المحاولة تاني.</string>
@@ -241,7 +241,7 @@
     <string name="msg_pin_saved">رمز PIN اتحفظ</string>
     <string name="msg_rebooting">الحساس بيعيد التشغيل. جاري الاتصال تاني…</string>
     <string name="msg_reconnecting">الاتصال اتقطع. جاري الاتصال تاني، المحاولة %1$d من %2$d…</string>
-    <string name="msg_rejected_flush">الحساس رفض يكمّل قراءاته.</string>
+    <string name="msg_rejected_flush">الحساس رفض إنهاء القراءات المستنية.</string>
     <string name="msg_rejected_get_config">الحساس رفض يشارك إعداداته.</string>
     <string name="msg_rejected_reboot">الحساس رفض إعادة التشغيل.</string>
     <string name="msg_rejected_rotate_token">الحساس رفض تغيير رمز الوصول.</string>
@@ -264,7 +264,7 @@
     <string name="msg_sync_end_wifi_access">المزامنة وقفت. لازم اتصال بالبلوتوث مرة واحدة، وبعدين المزامنة تاني.</string>
     <string name="msg_thing_changed">الحساس اتعمله إعادة ضبط. السجل القديم محفوظ.</string>
     <string name="msg_token_needs_ble">رمز الوصول بييجي عن طريق البلوتوث بس. لازم الاتصال تاني بالبلوتوث الأول.</string>
-    <string name="msg_token_rotated_fetch">رمز الوصول اتغير. «جلب رمز الوصول» بيحفظ الجديد.</string>
+    <string name="msg_token_rotated_fetch">رمز الوصول اتغير. «جلب رمز الوصول لشبكة Wi-Fi» بيحفظ الجديد.</string>
     <string name="msg_token_rotated_lan">رمز الوصول اتغير. جلسة Wi-Fi دي بتخلص. لازم الاتصال تاني بالبلوتوث عشان الرمز الجديد.</string>
     <string name="msg_token_rotated_stored">رمز الوصول اتغير والجديد اتحفظ على الموبايل ده.</string>
     <string name="msg_wifi_off">Wi-Fi مقفول</string>

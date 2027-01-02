@@ -239,7 +239,7 @@
     <string name="msg_sync_end_wifi_access">Sync stopped. Connect over Bluetooth once, then sync again.</string>
     <string name="msg_thing_changed">The sensor was reset. Earlier history is kept.</string>
     <string name="msg_token_needs_ble">The token comes over Bluetooth only. Reconnect over Bluetooth first.</string>
-    <string name="msg_token_rotated_fetch">Token changed. Use Fetch token to store the new one.</string>
+    <string name="msg_token_rotated_fetch">Token changed. Use Get Wi-Fi token to store the new one.</string>
     <string name="msg_token_rotated_lan">Token changed. This Wi-Fi session ends. Reconnect over Bluetooth to get the new token.</string>
     <string name="msg_token_rotated_stored">Token changed and the new one stored on this phone.</string>
     <string name="msg_wifi_off">Wi-Fi off</string>

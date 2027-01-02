@@ -263,6 +263,6 @@ class PeekFontScaleTest {
     private companion object {
         const val PEEK = "peek"
         const val TITLE = "title"
-        val ARABIC_TITLE = listOf("PM2.5 خام  µg/m³", "متوسط  آخر يوم", "أدنى 12.3  أعلى 145.6")
+        val ARABIC_TITLE = listOf("PM2.5 خام  µg/m³", "متوسط  آخر يوم", "أقل 12.3  أعلى 145.6")
     }
 }
