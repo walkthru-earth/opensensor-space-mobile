@@ -27,6 +27,7 @@ kotlin {
             implementation(libs.kotlinx.datetime)
         }
         // Robolectric lays out the code blocks in Arabic.
+        getByName("androidHostTest").kotlin.srcDir(rootProject.file("tools/ui-test/android"))
         getByName("androidHostTest").dependencies {
             implementation(libs.androidx.activity.compose)
             implementation(libs.robolectric)

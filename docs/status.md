@@ -231,6 +231,11 @@ of a commit is the proof for that commit.
     settings had read its page 1. After Android ended the app behind the page that had opened by itself, My devices came back first, and the
     page opened again only because the board still asked.
     Not checked are pairing a board that another phone had set up, an end of the app in the middle of a setup, a rotation and an iPhone.
+24. OnePlus 7 Pro, 2027-01-02, Android 16, text at 100 percent, a debug build with an application id of its own, no Bluetooth permission and the
+    demo sensor. It was the change that brought `FloatingActionSlot`, on `ea889392`.
+    **Before.** In a build of an earlier day the keyboard hid the whole Description field of Device settings.
+    **After.** The PIN field at the end of that page moved up and ended at 2063 px, where the keyboard began. On Files, Sync all stood alone over the list.
+    Not checked are large text, Arabic, the keyboard in setup and on Debug, and an iPhone. Tests on a computer cover the first three for Android.
 
 ## Web app
 

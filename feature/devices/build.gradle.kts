@@ -24,7 +24,8 @@ kotlin {
             implementation(project(":ui:strings"))
             implementation(libs.jetbrains.lifecycle.runtime.compose)
         }
-        // Robolectric lays out a station card in Arabic.
+        // Robolectric lays out a station card in Arabic and the whole page on small phones.
+        getByName("androidHostTest").kotlin.srcDir(rootProject.file("tools/ui-test/android"))
         getByName("androidHostTest").dependencies {
             implementation(libs.androidx.activity.compose)
             implementation(libs.robolectric)

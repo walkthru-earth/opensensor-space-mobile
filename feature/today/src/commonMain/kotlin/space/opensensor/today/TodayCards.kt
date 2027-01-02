@@ -409,14 +409,18 @@ internal fun MetricHeroCard(
             }
             if (reading is NowReading.Reading && mood != null) {
                 Spacer(Modifier.height(16.dp))
-                // The mood and its comparison read as one element.
-                Row(
-                    Modifier.semantics(mergeDescendants = true) {},
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    MoodPill(mood)
-                    BodyText(mood.comparisonText(), style = MaterialTheme.typography.bodySmall, color = quiet, modifier = Modifier.weight(1f))
+                // The mood and its comparison read as one element, under each other where there is no room beside the mood.
+                val one = Modifier.semantics(mergeDescendants = true) {}
+                if (stacked) {
+                    Column(one, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        MoodPill(mood)
+                        BodyText(mood.comparisonText(), style = MaterialTheme.typography.bodySmall, color = quiet)
+                    }
+                } else {
+                    Row(one, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        MoodPill(mood)
+                        BodyText(mood.comparisonText(), style = MaterialTheme.typography.bodySmall, color = quiet, modifier = Modifier.weight(1f))
+                    }
                 }
                 Spacer(Modifier.height(12.dp))
                 BodyText(stringResource(heroLineRes(mood, level)), style = MaterialTheme.typography.bodyLarge)

@@ -45,6 +45,7 @@ kotlin {
             kotlin.srcDir(rootProject.file("core/history/src/legacyFooterFixtures/kotlin"))
         }
         // Robolectric lays out Android's own dialogs, which differ from the iOS ones.
+        getByName("androidHostTest").kotlin.srcDir(rootProject.file("tools/ui-test/android"))
         getByName("androidHostTest").dependencies {
             implementation(libs.robolectric)
         }
