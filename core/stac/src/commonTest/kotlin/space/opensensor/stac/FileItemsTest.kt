@@ -10,6 +10,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
+import space.opensensor.data.history.OpenSensorFooter
 import space.opensensor.data.history.OpenSensorFooter.Mobility
 import space.opensensor.data.history.parquet.ByteArrayReader
 import space.opensensor.data.protocol.Sha256
@@ -95,7 +96,7 @@ class FileItemsTest {
         assertEquals("0.01", properties["anon:size"]!!.jsonPrimitive.content, "the profile's constant")
         assertEquals(FileItems.FIXED_WARNING, properties["anon:warning"]!!.jsonPrimitive.content)
         assertEquals("10", properties["opensensor:sample_interval_s"]!!.jsonPrimitive.content, "a whole number of seconds")
-        assertEquals(FileItems.EXTENSIONS, item["stac_extensions"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(FileItems.extensions("0.2.0"), item["stac_extensions"]!!.jsonArray.map { it.jsonPrimitive.content })
         val links = item["links"]!!.jsonArray.map { it.jsonObject["rel"]!!.jsonPrimitive.content }
         assertEquals(listOf("root", "parent", "collection"), links, "the profile's order")
         assertEquals("../catalog.json", item["links"]!!.jsonArray[1].jsonObject["href"]!!.jsonPrimitive.content)
@@ -107,6 +108,46 @@ class FileItemsTest {
         assertEquals(bytes.size.toLong(), data["file:size"]!!.jsonPrimitive.long)
         val sha = Sha256().apply { update(bytes, 0, bytes.size) }.digest().toHex()
         assertEquals("1220$sha", data["file:checksum"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun theItemFollowsTheVersionAndThePlacementOfItsOwnFooter() {
+        fun item(footer: OpenSensorFooter): JsonObject {
+            val built = FileItems.build(FILE_NAME, ByteArrayReader(deviceFile(rowsIn(OSU_CELL))), footer, coreS3Template, PUBLISHED_RES, h3)
+            return Json.parseToJsonElement((built as FileItemResult.Item).json).jsonObject
+        }
+        fun urls(item: JsonObject) = item["stac_extensions"]!!.jsonArray.map { it.jsonPrimitive.content }
+        val old = footer(Mobility.FIXED)
+        val base = "https://walkthru-earth.github.io/stac-opensensor"
+        assertEquals(listOf("$base/v0.2.0/schema.json", "$base/v0.2.0/profile.json"), urls(item(old)).takeLast(2))
+        assertFalse("opensensor:placement" in item(old)["properties"]!!.jsonObject)
+        val new = old.copy(version = "0.2.1")
+        for ((placement, word) in listOf(OpenSensorFooter.Placement.INDOOR to "indoor", OpenSensorFooter.Placement.OUTDOOR to "outdoor")) {
+            val placed = item(new.copy(placement = placement))
+            assertEquals(listOf("$base/v0.2.1/schema.json", "$base/v0.2.1/profile.json"), urls(placed).takeLast(2))
+            val properties = placed["properties"]!!.jsonObject
+            assertEquals(word, properties["opensensor:placement"]!!.jsonPrimitive.content)
+            val keys = properties.keys.toList()
+            assertEquals(keys.indexOf("opensensor:mobility") + 1, keys.indexOf("opensensor:placement"), "right after the mobility")
+        }
+        // Without an answer, and for a moving Thing whatever its footer holds, the property is left out.
+        assertFalse("opensensor:placement" in item(new)["properties"]!!.jsonObject)
+        val moving = footer(Mobility.MOVING).copy(version = "0.2.1", placement = OpenSensorFooter.Placement.INDOOR)
+        assertFalse("opensensor:placement" in item(moving)["properties"]!!.jsonObject)
+        assertEquals("$base/v0.2.1/profile.json", urls(item(moving)).last())
+    }
+
+    @Test
+    fun aFooterWithoutAVersionGetsNoItem() {
+        val built = FileItems.build(
+            FILE_NAME,
+            ByteArrayReader(deviceFile(rowsIn(OSU_CELL))),
+            footer(Mobility.FIXED).copy(version = null),
+            coreS3Template,
+            PUBLISHED_RES,
+            h3,
+        )
+        assertEquals(FileItemResult.NoVersion, built)
     }
 
     @Test
@@ -230,7 +271,7 @@ class FileItemsTest {
         assertEquals("0.01", properties["anon:size"]!!.jsonPrimitive.content)
         assertEquals(FileItems.MOVING_WARNING, properties["anon:warning"]!!.jsonPrimitive.content)
         val extensions = item["stac_extensions"]!!.jsonArray.map { it.jsonPrimitive.content }
-        assertEquals(FileItems.EXTENSIONS - FileItems.GRID_EXTENSION, extensions, "a moving Thing has no grid:code, so no Grid")
+        assertEquals(FileItems.extensions("0.2.0") - FileItems.GRID_EXTENSION, extensions, "a moving Thing has no grid:code, so no Grid")
 
         val geometry = item["geometry"]!!.jsonObject
         val union = h3.cellsToMultiPolygon(listOf(a, b).sortedBy(H3Index::toHex))

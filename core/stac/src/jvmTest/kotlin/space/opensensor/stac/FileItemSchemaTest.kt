@@ -46,7 +46,7 @@ class FileItemSchemaTest {
     private val coreSchema: Schema = registry.getSchema(SchemaLocation.of(CORE_ITEM))
 
     /** The bundled schema of each STAC extension the writer can list, by its URL. */
-    private val extensionSchemas: Map<String, Schema> = FileItems.EXTENSIONS
+    private val extensionSchemas: Map<String, Schema> = FileItems.extensions("0.2.0")
         .filter { it.startsWith(STAC_EXTENSIONS) }
         .associateWith { registry.getSchema(SchemaLocation.of(it)) }
 

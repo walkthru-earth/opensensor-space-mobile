@@ -14,7 +14,7 @@ import tools.jackson.databind.ObjectMapper
 import tools.jackson.databind.node.ObjectNode
 
 /**
- * The stac-opensensor v0.2.0 `footer.json` schema, copied byte for byte from the commit
+ * The stac-opensensor v0.2.1 `footer.json` schema, copied byte for byte from the commit
  * the README there names into `src/commonTest/fixtures/stac-opensensor`, run over
  * the profile's footer fixtures. [OpenSensorFooter] must refuse what the schema refuses for a missing
  * member or another version, and read every footer the schema accepts.
@@ -84,6 +84,21 @@ class FooterSchemaTest {
             val footer = fixture(FOOTERS.first()).put("version", version)
             assertTrue(version, errors(footer).isNotEmpty())
             assertNull(version, parse(footer))
+        }
+    }
+
+    /** Version 0.2.0 has no placement and a moving Thing none. The schema refuses such a footer, the reader drops the answer. */
+    @Test
+    fun aPlacementIsReadOnlyWhereTheSchemaAllowsIt() {
+        val crowpanel = FOOTERS.last()
+        assertEquals(OpenSensorFooter.Placement.INDOOR, parse(fixture(crowpanel))?.placement)
+        val old = fixture(crowpanel).put("version", "0.2.0")
+        val moving = fixture(crowpanel).apply { (required("thing") as ObjectNode).put("mobility", "moving") }
+        for (footer in listOf(old, moving)) {
+            assertTrue(errors(footer).isNotEmpty())
+            val parsed = parse(footer)
+            assertNotNull(parsed)
+            assertNull(parsed!!.placement)
         }
     }
 

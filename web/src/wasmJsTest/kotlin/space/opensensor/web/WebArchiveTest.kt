@@ -756,7 +756,7 @@ private fun fileOf(address: String, name: String): Promise<JsAny> =
 private fun oldVersionOf(address: String, name: String): Promise<JsAny> = js(
     """fetch(address).then((answer) => answer.arrayBuffer()).then((bytes) => {
         const text = new TextDecoder("latin1").decode(bytes);
-        const current = '"version":"0.2.0"';
+        const current = '"version":"0.2.1"';
         const at = text.indexOf(current);
         if (at < 0 || text.indexOf(current, at + 1) >= 0) throw new Error("not one footer version in " + address);
         new Uint8Array(bytes).set(new TextEncoder().encode('"version":"0.1.0"'), at);

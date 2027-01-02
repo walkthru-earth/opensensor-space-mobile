@@ -57,7 +57,8 @@ sealed interface CollectionPreview {
         /**
          * The members of a Collection the owner config does not decide. The board takes them from its
          * template (`keywords`, `instruments`, the sample interval, the columns, the scales and the
-         * primary column), from its upload ledger (`updated`, `extent`) or both.
+         * primary column), from its upload ledger (`updated`, `extent`) or both, and the placement from
+         * the footer of its newest file.
          */
         val LEFT_OUT: Set<String> = setOf(
             "keywords",
@@ -65,6 +66,7 @@ sealed interface CollectionPreview {
             "updated",
             "extent",
             "opensensor:sample_interval_s",
+            FileItems.PLACEMENT,
             ThingCollections.PRIMARY,
             ThingCollections.SCALES,
             "item_assets",
@@ -88,6 +90,7 @@ sealed interface CollectionPreview {
             val footer = checkNotNull(
                 CollectionFooter.of(
                     OpenSensorFooter(
+                        version = STAND_IN_VERSION,
                         templateSha256 = STAND_IN_SHA256,
                         templateHref = STAND_IN_HREF,
                         thingId = id ?: STAND_IN_THING,
@@ -136,6 +139,12 @@ sealed interface CollectionPreview {
         private val PRETTY = Json { prettyPrint = true }
 
         private val THING_UUID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+        /**
+         * The version in the schema and profile URLs of a preview. The newest file decides it, which the
+         * card does not hold, and the rest of a preview is the same in every 0.2 version.
+         */
+        private const val STAND_IN_VERSION = "0.2.0"
         private const val STAND_IN_THING = "00000000-0000-4000-8000-000000000000"
         private const val STAND_IN_SHA256 = "0000000000000000000000000000000000000000000000000000000000000000"
         private const val STAND_IN_HREF = "https://stand-in.invalid/template.json"

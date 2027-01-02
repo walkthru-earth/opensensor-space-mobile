@@ -106,11 +106,48 @@ class PublishGateTest {
         val bytes = deviceFile(cell)
         val item = Json.parseToJsonElement(boardItem(bytes, cell).json).jsonObject
         val next = "https://walkthru-earth.github.io/stac-opensensor/v0.1.0/profile.json"
-        val extensions = item["stac_extensions"]!!.jsonArray.map { if (it.jsonPrimitive.content == FileItems.OPENSENSOR_PROFILE) JsonPrimitive(next) else it }
+        val extensions = item["stac_extensions"]!!.jsonArray.map { if (it.jsonPrimitive.content == FileItems.profileUrl("0.2.0")) JsonPrimitive(next) else it }
         val sidecar = JsonObject(item + ("stac_extensions" to JsonArray(extensions)))
         assertEquals(PublishCheck.UnknownProfileVersion(next), boardCheck(bytes, sidecar))
         // The version is checked before the parent link, so an unknown parent does not hide it.
         assertEquals(PublishCheck.UnknownProfileVersion(next), boardCheck(bytes, withParent(sidecar, "../../catalog.json")))
+    }
+
+    /** The Item of a file names the version of its own footer, and where its Thing stands. Written out here, not built. */
+    @Test
+    fun aSidecarOfAnyVersion02IsClearedWhenItFollowsItsOwnFooter() {
+        val cell = platformH3Grid().latLngToCell(5.6018, -0.1881, 8)
+        val bytes = deviceFile(cell)
+        val old = boardItem(bytes, cell).json
+        fun sidecar(version: String, placement: String?): JsonObject {
+            val answer = placement?.let { ",\"opensensor:placement\":\"$it\"" }.orEmpty()
+            val mobility = "\"opensensor:mobility\":\"fixed\""
+            return Json.parseToJsonElement(old.replace("/v0.2.0/", "/v$version/").replace(mobility, mobility + answer)).jsonObject
+        }
+        val indoor = footer(thing).copy(version = "0.2.1", placement = OpenSensorFooter.Placement.INDOOR)
+        for ((footer, sidecar) in listOf(
+            indoor to sidecar("0.2.1", "indoor"),
+            indoor.copy(placement = OpenSensorFooter.Placement.OUTDOOR) to sidecar("0.2.1", "outdoor"),
+            indoor.copy(placement = null) to sidecar("0.2.1", null),
+            indoor.copy(version = "0.2.4") to sidecar("0.2.4", "indoor"),
+            footer(thing) to sidecar("0.2.0", null),
+        )) {
+            assertIs<PublishCheck.Cleared>(boardCheck(bytes, sidecar, footer = footer), "$footer")
+        }
+        // Another version than its own file is not cleared, in both directions.
+        val base = "https://walkthru-earth.github.io/stac-opensensor"
+        assertEquals(PublishCheck.UnknownProfileVersion("$base/v0.2.0/schema.json"), boardCheck(bytes, sidecar("0.2.0", "indoor"), footer = indoor))
+        assertEquals(PublishCheck.UnknownProfileVersion("$base/v0.2.1/schema.json"), boardCheck(bytes, sidecar("0.2.1", null)))
+        // An answer the file does not give, or a missing one, is a difference.
+        val at = "$.properties.opensensor:placement"
+        assertEquals(PublishCheck.SidecarDiffers(at), boardCheck(bytes, sidecar("0.2.1", "outdoor"), footer = indoor))
+        for (differs in listOf(
+            boardCheck(bytes, sidecar("0.2.1", null), footer = indoor),
+            boardCheck(bytes, sidecar("0.2.1", "indoor"), footer = indoor.copy(placement = null)),
+            boardCheck(bytes, sidecar("0.2.0", "indoor")),
+        )) {
+            assertIs<PublishCheck.SidecarDiffers>(differs)
+        }
     }
 
     /** The app parses no footer of an older version, so such a file states no Thing and is refused. */
@@ -280,6 +317,7 @@ class PublishGateTest {
     private val template = checkNotNull(BundledCatalog.template("66a8ddb5c75809db24018273705fbe1a53899818fcebce878d7846e235c80fa6"))
 
     private fun footer(thing: String) = OpenSensorFooter(
+        version = "0.2.0",
         sampleIntervalMs = 10_000,
         thingId = thing,
         mobility = OpenSensorFooter.Mobility.FIXED,

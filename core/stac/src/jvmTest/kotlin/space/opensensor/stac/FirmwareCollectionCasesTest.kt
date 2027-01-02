@@ -107,6 +107,7 @@ class FirmwareCollectionCasesTest {
         val footer = assertNotNull(
             CollectionFooter.of(
                 OpenSensorFooter(
+                    version = "0.2.0",
                     thingId = case.text("thing"),
                     mobility = assertNotNull(OpenSensorFooter.Mobility.of(case.text("mobility")), name),
                     templateHref = case.text("template_href"),

@@ -349,14 +349,38 @@ class ThingCollectionsTest {
     }
 
     @Test
+    fun theCollectionFollowsTheVersionAndThePlacementOfItsNewestFile() {
+        val example = Example.CORES3
+        val parsed = assertNotNull(OpenSensorFooter.parse(example.footerJson().toString()))
+        fun collection(footer: OpenSensorFooter): JsonObject =
+            assertNotNull(ThingCollections.build(example.template(), assertNotNull(CollectionFooter.of(footer)), owner(), example.ledger()))
+        fun urls(collection: JsonObject) = collection["stac_extensions"]!!.jsonArray.map { it.jsonPrimitive.content }.takeLast(2)
+        val base = "https://walkthru-earth.github.io/stac-opensensor"
+        val old = collection(parsed.copy(version = "0.2.0", placement = null))
+        assertEquals(listOf("$base/v0.2.0/schema.json", "$base/v0.2.0/profile.json"), urls(old))
+        assertFalse("opensensor:placement" in old)
+        val fixed = parsed.copy(version = "0.2.1", placement = OpenSensorFooter.Placement.INDOOR)
+        val new = collection(fixed)
+        assertEquals(listOf("$base/v0.2.1/schema.json", "$base/v0.2.1/profile.json"), urls(new))
+        assertEquals("indoor", new["opensensor:placement"]!!.jsonPrimitive.content)
+        val keys = new.keys.toList()
+        assertEquals(keys.indexOf("opensensor:mobility") + 1, keys.indexOf("opensensor:placement"), "right after the mobility")
+        assertEquals("outdoor", collection(fixed.copy(placement = OpenSensorFooter.Placement.OUTDOOR))["opensensor:placement"]!!.jsonPrimitive.content)
+        assertFalse("opensensor:placement" in collection(fixed.copy(placement = null)))
+        assertFalse("opensensor:placement" in collection(fixed.copy(mobility = OpenSensorFooter.Mobility.MOVING)))
+        // A footer built without a version, which no parsed one is, gives no Collection.
+        assertNull(CollectionFooter.of(fixed.copy(version = null)))
+    }
+
+    @Test
     fun contactsAddTheContactsExtensionBeforePortolan() {
         val contact = buildJsonObject { put("name", "Osu school") }
         val collection = build(owner().copy(contacts = JsonArray(listOf(contact))))
         val extensions = collection["stac_extensions"]!!.jsonArray.map { it.jsonPrimitive.content }
-        assertEquals(ThingCollections.EXTENSIONS, extensions)
+        assertEquals(ThingCollections.extensions(Example.CORES3.footer().version), extensions)
         assertEquals(JsonArray(listOf(contact)), collection["contacts"])
         val none = build(owner())
-        assertEquals(ThingCollections.EXTENSIONS - ThingCollections.CONTACTS_EXTENSION, none["stac_extensions"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(ThingCollections.extensions(Example.CORES3.footer().version) - ThingCollections.CONTACTS_EXTENSION, none["stac_extensions"]!!.jsonArray.map { it.jsonPrimitive.content })
         assertFalse("contacts" in none)
     }
 
@@ -644,7 +668,7 @@ class ThingCollectionsTest {
             assertEquals(FirmwareStorageCases.parse(case.schemes), collection["storage:schemes"], case.name)
             val extensions = collection["stac_extensions"]!!.jsonArray.map { it.jsonPrimitive.content }
             // The Storage extension follows the Partition extension, and only with a scheme.
-            val expected = ThingCollections.EXTENSIONS.filter {
+            val expected = ThingCollections.extensions(Example.CORES3.footer().version).filter {
                 it != ThingCollections.CONTACTS_EXTENSION && (it != CollectionStorage.EXTENSION || case.schemes != null)
             }
             assertEquals(expected, extensions, case.name)

@@ -66,16 +66,21 @@ enum class FooterFormat { CURRENT, OLDER, NEWER }
 
 /**
  * The fields the app reads from a file's `opensensor` footer, the one Parquet key-value entry of the
- * stac-opensensor v0.2.0 footer contract (compact UTF-8 JSON, in the style of GeoParquet `geo`). The
+ * stac-opensensor v0.2 footer contract (compact UTF-8 JSON, in the style of GeoParquet `geo`). The
  * standard GeoParquet `geo` key may sit beside it and is not read here. No other footer key is read.
  * A file older than firmware decision 0008 has no `clock`, `sensors` or `health`, so it has no footer here.
  * A footer is trusted only when its `version` is 0.2 with any patch and it has every member
  * `footer.json` requires ([REQUIRED]). Members it does not require, and fields not named here, are
- * ignored. So a parsed footer always has [dictionarySha256], [templateSha256], [thingId], [mobility]
+ * ignored. So a parsed footer always has [version], [dictionarySha256], [templateSha256], [thingId], [mobility]
  * and [purpose]. The app never writes this key. A derived day file carries [AppDay] instead,
  * and [AppDay.asFooter] is the one footer without a thing.
  */
 data class OpenSensorFooter(
+    /**
+     * `version`, 0.2 with any patch. Always set on a parsed footer. The File Item of the file and the
+     * Collection whose newest file it is list the stac-opensensor schema and profile of this version.
+     */
+    val version: String? = null,
     /** `acquisition.sample_interval_ms`, null when not positive, so the template default applies. */
     val sampleIntervalMs: Long? = null,
     /** `dictionary.sha256`, the firmware dictionary digest. Always set on a parsed footer. */
@@ -94,6 +99,12 @@ data class OpenSensorFooter(
     val thingId: String? = null,
     /** `thing.mobility`. Always set on a parsed footer. */
     val mobility: Mobility? = null,
+    /**
+     * `thing.placement`, where a fixed Thing stands. Null when the owner has not answered, for a moving
+     * Thing, for version 0.2.0, which has no such member, and for a value that is no [Placement]. None of
+     * these drops the rest of the footer.
+     */
+    val placement: Placement? = null,
     /** `file.purpose`, `telemetry` for thing data. Always set on a parsed footer. */
     val purpose: String? = null,
     /**
@@ -132,6 +143,10 @@ data class OpenSensorFooter(
         private const val ACQUISITION = "acquisition"
         private const val THING = "thing"
         private const val MOBILITY = "mobility"
+        private const val PLACEMENT = "placement"
+
+        /** The one version of 0.2 without `thing.placement`. */
+        private const val WITHOUT_PLACEMENT = "0.2.0"
         private const val FILE = "file"
         private const val ID = "id"
         private const val PURPOSE = "purpose"
@@ -152,7 +167,7 @@ data class OpenSensorFooter(
         private const val SERIAL = "serial"
 
         /**
-         * Every member stac-opensensor v0.2.0 `footer.json` requires below the top level, object by
+         * Every member stac-opensensor v0.2 `footer.json` requires below the top level, object by
          * object. `sensors` is a list and is checked on its own. Each object must be a JSON object, and a footer without one of these members, or with
          * JSON null in its place, is not trusted. The top level `version` is checked on its own.
          *
@@ -216,7 +231,9 @@ data class OpenSensorFooter(
                 for (field in fields) if (parent[field] == null || parent[field] is JsonNull) throw Malformed()
             }
             val sensors = root[SENSORS] as? JsonArray ?: throw Malformed()
+            val mobility = Mobility.of(text(root.member(THING, MOBILITY) ?: throw Malformed())) ?: throw Malformed()
             OpenSensorFooter(
+                version = version,
                 sampleIntervalMs = root.member(ACQUISITION, SAMPLE_INTERVAL_MS)?.let { ms ->
                     if (ms.isString) throw Malformed()
                     ms.longOrNull ?: throw Malformed()
@@ -229,7 +246,10 @@ data class OpenSensorFooter(
                     ?.content
                     ?.takeIf { it.isNotEmpty() },
                 thingId = text(root.member(THING, ID) ?: throw Malformed()),
-                mobility = Mobility.of(text(root.member(THING, MOBILITY) ?: throw Malformed())) ?: throw Malformed(),
+                mobility = mobility,
+                placement = ((root[THING] as? JsonObject)?.get(PLACEMENT) as? JsonPrimitive)
+                    ?.takeIf { it.isString && mobility == Mobility.FIXED && version != WITHOUT_PLACEMENT }
+                    ?.let { Placement.of(it.content) },
                 purpose = text(root.member(FILE, PURPOSE) ?: throw Malformed()),
                 // A window of the wrong kind or value is treated like one outside the set. The rest of
                 // the footer survives, so History keeps its digests and the File Item reports the window.
@@ -290,6 +310,17 @@ data class OpenSensorFooter(
 
         companion object {
             fun of(value: String): Mobility? = entries.firstOrNull { it.wire == value }
+        }
+    }
+
+    /** `thing.placement`, whether a fixed Thing stands indoors or outdoors. */
+    enum class Placement(val wire: String) {
+        INDOOR("indoor"),
+        OUTDOOR("outdoor"),
+        ;
+
+        companion object {
+            fun of(value: String): Placement? = entries.firstOrNull { it.wire == value }
         }
     }
 
