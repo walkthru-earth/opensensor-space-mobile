@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -103,6 +104,15 @@ import space.opensensor.units.UnitFormatter
 import space.opensensor.units.decimal
 import space.opensensor.strings.resources.Res as SharedRes
 
+/** What the person calls the sensor with its [own] name small below it, or the own name alone. */
+@Composable
+private fun SensorNames(nickname: String?, own: String?, style: TextStyle) {
+    Column {
+        Text(nickname ?: own ?: stringResource(Res.string.scan_unnamed), style = style)
+        if (nickname != null && own != null && own != nickname) Text(own, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 /** A link open now, its phase and, while a sync runs, the file count. */
 @Composable
 internal fun ActiveRow(link: ActiveLink, onClick: () -> Unit) {
@@ -112,7 +122,7 @@ internal fun ActiveRow(link: ActiveLink, onClick: () -> Unit) {
             .clickable(role = Role.Button, onClick = onClick)
             .padding(vertical = 8.dp),
     ) {
-        Text(link.name ?: stringResource(Res.string.scan_unnamed), style = MaterialTheme.typography.titleMedium)
+        SensorNames(link.nickname, link.name, MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
         PhaseLine(link.phase)
         if (link.listing || link.counting) {
@@ -161,7 +171,7 @@ internal fun NearbyRow(row: DeviceRow, level: DetailLevel, onClick: () -> Unit, 
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(row.shownName ?: stringResource(Res.string.scan_unnamed), style = MaterialTheme.typography.titleLarge)
+                SensorNames(row.nickname, row.ownName, MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(2.dp))
                 // Tags wrap to a new line at large text instead of squeezing each other.
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
@@ -192,7 +202,7 @@ internal fun KnownRow(row: DeviceRow, level: DetailLevel, onClick: () -> Unit, o
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                    Text(row.shownName ?: stringResource(Res.string.scan_unnamed), style = MaterialTheme.typography.titleMedium)
+                    SensorNames(row.nickname, row.ownName, MaterialTheme.typography.titleMedium)
                     row.wifi?.let { Tag(wifiTagText(it, level)) }
                 }
                 if (row.failed) PhaseLine(LinkPhase.FAILED, row.failure)

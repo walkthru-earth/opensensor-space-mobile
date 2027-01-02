@@ -17,10 +17,7 @@
     <string name="setup_fail_pairing">لم يكتمل الاقتران. حاول مجددًا.</string>
     <string name="setup_fail_unreachable">تعذّر الوصول إلى المستشعر. اقترب منه.</string>
     <string name="setup_fail_bluetooth">يلزم البلوتوث للعثور على المستشعرات.</string>
-    <string name="setup_name_title">الاسم</string>
     <string name="setup_name_label">اسم مستعار</string>
-    <string name="setup_name_info">يبقى على هذا الهاتف. اتركه فارغًا لاستخدام اسم المستشعر.</string>
-    <string name="setup_name_too_long">حتى 32 حرفًا.</string>
     <string name="setup_location_needed">احفظ موقعًا للمتابعة</string>
     <string name="setup_wifi_title">Wi-Fi</string>
     <string name="setup_waiting">جارٍ الاتصال بالمستشعر</string>

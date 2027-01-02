@@ -41,6 +41,7 @@ fun FilesRoute(
     val device by viewModel.deviceFiles.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val level = state.detailLevel
+    val sensor by viewModel.sensor.collectAsStateWithLifecycle()
 
     // The sync runs under a dataSync foreground service whose notification needs POST_NOTIFICATIONS
     // on API 33+. Ask once, right before the first sync. Whatever the answer, the sync starts. A
@@ -58,6 +59,7 @@ fun FilesRoute(
         onBack = onBack,
         device = device,
         progress = viewModel.syncProgress,
+        sensor = sensor,
         onDeviceAction = { action ->
             when (action) {
                 DeviceFilesAction.Refresh -> viewModel.refresh()

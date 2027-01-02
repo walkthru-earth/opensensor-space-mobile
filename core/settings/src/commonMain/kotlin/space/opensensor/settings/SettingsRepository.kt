@@ -68,6 +68,9 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         }.toMap()
     }.distinctUntilChanged()
 
+    /** The nickname of sensor [id], null while it has none. */
+    fun nickname(id: String): Flow<String?> = nicknames.map { it.nicknameOf(id) }.distinctUntilChanged()
+
     /**
      * Stores the nickname of sensor [id], or removes it when [nickname] is blank. The caller checks
      * the length. It is never put in a frame, a patch or a log.
@@ -114,6 +117,12 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         }
     }
 }
+
+/** The nickname of sensor [id] in [SettingsRepository.nicknames], whatever the case of the id. */
+fun Map<String, String>.nicknameOf(id: String): String? = this[id.lowercase()]
+
+/** The longest nickname, in characters. */
+const val NICKNAME_MAX: Int = 32
 
 /** How many refused files the person confirmed at the target with the commit count [gen], page 8 `gen`. */
 data class RefusedConfirmed(val count: Long = 0, val gen: Long? = null) {

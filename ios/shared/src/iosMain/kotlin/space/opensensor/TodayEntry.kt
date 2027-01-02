@@ -47,6 +47,7 @@ private class TodayHolder(today: CompanionToday, devices: DevicesBridge, address
         ),
         detailLevel = settings.detailLevel,
         nowCast = pm25NowCast(info, IosArchive.reader::observeHourlyDay),
+        nickname = settings.nickname(address),
     )
 }
 

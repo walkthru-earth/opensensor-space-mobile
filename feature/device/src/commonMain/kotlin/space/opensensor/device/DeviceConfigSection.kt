@@ -530,7 +530,8 @@ suspend fun deviceConfigNoticeText(notice: DeviceConfigNotice): String = when (n
  * [lanAccess] reflects the platform's local network permission, [onPlatformAction] gets the two
  * actions the controller leaves to the platform. [lead] is the platform's first card, the iOS
  * Auto-sync switch. Reconnect sits in the top bar, the thing header of this page. With
- * [bluetooth] both reconnect taps ask for Bluetooth first, see [ReconnectTaps].
+ * [bluetooth] both reconnect taps ask for Bluetooth first, see [ReconnectTaps]. [naming] is the name card, which comes first and
+ * needs no link.
  */
 @Composable
 fun DeviceConfigScreen(
@@ -544,8 +545,10 @@ fun DeviceConfigScreen(
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     lead: (@Composable () -> Unit)? = null,
     bluetooth: RuntimeAccess? = null,
+    naming: SensorNameController? = null,
 ) {
     val state by controller.state.collectAsState()
+    val called = naming?.state?.collectAsState()?.value
     val taps = ReconnectTaps(bluetooth, controller::reconnect, controller::reconnectOverBluetooth)
     DeviceConfigEffects(controller, snackbar, taps::overBluetooth)
     val onAction: (DeviceConfigAction) -> Unit = { action ->
@@ -567,7 +570,7 @@ fun DeviceConfigScreen(
                 title = { Text(stringResource(SharedRes.string.device_screen_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.headingSemantics()) },
                 // The pipe is a detail. Simple never names Bluetooth or Wi-Fi.
                 transport = state.snapshot.transport.takeIf { state.level.detailed },
-                subtitle = state.snapshot.name?.let { name -> { Text(name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
+                subtitle = (called?.saved ?: state.snapshot.name)?.let { name -> { Text(name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
                 actions = {
                     if (state.snapshot.thing.offersReconnect) {
                         TextButton(onClick = taps::reconnect) { Text(stringResource(SharedRes.string.action_reconnect)) }
@@ -588,6 +591,9 @@ fun DeviceConfigScreen(
         ) {
             if (!state.ready) {
                 item(key = "not_ready") { InfoNote(stringResource(Res.string.device_not_ready)) }
+            }
+            if (naming != null && called != null) {
+                item(key = "name") { SensorNameCard(called, state.snapshot.name, onEdit = naming::edit, onSave = naming::save) }
             }
             if (lead != null) item(key = "lead") { lead() }
             deviceSettingsItems(state, lanAccess, scan, canScan, onAction)

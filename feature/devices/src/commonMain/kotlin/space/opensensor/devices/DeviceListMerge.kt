@@ -1,5 +1,7 @@
 package space.opensensor.devices
 
+import space.opensensor.settings.nicknameOf
+
 /**
  * Merges the radios and the known store into one list. Pure, so both apps and the tests read the
  * same rules.
@@ -14,6 +16,7 @@ package space.opensensor.devices
  * - The archive glance is keyed by thing.
  * - Only a link that is open or opening is active. A [LinkPhase.FAILED] one is no link, so its sensor stays with the
  *   nearby or known ones and its row says that the connection failed. A failed sensor in neither list shows nowhere.
+ * - A row whose id has a name in `nicknames`, the settings of this phone, carries it ([DeviceRow.nickname]).
  * - A row whose id is in [setup] (lowercase) asks for setup, from the shared ThingSetupWatch.
  */
 object DeviceListMerge {
@@ -24,6 +27,7 @@ object DeviceListMerge {
         active: List<ActiveLink>,
         archive: Map<String, ArchiveGlance>,
         setup: Set<String> = emptySet(),
+        nicknames: Map<String, String> = emptyMap(),
     ): DeviceList {
         val knownById = known.associateBy { it.id }
         val failed = active.filter { it.phase == LinkPhase.FAILED }.associate { it.id.lowercase() to it.failure }
@@ -54,6 +58,7 @@ object DeviceListMerge {
                 wifiName = if (name == null) wifiName(k?.thing) else null,
                 failed = n.id.lowercase() in failed,
                 failure = failed[n.id.lowercase()],
+                nickname = nicknames.nicknameOf(n.id),
             )
         }
         val nearbyIds = nearbyRows.map { it.id }.toSet()
@@ -74,12 +79,13 @@ object DeviceListMerge {
                     wifiName = if (k.name == null) wifiName(k.thing) else null,
                     failed = k.id.lowercase() in failed,
                     failure = failed[k.id.lowercase()],
+                    nickname = nicknames.nicknameOf(k.id),
                 )
             }
         val knownThings = known.mapNotNull { it.thing }.toSet()
         val wifiOnly = wifi.filter { it.thing == null || it.thing !in knownThings }.distinctBy { it.name }.sortedBy { it.name }
         return DeviceList(
-            active = active.filter { it.phase != LinkPhase.FAILED }.distinctBy { it.id },
+            active = active.filter { it.phase != LinkPhase.FAILED }.distinctBy { it.id }.map { it.copy(nickname = nicknames.nicknameOf(it.id)) },
             nearby = nearbyRows,
             known = knownRows,
             wifiOnly = wifiOnly,

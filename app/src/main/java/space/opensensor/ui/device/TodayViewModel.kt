@@ -93,6 +93,7 @@ class TodayViewModel @AssistedInject constructor(
         source = source,
         detailLevel = settings.detailLevel,
         nowCast = pm25NowCast(repository.info, history::observeHourlyDay),
+        nickname = settings.nickname(deviceAddress),
     )
 
     /**

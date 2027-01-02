@@ -59,6 +59,7 @@ import space.opensensor.device.DeviceConfigNotice
 import space.opensensor.device.DeviceConfigSnapshot
 import space.opensensor.device.DeviceConfigSource
 import space.opensensor.device.RefusedConfirmations
+import space.opensensor.device.SensorNameController
 import space.opensensor.device.SensorRecord
 import space.opensensor.device.UploadLink
 import space.opensensor.device.boundUploadLink
@@ -252,6 +253,8 @@ class DeviceViewModel @AssistedInject constructor(
             .stateIn(viewModelScope, SharingStarted.Eagerly, DeviceConfigSnapshot(address = deviceAddress)),
     )
     val controller = DeviceConfigController(viewModelScope, configSource, settings.detailLevel, refusals = RefusedConfirmations(settings::refusedConfirmed, settings::setRefusedConfirmed), place = place.ports, receipts = place.receipts)
+
+    val naming = SensorNameController(viewModelScope, settings.nickname(deviceAddress)) { settings.setNickname(deviceAddress, it) }
 
     fun disconnect() = repository.disconnect()
 

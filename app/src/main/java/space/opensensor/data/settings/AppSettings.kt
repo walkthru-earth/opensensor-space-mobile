@@ -44,6 +44,13 @@ class AppSettings @Inject constructor(private val repository: SettingsRepository
     /** Developer only. The Debug destination, raw views. */
     val advancedMode: Flow<Boolean> = detailLevel.map { it.developer }
 
+    /** What the person calls each sensor, see [SettingsRepository.nicknames]. */
+    val nicknames: Flow<Map<String, String>> = repository.nicknames
+
+    fun nickname(address: String): Flow<String?> = repository.nickname(address)
+
+    suspend fun setNickname(address: String, nickname: String?) = repository.setNickname(address, nickname)
+
     /** How many refused files the person confirmed for a sensor, see `RefusedConfirmations` of `:feature:device`. */
     fun refusedConfirmed(address: String): Flow<RefusedConfirmed> = repository.refusedConfirmed(address)
 

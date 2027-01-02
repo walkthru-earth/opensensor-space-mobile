@@ -225,6 +225,10 @@ class FilesViewModel @AssistedInject constructor(
         holdDaily = { block -> quota.holding { block() } },
     )
 
+    /** What the page calls the sensor. */
+    val sensor: StateFlow<String?> = combine(repository.displayName, settings.nickname(deviceAddress)) { own, called -> called ?: own }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     val events: Flow<ScreenMessage> = repository.events.map(ScreenMessage::Device)
 
     private val fileChartOn = MutableStateFlow(false)

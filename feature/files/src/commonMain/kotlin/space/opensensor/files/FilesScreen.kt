@@ -75,9 +75,11 @@ import space.opensensor.designsystem.PeacockIcon
 import space.opensensor.designsystem.ScreenPadding
 import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.appLocale
+import space.opensensor.designsystem.drawnParts
 import space.opensensor.designsystem.headingSemantics
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.mono
+import space.opensensor.designsystem.readsPlain
 import space.opensensor.designsystem.rememberNowMillis
 import space.opensensor.designsystem.spokenList
 import space.opensensor.designsystem.touchTarget
@@ -207,6 +209,10 @@ fun FilesScreen(
     menuTail: MenuItems? = null,
     /** Live transfer bytes collected only by the progress card. Without it, [device] supplies the snapshot. */
     progress: StateFlow<SyncProgress>? = null,
+    /** What the page calls the one sensor whose files it lists. */
+    sensor: String? = null,
+    /** What to call each Thing in a list of several sensors, by Thing UUID. */
+    sensors: Map<String, String> = emptyMap(),
 ) {
     val state by controller.state.collectAsState()
     val presenter = rememberScreenPresenter(controller)
@@ -238,6 +244,8 @@ fun FilesScreen(
             FileGrouping.group(FilesController.archiveItems(state.shown), zone)
         }
     }
+    // One sensor alone needs no name on each day.
+    val whose = sensors.takeIf { it.size > 1 }.orEmpty()
     var menu by remember { mutableStateOf(false) }
 
     state.trackQuestion?.let { TrackDialog(it, controller::answerTrack) }
@@ -251,6 +259,7 @@ fun FilesScreen(
                 // The pipe is a detail. Simple never names Bluetooth or Wi-Fi.
                 transport = transport.takeIf { level.detailed },
                 subtitle = {
+                    sensor?.let { FitText(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     Text(
                         stringResource(Res.string.files_in_archive, state.shown.size, formatBytes(state.archivedBytes)),
                         style = MaterialTheme.typography.labelSmall,
@@ -419,7 +428,7 @@ fun FilesScreen(
                 if (listing.files.size == (plan?.unread?.size ?: 0)) item(key = "none") { Hint(stringResource(noFilesText(level.detailed, device?.savesRows == true))) }
             }
             groups.forEach { group ->
-                item(key = "g:" + group.key) { GroupHeader(group, level) }
+                item(key = "g:" + group.key) { GroupHeader(group, level, whose) }
                 items(group.entries, key = { it.key }) { item ->
                     val entry = item.entry
                     val record = if (listing != null) controller.archived(entry.name) else state.records.firstOrNull { it.thing == item.thing && it.name == entry.name }
@@ -466,7 +475,7 @@ private fun Hint(text: String) {
 private fun ago(epochMs: Long): String = rememberAgoFormatter()(rememberNowMillis() - epochMs)
 
 @Composable
-private fun GroupHeader(group: PartitionGroup, level: DetailLevel) {
+private fun GroupHeader(group: PartitionGroup, level: DetailLevel, whose: Map<String, String>) {
     Column(Modifier.padding(top = 8.dp)) {
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
             Text(groupTitle(group.title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(end = 12.dp).semantics { heading() })
@@ -475,6 +484,10 @@ private fun GroupHeader(group: PartitionGroup, level: DetailLevel) {
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        // A day is of one sensor. Files without a time can be of several.
+        group.entries.mapNotNull { whose[it.thing] }.distinct().forEach { name ->
+            drawnParts(name).let { BodyText(it, Modifier.readsPlain(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         if (level.developer) {
             groupDetail(group.detail)?.let {

@@ -1,6 +1,8 @@
 package space.opensensor
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import space.opensensor.archive.ArchiveIndex
@@ -12,6 +14,7 @@ import space.opensensor.data.history.MetricCatalog
 import space.opensensor.history.HistoryController
 import space.opensensor.history.SensorName
 import space.opensensor.history.archiveThings
+import space.opensensor.settings.nicknameOf
 
 /**
  * History over the same offline index the sync runner writes. A sensor entry offers only that sensor's
@@ -26,6 +29,7 @@ internal fun historyController(
     tiers: HistoryTiers,
     index: ArchiveIndex,
     tracks: CellTrackReader,
+    nicknames: Flow<Map<String, String>> = flowOf(emptyMap()),
 ): HistoryController {
     val wholePhone = address == PHONE_ARCHIVE
     val things = if (wholePhone) index.observeAll().map(::archiveThings) else devices.known.map { devices.thingsFor(address).asReversed() }
@@ -40,11 +44,13 @@ internal fun historyController(
         things = things,
         trackWindow = tracks::observeWindow,
         severalSensors = wholePhone,
-        sensorNames = if (wholePhone) devices.known.map(::sensorNames) else flowOf(emptyMap()),
+        sensorNames = if (wholePhone) combine(devices.known, nicknames, ::sensorNames) else flowOf(emptyMap()),
     )
 }
 
-/** The saved sensor of each Thing. A Thing that is current on one record is never earlier through another. */
-internal fun sensorNames(records: List<KnownRecord>): Map<String, SensorName> =
-    records.flatMap { r -> r.olderThings.map { it to SensorName(r.name, earlier = true) } }.toMap() +
-        records.filter { it.thing.isNotBlank() }.associate { it.thing to SensorName(it.name) }
+/** The saved sensor of each Thing, by what the person calls it, else by its own name. A Thing that is current on one record is never earlier through another. */
+internal fun sensorNames(records: List<KnownRecord>, nicknames: Map<String, String> = emptyMap()): Map<String, SensorName> {
+    fun name(r: KnownRecord) = nicknames.nicknameOf(r.peripheral) ?: r.name
+    return records.flatMap { r -> r.olderThings.map { it to SensorName(name(r), earlier = true) } }.toMap() +
+        records.filter { it.thing.isNotBlank() }.associate { it.thing to SensorName(name(it)) }
+}

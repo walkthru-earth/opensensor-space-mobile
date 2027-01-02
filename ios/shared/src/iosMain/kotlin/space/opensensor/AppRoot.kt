@@ -20,6 +20,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import platform.Foundation.NSBundle
@@ -45,6 +46,7 @@ import space.opensensor.device.DeviceConfigController
 import space.opensensor.device.DeviceConfigScreen
 import space.opensensor.device.LanAccess
 import space.opensensor.device.RefusedConfirmations
+import space.opensensor.device.SensorNameController
 import space.opensensor.devices.DevicesAction
 import space.opensensor.devices.DevicesPlatform
 import space.opensensor.devices.MyDevicesScreen
@@ -63,6 +65,8 @@ import space.opensensor.files.filesTitle
 import space.opensensor.history.HistoryScreen
 import space.opensensor.history.HistoryTopBar
 import space.opensensor.history.historyTitle
+import space.opensensor.history.observeBoards
+import space.opensensor.history.sensorLabels
 import space.opensensor.ios.resources.Res
 import space.opensensor.map.LocalMapNetwork
 import space.opensensor.net.UrlSessionRangeEngine
@@ -81,6 +85,7 @@ import space.opensensor.settings.SettingsRepository
 import space.opensensor.settings.SettingsScreen
 import space.opensensor.settings.ThemeChoice
 import space.opensensor.settings.iosSettingsRepository
+import space.opensensor.settings.nicknameOf
 import space.opensensor.setup.SetupCandidate
 import space.opensensor.shell.AppShell
 import space.opensensor.shell.DebugKey
@@ -134,7 +139,9 @@ private class DiscoverHolder(known: Flow<List<KnownRecord>>, linked: Flow<Set<St
         val ports = DiscoverPorts(
             publicSensors = settingsRepository.showPublicSensors,
             places = IosArchive.places,
-            knownNames = known.map { records -> records.filter { it.thing.isNotBlank() }.associate { it.thing to it.name } },
+            knownNames = combine(known, settingsRepository.nicknames) { records, called ->
+                records.filter { it.thing.isNotBlank() }.associate { it.thing to (called.nicknameOf(it.peripheral) ?: it.name) }
+            },
             linked = linked,
             tiers = IosArchive.tiers,
             uploaded = IosArchive.index.observeUploadedThings(),
@@ -186,6 +193,7 @@ private class DeviceSettingsHolder(address: String, devices: DevicesBridge, link
         place = HostedPlaceIos.ports,
         receipts = HostedPlaceIos.receipts,
     )
+    val naming = SensorNameController(viewModelScope, settingsRepository.nickname(address)) { settingsRepository.setNickname(address, it) }
 }
 
 /**
@@ -372,7 +380,8 @@ private fun DeviceSettingsEntry(
     requestBluetooth: () -> Unit,
     onBack: () -> Unit,
 ) {
-    val controller = viewModel(key = "device-settings-$address") { DeviceSettingsHolder(address, devices, links) }.controller
+    val holder = viewModel(key = "device-settings-$address") { DeviceSettingsHolder(address, devices, links) }
+    val controller = holder.controller
     val sticker = rememberIosStickerScan(links.scanSticker)
     val records by devices.known.collectAsState()
     val known = records.any { it.peripheral.equals(address, ignoreCase = true) }
@@ -392,6 +401,7 @@ private fun DeviceSettingsEntry(
         canScan = sticker.available,
         lead = if (known) ({ AutoSyncSwitch(autoSync, address) }) else null,
         bluetooth = bluetooth,
+        naming = holder.naming,
     )
 }
 
@@ -498,7 +508,15 @@ private fun DiscoverEntry(devices: DevicesBridge, level: DetailLevel, units: Uni
 
 /** Keeps the History of one entry, wired in [historyController]. */
 private class HistoryHolder(address: String, devices: DevicesBridge) : ViewModel() {
-    val controller = historyController(address, devices, viewModelScope, IosArchive.reader, IosArchive.tiers, IosArchive.index, IosArchive.tracks)
+    val controller = historyController(address, devices, viewModelScope, IosArchive.reader, IosArchive.tiers, IosArchive.index, IosArchive.tracks, settingsRepository.nicknames)
+}
+
+/** What a page calls the sensor at [address], null for the whole phone archive. */
+@Composable
+private fun sensorName(address: String, devices: DevicesBridge): String? {
+    if (address == PHONE_ARCHIVE) return null
+    val called by remember(address) { settingsRepository.nickname(address) }.collectAsState(null)
+    return called ?: devices.nameFor(address)
 }
 
 /** A separate key for the whole phone archive, reached from My devices. */
@@ -513,7 +531,7 @@ private fun HistoryEntry(address: String, devices: DevicesBridge, units: UnitSys
         controller = controller,
         units = remember(units) { UnitFormatter(units) },
         level = level,
-        topBar = { HistoryTopBar(onBack = onBack, transport = devices.transportFor(address).takeIf { level.detailed }) },
+        topBar = { HistoryTopBar(onBack = onBack, transport = devices.transportFor(address).takeIf { level.detailed }, sensor = sensorName(address, devices)) },
     )
 }
 
@@ -556,8 +574,12 @@ private fun FilesEntry(
     val device by holder.sensor?.state?.collectAsState() ?: remember { mutableStateOf(null) }
     val chrome by holder.sensor?.chrome?.collectAsState() ?: remember { mutableStateOf(null) }
     val status = chrome?.status
+    // Only the list of the whole phone has files of several sensors.
+    val sensors = if (address == PHONE_ARCHIVE) phoneSensors(devices) else emptyMap()
     FilesScreen(
         controller = holder.controller,
+        sensor = sensorName(address, devices),
+        sensors = sensors,
         level = level,
         onOpenFileMetrics = onOpenFileMetrics,
         onBack = onBack,
@@ -580,6 +602,14 @@ private fun FilesEntry(
             null
         },
     )
+}
+
+/** What to call each Thing of the phone archive, the same words as the chips of its History. */
+@Composable
+private fun phoneSensors(devices: DevicesBridge): Map<String, String> {
+    val boards by remember { observeBoards(IosArchive.index) }.collectAsState(emptyMap())
+    val names by remember(devices) { combine(devices.known, settingsRepository.nicknames, ::sensorNames) }.collectAsState(emptyMap())
+    return sensorLabels(boards.keys.toList(), boards, names)
 }
 
 /** The inspector of one archived file. It only reads the file. */

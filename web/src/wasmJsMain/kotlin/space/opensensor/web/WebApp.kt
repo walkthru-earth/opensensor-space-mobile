@@ -43,6 +43,7 @@ import space.opensensor.files.FileMetricsScreen
 import space.opensensor.files.FilesScreen
 import space.opensensor.history.HistoryScreen
 import space.opensensor.history.HistoryTopBar
+import space.opensensor.history.sensorLabels
 import space.opensensor.map.LocalMapNetwork
 import space.opensensor.settings.DetailLevel
 import space.opensensor.settings.PrivacyPolicy
@@ -136,7 +137,17 @@ internal fun WebApp(
                     }
                     entry<FilesKey> { key ->
                         val back = { nav.popIfTop { it is FilesKey } }
-                        WhenOpen(archive, back, deleting) { FilesScreen(archive.filesOfAll, choices.detailLevel, onOpenFileMetrics = { thing, name -> nav.open(key, FileMetricsKey(thing, name)) }, onBack = back) }
+                        WhenOpen(archive, back, deleting) {
+                            val here by remember(archive) { archive.index.here() }.collectAsState(null)
+                            val boards = here?.sensors.orEmpty().associate { it.thing to it.board }
+                            FilesScreen(
+                                archive.filesOfAll,
+                                choices.detailLevel,
+                                onOpenFileMetrics = { thing, name -> nav.open(key, FileMetricsKey(thing, name)) },
+                                onBack = back,
+                                sensors = sensorLabels(boards.keys.toList(), boards),
+                            )
+                        }
                     }
                     entry<FileMetricsKey> { key ->
                         val back = { nav.popIfTop { it is FileMetricsKey } }

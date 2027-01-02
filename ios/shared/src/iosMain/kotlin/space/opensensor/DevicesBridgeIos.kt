@@ -204,6 +204,7 @@ fun devicesBridge(
     forgetPlaces = IosArchive::forgetPlaces,
     thingGone = { HostedPlaceIos.receipts.forget(it) },
     forgetSettings = settingsRepository::forgetSensor,
+    nicknames = settingsRepository.nicknames,
     // Built once per process, so its scope and its file live as long as the app.
     dismissedSetups = iosDismissedSetupStore().let { DismissedSetups(it.ids, MainScope(), it::set) },
 )

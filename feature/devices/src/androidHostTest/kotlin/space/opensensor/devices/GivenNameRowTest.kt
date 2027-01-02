@@ -1,0 +1,68 @@
+package space.opensensor.devices
+
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.LayoutDirection
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import space.opensensor.designsystem.OpenSensorTheme
+import space.opensensor.settings.DetailLevel
+import java.time.Duration
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+
+/** A row says the name the person gave, with the name on the sensor itself below it. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "ar-rEG-w411dp-h2000dp-xxhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class GivenNameRowTest {
+    /** The test activity has Arabic words but not their direction, which the app sets from its manifest. */
+    @Composable
+    private fun ArabicPage(content: @Composable () -> Unit) =
+        OpenSensorTheme { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl, content = content) }
+
+    private fun root(view: View): RootForTest? =
+        view as? RootForTest ?: (view as? ViewGroup)?.let { group -> (0 until group.childCount).firstNotNullOfOrNull { root(group.getChildAt(it)) } }
+
+    /** The layout of every text of [content] on an Arabic phone. */
+    private fun layouts(content: @Composable () -> Unit): List<TextLayoutResult> {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        activity.setContent { ArabicPage { content() } }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+        val out = mutableListOf<TextLayoutResult>()
+        checkNotNull(root(activity.window.decorView)).semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
+            .forEach { it.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(out) }
+        return out
+    }
+
+    private val TextLayoutResult.text get() = layoutInput.text.text
+
+    private fun names(nickname: String?): List<String> {
+        val row = DeviceRow("AA:BB:CC:DD:EE:01", "OS-1a2b", null, rssi = null, bonded = true, known = true, wifi = null, lastSeenMs = null, archive = null, nickname = nickname)
+        return layouts { KnownRow(row, DetailLevel.SIMPLE, onClick = {}) }.filter { it.text == "OS-1a2b" || it.text == nickname }
+            .onEach { assertFalse(it.didOverflowHeight, it.text) }.map { it.text }
+    }
+
+    @Test
+    @Config(fontScale = 2f, qualifiers = "ar-rEG-w320dp-h2000dp-xxhdpi")
+    fun bothNamesFitASmallScreenWithTheLargestText() = assertEquals(listOf("غرفة النوم في الطابق الثاني", "OS-1a2b"), names("غرفة النوم في الطابق الثاني"))
+
+    @Test
+    fun aSensorWithoutAGivenNameSaysItsOwnOnce() = assertEquals(listOf("OS-1a2b"), names(null))
+}

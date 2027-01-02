@@ -72,6 +72,19 @@ class TodayControllerTest {
     }
 
     @Test
+    fun thePageIsCalledByTheNicknameAndElseByTheSensor() = runTest {
+        val source = FakeSource()
+        source.snapshot.update { it.copy(name = "OS-1a2b") }
+        val nickname = MutableStateFlow<String?>(null)
+        val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
+        val c = TodayController(scope, source, MutableStateFlow(DetailLevel.SIMPLE), nickname = nickname)
+        assertEquals("OS-1a2b", c.state.value.shownName)
+        nickname.value = "Bedroom"
+        assertEquals("Bedroom", c.state.value.shownName)
+        assertEquals("OS-1a2b", c.state.value.snapshot.name)
+    }
+
+    @Test
     fun flushIsSentOnlyAfterConfirm() = runTest {
         val source = FakeSource()
         val c = controller(source)

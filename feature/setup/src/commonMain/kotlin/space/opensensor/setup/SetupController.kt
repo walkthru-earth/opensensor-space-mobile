@@ -464,7 +464,7 @@ class SetupController(
     }
 
     companion object {
-        const val NICKNAME_MAX = 32
+        const val NICKNAME_MAX = space.opensensor.settings.NICKNAME_MAX
 
         /** Lan is never a wizard page. Mobility folds into Location when both are planned. Pairing and bonds show from Detailed. */
         internal fun shows(id: StepId, level: DetailLevel, hasLocation: Boolean = false): Boolean = when (id) {

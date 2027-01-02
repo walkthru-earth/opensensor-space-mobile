@@ -136,6 +136,7 @@
     <string name="config_problem_psk_short">كلمة المرور قصيرة جدًا. الحد الأدنى 8 بايت.</string>
     <string name="config_problem_psk_long">كلمة المرور طويلة جدًا. الحد الأقصى 63 بايت.</string>
     <string name="config_problem_line_break">لا يُسمح بفواصل الأسطر أو أحرف التحكم هنا.</string>
+    <string name="sensor_name_save">حفظ الاسم</string>
     <string name="device_back">رجوع</string>
     <string name="device_not_ready">اتصل بالمستشعر لقراءة إعداداته وتغييرها.</string>
     <string name="location_title">موقع الجهاز</string>
