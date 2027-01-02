@@ -118,6 +118,7 @@ class HostedPlaceControllerTest {
     private val allowed = MutableStateFlow(true)
     private val links = mutableListOf<String>()
     private var made = 0
+    private var now = NOW_S
 
     private fun source() = UploadSource().apply {
         snapshot.value = snapshot.value.copy(info = snapshot.value.info?.copy(thing = THING))
@@ -144,7 +145,7 @@ class HostedPlaceControllerTest {
             source,
             MutableStateFlow(level),
             templates = MutableStateFlow(emptyList()),
-            nowEpochS = { NOW_S },
+            nowEpochS = { now },
             time = testTimeSource,
             place = ports.takeIf { offers },
             receipts = ports.receipts,
@@ -173,8 +174,7 @@ class HostedPlaceControllerTest {
     }
 
     @Test
-    fun theSwitchInTheCodeIsOffAndThenNothingIsAskedOrShown() = runTest {
-        assertFalse(OFFERS_HOSTED_PLACE, "this goes on with the sentence of the privacy policy, in a pull request of its own")
+    fun withTheSwitchInTheCodeOffNothingIsAskedOrShown() = runTest {
         val c = app(source(), offers = false)
         c.showUpload(true)
         c.page(yes = false.also { links += "" })
@@ -207,13 +207,38 @@ class HostedPlaceControllerTest {
         assertTrue(target.on == true && target.holds(HostedPlace.PRODUCTION.draft(THING)))
         assertPrivate(c)
 
-        // The receipt stays until the first file is there.
-        assertEquals(1, tries.size)
+        // The receipt stays also after the first file, and the try is done then.
+        assertEquals(listOf(false), tries.values.map { it.endsWith(" done") })
         source.status = source.status.copy(state = UploadState.IDLE, lastOk = NOW_S)
         c.retryUploadRead()
         advanceTimeBy(1_000)
-        assertEquals(emptyMap(), tries)
+        assertEquals(listOf(true), tries.values.map { it.endsWith(" done") })
+        assertPrivate(c)
         assertEquals(1, desk.keyRequests)
+    }
+
+    /** Page 11 forgets the first file when the board starts again, and the receipt of the phone does not. */
+    @Test
+    fun aSensorThatSentAFileAndLostItsPlaceGetsNoButton() = runTest {
+        for (sent in listOf(true, false)) {
+            vault.texts.clear()
+            links.clear()
+            desk.aDayLater()
+            val source = source()
+            val c = opened(source)
+            c.page()
+            c.placeInFront(true)
+            advanceTimeBy(1_000)
+            if (sent) source.status = source.status.copy(state = UploadState.IDLE, lastOk = NOW_S)
+            c.retryUploadRead()
+            advanceTimeBy(1_000)
+            source.target = UploadTarget(on = false, complete = false, gen = 9, publicEndpoint = "")
+            source.status = source.status.copy(state = UploadState.OFF, lastOk = null, test = null)
+            desk.asked.clear()
+            val again = opened(source)
+            assertEquals(if (sent) PlaceStep.NEEDS_NEW_KEY else PlaceStep.PAGE, again.step)
+            assertEquals(emptyList(), desk.asked)
+        }
     }
 
     @Test
@@ -459,7 +484,7 @@ class HostedPlaceControllerTest {
         c.page()
         source.loseLink()
         advanceTimeBy(60_000)
-        assertEquals(HostedPlaceState(PlaceStep.PAGE, "0c13"), c.state.value.place.copy(open = false))
+        assertEquals(HostedPlaceState(PlaceStep.PAGE, "0c13", visitAt = NOW_S), c.place.copy(open = false))
         c.placeInFront(true)
         advanceTimeBy(5_000)
         source.snapshot.value = ready
@@ -714,9 +739,9 @@ class HostedPlaceControllerTest {
         assertEquals(PlaceStep.ON, c.step)
     }
 
-    /** `last_ok` from before, or a file that went to another place, keeps the receipt. */
+    /** `last_ok` from before, or a file that went to another place, is not the first file. */
     @Test
-    fun theReceiptGoesWithTheFirstFileAfterTheKeyOnly() = runTest {
+    fun theTryIsDoneWithTheFirstFileAfterTheKeyOnly() = runTest {
         for ((name, file) in mapOf<String, (UploadSource) -> Unit>(
             "a file" to { s -> s.status = s.status.copy(lastOk = NOW_S + 1) },
             "a test" to { s -> s.status = s.status.copy(test = UploadTest(UploadTestState.DONE, UploadTestResult.OK, at = NOW_S + 1)) },
@@ -730,35 +755,336 @@ class HostedPlaceControllerTest {
             assertEquals(PlaceStep.ON, c.step, name)
             c.retryUploadRead()
             advanceTimeBy(1_000)
-            assertEquals(1, tries.size, "$name was there before")
+            assertFalse(tries.values.single().endsWith(" done"), "$name was there before")
             val here = source.target
             file(source)
             source.commitFromAnotherLink("mine")
             c.retryUploadRead()
             advanceTimeBy(1_000)
-            assertEquals(1, tries.size, "$name went elsewhere")
+            assertFalse(tries.values.single().endsWith(" done"), "$name went elsewhere")
             source.target = here
             // The app was closed in between.
             opened(source)
             advanceTimeBy(1_000)
-            assertEquals(emptyMap(), tries, name)
+            assertTrue(tries.values.single().endsWith(" done"), name)
             desk.aDayLater()
+            vault.texts.clear()
         }
     }
 
-    @Test
-    fun aKeyThatHasEndedSaysSoAndGivesANewOneOnlyBeforeTheFirstFile() = runTest {
-        val source = source()
-        val first = opened(source)
-        first.page()
-        first.placeInFront(true)
+    /** The key of the board has ended. The board forgets that with the next commit. */
+    private fun UploadSource.keyEnds() {
+        status = status.copy(state = UploadState.STOPPED, err = UploadError.AUTH, code = "InvalidAccessKeyId")
+        afterWrite = { if (ConfigFields.UP_COMMIT in it) status = status.copy(state = UploadState.OFF, err = null, code = null) }
+    }
+
+    /** Opens the page at [now], comes back and ends with the key on the board. */
+    private fun TestScope.gets(c: DeviceConfigController) {
+        c.page()
+        c.placeInFront(true)
         advanceTimeBy(1_000)
-        source.status = source.status.copy(state = UploadState.STOPPED, err = UploadError.AUTH, code = "InvalidAccessKeyId")
-        assertEquals(PlaceStep.PAGE, opened(source).step, "the receipt is still good")
-        vault.texts.clear()
+        assertEquals(PlaceStep.ON, c.step)
+    }
+
+    private val DeviceConfigController.place get() = state.value.place
+
+    @Test
+    fun aKeyThatEndedAfterTheFirstFileOffersNothing() = runTest {
+        val source = source()
+        gets(opened(source))
+        source.keyEnds()
+        source.status = source.status.copy(lastOk = NOW_S)
+        opened(source)
+        advanceTimeBy(1_000)
         desk.asked.clear()
-        assertEquals(PlaceStep.ENDED, opened(source).step)
+        now += 3 * 86_400
+        val c = opened(source)
+        assertEquals(PlaceStep.ENDED, c.step)
+        c.openPlacePage(PlaceLanguage.ENGLISH) { links.add("again") }
+        assertFalse("again" in links)
         assertEquals(emptyList(), desk.asked)
+        vault.texts.clear()
+        assertEquals(PlaceStep.ENDED, opened(source).step, "a phone that did not set it up makes no receipt")
+        assertEquals(emptyMap(), tries)
+    }
+
+    @Test
+    fun aKeyThatEndedBeforeTheFirstFileBringsThePageADayAfterTheVisit() = runTest {
+        val source = source()
+        gets(opened(source))
+        source.keyEnds()
+        desk.asked.clear()
+        for (after in listOf(60L, 3_600L, 86_399L)) {
+            now = NOW_S + after
+            val c = opened(source)
+            assertEquals(PlaceStep.LATER, c.step, "$after")
+            assertEquals(NOW_S + 86_400, c.place.laterAt)
+            c.openPlacePage(PlaceLanguage.ENGLISH) { links.add("early") }
+            assertFalse("early" in links)
+        }
+        assertEquals(emptyList(), desk.asked)
+        now = NOW_S + 86_400
+        val c = opened(source)
+        assertEquals(PlaceStep.KEY_ENDED, c.step)
+        assertEquals(listOf("/v1/state"), desk.asked)
+        gets(c)
+        assertEquals(1, links.toSet().size, "the same receipt")
+        assertEquals(listOf(desk.key(1), desk.key(2)), source.secrets())
+        assertPrivate(c)
+        c.showUpload(false)
+        c.showUpload(true)
+        assertNull(c.step, "the old error is not the one of the new key")
+    }
+
+    /** It goes on for as long as it is needed, and from the third visit on the card names somebody. The first file ends that. */
+    @Test
+    fun fromTheThirdVisitOnTheCardNamesSomebody() = runTest {
+        val source = source()
+        for (visit in 1..4) {
+            val c = opened(source)
+            assertEquals(visit > 3, c.place.often, "before visit $visit")
+            gets(c)
+            source.keyEnds()
+            assertEquals(visit >= 3, opened(source).place.often, "after visit $visit")
+            now += 86_400
+        }
+        gets(opened(source))
+        source.status = source.status.copy(lastOk = NOW_S)
+        opened(source)
+        advanceTimeBy(1_000)
+        assertTrue(tries.values.single().endsWith(" done"))
+        assertFalse(opened(source).place.often)
+        assertEquals(1, made)
+    }
+
+    @Test
+    fun withNoKeyTheSamePageOpensForOneHourAndThenTheNextDay() = runTest {
+        val source = source()
+        val c = opened(source)
+        c.page(yes = false)
+        c.placeInFront(true)
+        assertEquals(PlaceStep.REFUSED, c.step)
+        now = NOW_S + 3_599
+        c.page(yes = false)
+        c.placeInFront(true)
+        assertEquals(2, links.size)
+        assertEquals(PlaceStep.REFUSED, c.place.stepAt(now))
+        assertEquals(NOW_S, c.place.visitAt, "the same visit")
+        now = NOW_S + 3_600
+        assertEquals(PlaceStep.LATER, c.place.stepAt(now), "the open card says it too")
+        c.openPlacePage(PlaceLanguage.ENGLISH) { links.add(it) }
+        assertEquals(PlaceStep.LATER, c.step)
+        assertEquals(2, links.size)
+        assertEquals(PlaceStep.LATER, opened(source).step, "also after a restart")
+
+        // A yes late in the hour still counts, so the app may ask at any moment.
+        desk.sayYes(links.last())
+        val again = opened(source)
+        again.goOnWithPlace()
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.ON, again.step)
+    }
+
+    @Test
+    fun aVisitThatIsDueWaitsForTheDesk() = runTest {
+        val source = source()
+        opened(source).page(yes = false)
+        now = NOW_S + 86_400
+        for ((state, step) in listOf("full" to PlaceStep.FULL, "closed" to PlaceStep.PAGE_CLOSED, "other" to PlaceStep.PAGE_CLOSED, "open" to PlaceStep.OFFER)) {
+            desk.state = state
+            assertEquals(step, opened(source).step, state)
+        }
+        // Somebody set the clock of the phone back.
+        now = NOW_S - 60
+        assertEquals(PlaceStep.OFFER, opened(source).step)
+        // The card stays open until the page is due.
+        opened(source).page(yes = false)
+        now += 3_600
+        val c = opened(source)
+        assertEquals(PlaceStep.LATER, c.step)
+        now += 82_800
+        advanceTimeBy(82_801_000)
+        assertEquals(PlaceStep.OFFER, c.step)
+    }
+
+    /** As on a tablet with the browser beside the app, where the card never leaves the screen. */
+    @Test
+    fun aVisitThatBeganWithTheCardOpenIsDueThereADayLater() = runTest {
+        val c = opened(source())
+        advanceTimeBy(7_200_000)
+        c.page(yes = false)
+        c.placeInFront(true)
+        assertEquals(PlaceStep.REFUSED, c.step)
+        desk.asked.clear()
+        now = NOW_S + 86_399
+        advanceTimeBy(120_000)
+        assertEquals(PlaceStep.LATER, c.step)
+        assertEquals(emptyList(), desk.asked)
+        now = NOW_S + 86_400
+        advanceTimeBy(61_000)
+        assertEquals(PlaceStep.OFFER, c.step)
+        advanceTimeBy(600_000_000)
+        assertEquals(listOf("/v1/state"), desk.asked, "it asks once")
+        c.page()
+        assertEquals(now, c.place.visitAt)
+        now += 86_400
+        advanceTimeBy(61_000)
+        assertEquals(PlaceStep.OFFER, c.step, "and for the next visit too")
+    }
+
+    /** Bluetooth links get lost often. The desk has said already what the card shows, until the card closes or the other store is chosen. */
+    @Test
+    fun aLostLinkDoesNotAskTheDeskAgain() = runTest {
+        for ((state, step) in listOf("open" to PlaceStep.OFFER, "full" to PlaceStep.FULL, "closed" to null)) {
+            desk.state = state
+            desk.asked.clear()
+            val source = source()
+            val c = opened(source)
+            assertEquals(step, c.step, state)
+            val ready = source.snapshot.value
+            repeat(3) {
+                source.snapshot.value = ready.copy(connection = ConnectionState.Disconnected)
+                advanceTimeBy(5_000)
+                source.snapshot.value = ready
+                advanceTimeBy(20_000)
+                assertEquals(step, c.step, state)
+            }
+            assertEquals(listOf("/v1/state"), desk.asked, state)
+            c.showUpload(false)
+            c.showUpload(true)
+            advanceTimeBy(5_000)
+            assertEquals(2, desk.asked.size, "a card that opens anew asks")
+        }
+        desk.state = "open"
+        desk.asked.clear()
+        val c = app(source(), level = DetailLevel.DEVELOPER).also { it.showUpload(true) }
+        advanceTimeBy(5_000)
+        c.chooseStore(HostedPlace.DEVELOPMENT)
+        advanceTimeBy(5_000)
+        assertEquals(1, testsDesk.asked.size)
+        c.chooseStore(HostedPlace.PRODUCTION)
+        advanceTimeBy(5_000)
+        assertEquals(2, desk.asked.size, "another store is asked anew")
+    }
+
+    /** A question that runs on after the card closed can hear that the desk is full. A card that opens hours later asks anew. */
+    @Test
+    fun anAnswerThatCameAfterTheCardClosedIsNotKept() = runTest {
+        val source = source()
+        opened(source).page(yes = false)
+        now = NOW_S + 86_399
+        val c = opened(source)
+        val goes = CompletableDeferred<Unit>()
+        desk.onKey = { goes.await() }
+        c.goOnWithPlace()
+        c.showUpload(false)
+        now = NOW_S + 86_400
+        desk.state = "full"
+        desk.asked.clear()
+        goes.complete(Unit)
+        advanceTimeBy(5_000)
+        assertEquals(PlaceStep.FULL, c.step)
+        desk.state = "open"
+        now += 7_200
+        advanceTimeBy(7_200_000)
+        c.showUpload(true)
+        advanceTimeBy(5_000)
+        assertEquals(PlaceStep.OFFER, c.step)
+        assertEquals(listOf("/v1/state", "/v1/state"), desk.asked)
+    }
+
+    /** The desk said that it is open when the card opened. That is a day old when the next visit comes due with no link. */
+    @Test
+    fun aVisitThatCameDueWithNoLinkAsksTheDeskOnce() = runTest {
+        val source = source()
+        val c = opened(source)
+        c.page(yes = false)
+        c.placeInFront(true)
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.REFUSED, c.step)
+        val ready = source.snapshot.value
+        now = NOW_S + 7_200
+        advanceTimeBy(61_000)
+        source.snapshot.value = ready.copy(connection = ConnectionState.Disconnected)
+        advanceTimeBy(5_000)
+        now = NOW_S + 86_500
+        desk.state = "full"
+        desk.asked.clear()
+        repeat(3) {
+            source.snapshot.value = ready
+            advanceTimeBy(70_000)
+            assertEquals(PlaceStep.FULL, c.step)
+            source.snapshot.value = ready.copy(connection = ConnectionState.Disconnected)
+            advanceTimeBy(5_000)
+        }
+        assertEquals(listOf("/v1/state"), desk.asked)
+    }
+
+    /** The time of the next page can pass while the app asks. The card names no time that is over, and opening it again offers the page. */
+    @Test
+    fun noAnswerAfterTheNextVisitIsDueNamesNoTime() = runTest {
+        val source = source()
+        opened(source).page(yes = false)
+        now = NOW_S + 86_399
+        val c = opened(source)
+        assertEquals(PlaceStep.LATER, c.step)
+        desk.offline = true
+        c.goOnWithPlace()
+        now = NOW_S + 86_400
+        // The first look after that waits for the question and finds no desk.
+        c.showUpload(false)
+        advanceTimeBy(600_000)
+        assertEquals(PlaceStep.NO_ANSWER, c.place.stepAt(now))
+        desk.offline = false
+        c.showUpload(true)
+        advanceTimeBy(5_000)
+        assertEquals(PlaceStep.OFFER, c.step)
+    }
+
+    /** With no card on the screen nobody waits for the page, and the desk is not asked. */
+    @Test
+    fun aVisitThatIsDueWithTheCardClosedAsksNothing() = runTest {
+        val c = opened(source())
+        c.page(yes = false)
+        c.showUpload(false)
+        desk.asked.clear()
+        now = NOW_S + 86_400
+        advanceTimeBy(600_000)
+        assertEquals(emptyList(), desk.asked)
+    }
+
+    @Test
+    fun aPageThatCouldNotOpenIsNoVisit() = runTest {
+        val source = source()
+        val c = opened(source)
+        c.openPlacePage(PlaceLanguage.ENGLISH) { false }
+        assertEquals(PlaceStep.NO_BROWSER, c.step)
+        assertNull(c.place.visitAt)
+        now += 60
+        c.page(yes = false)
+        assertEquals(now, c.place.visitAt)
+    }
+
+    /** The receipt is the only thing that shows that this phone got the place, so it never changes for this sensor. */
+    @Test
+    fun theReceiptStaysAfterTheFirstFileAndAForgottenStorage() = runTest {
+        val source = source()
+        val c = opened(source)
+        c.page()
+        c.placeInFront(true)
+        advanceTimeBy(1_000)
+        source.status = source.status.copy(lastOk = NOW_S)
+        c.retryUploadRead()
+        advanceTimeBy(1_000)
+        val receipt = tries.values.single().split(' ')[1]
+        c.requestForgetUpload()
+        c.confirm()
+        advanceTimeBy(1_000)
+        source.target = source.target?.copy(publicEndpoint = "")
+        val again = opened(source)
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.NEEDS_NEW_KEY, again.step, "the desk has no second key for it")
+        assertEquals(receipt, tries.values.single().split(' ')[1])
     }
 
     @Test
@@ -800,9 +1126,9 @@ class HostedPlaceControllerTest {
         source.status = source.status.copy(state = UploadState.IDLE, lastOk = NOW_S)
         c.retryUploadRead()
         advanceTimeBy(1_000)
-        assertEquals(emptyMap(), tries)
+        assertTrue(tries.values.single().endsWith(" done"))
         assertEquals(HostedPlace.DEVELOPMENT, c.state.value.stores.used)
-        assertEquals(1, vault.texts.size, "the store stays known")
+        assertEquals(2, vault.texts.size, "the store and the receipt stay")
         c.chooseStore(HostedPlace.PRODUCTION)
         assertEquals(HostedPlace.DEVELOPMENT, c.state.value.store)
     }

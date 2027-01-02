@@ -8,6 +8,7 @@ import space.opensensor.settings.resources.settings_help_body
 import space.opensensor.settings.resources.settings_help_no_mail
 import space.opensensor.settings.resources.settings_level_detailed
 import space.opensensor.settings.resources.settings_level_simple
+import space.opensensor.settings.resources.settings_public_sensors_body
 import space.opensensor.settings.resources.settings_units_auto
 import space.opensensor.strings.resources.info_privacy
 import space.opensensor.strings.resources.setting_not_saved
@@ -21,6 +22,8 @@ internal class SettingsCopy(
     /** Takes the name of the units in use. */
     val unitsAuto: StringResource,
     val notSaved: StringResource,
+    /** What stops with Show public sensors. */
+    val publicSensors: StringResource,
     val privacy: StringResource,
     val helpBody: StringResource,
     /** Takes the contact address. */
@@ -38,6 +41,7 @@ internal val PhoneSettingsCopy: SettingsCopy = SettingsCopy(
     detailedLevel = Res.string.settings_level_detailed,
     unitsAuto = Res.string.settings_units_auto,
     notSaved = SharedRes.string.setting_not_saved,
+    publicSensors = Res.string.settings_public_sensors_body,
     privacy = SharedRes.string.info_privacy,
     helpBody = Res.string.settings_help_body,
     helpNoMail = Res.string.settings_help_no_mail,

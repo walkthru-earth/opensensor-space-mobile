@@ -883,6 +883,8 @@ class DeviceLinkOwner @Inject constructor(
             }
             previous?.thing?.let { thing -> thingEpochDao.recordIfAbsent(ThingEpoch(address, thing, previous.deviceId, previous.lastConnectedEpochMs ?: now, false)) }
             thingEpochDao.recordIfAbsent(ThingEpoch(address, thing, info.dev, now, authenticatedBle))
+            // The ID is gone for good, so its receipt and store of a hosted place go too. Its files and its saved cell stay.
+            if (continuity.thingChanged) previous?.thing?.let { sensorSettings.forgetThing(it) }
             if (continuity.invalidateLanToken) {
                 knownDeviceDao.setLanToken(address, null, null)
                 tokenPolicy.markStale(address)

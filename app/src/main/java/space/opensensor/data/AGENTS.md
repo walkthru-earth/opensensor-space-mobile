@@ -58,8 +58,8 @@ The shared `ArchiveCollector` plans and the shared `SyncEngine` downloads throug
   Workers do not pair or scan. LAN WIFI leases cover LIST/PLAN, transfer and finalization
   after a permit is acquired, and are released in `finally`.
 - Network use outside BLE and LAN is the anonymous, read-only GETs of the discover feed, the
-  basemap and a board template by its footer href (`docs/devices-and-discovery.md`). The phone
-  uploads nothing. No other remote call belongs in this layer.
+  basemap and a board template by its footer href, and the two requests to the desk of Walkthru.Earth that get a
+  sensor its place (`data/di/PlaceModule.kt`, `docs/devices-and-discovery.md`). The phone uploads no readings and no files. No other remote call belongs in this layer.
 - Preserve immutable Hive paths and thing epochs. `:core:database` keeps every Room migration
   from schema 1 to `AppDatabase.version`, with the exported schemas in `core/database/schemas/`.
   `ThingSourceMigrationTest`, `ThingPlaceMigrationTest` and `Migration7To8Test` cover the steps, the last one to version 9 included. There is no

@@ -11,11 +11,11 @@ import space.opensensor.data.protocol.sha256Hex
 import kotlin.io.encoding.Base64
 
 /**
- * Whether the app offers a place at the store of Walkthru.Earth by itself, docs/devices-and-discovery.md. While it is
- * off the app asks the desk nothing and shows nothing new. Turning it on belongs in one pull request with the true
- * sentence of the privacy policy, which `PolicyHostsTest` checks, and the owner decides it.
+ * Whether the app offers a place at the store of Walkthru.Earth by itself, docs/devices-and-discovery.md. With false the
+ * app asks the desk nothing and shows nothing of it. `PolicyHostsTest` ties it to the sentences of the privacy policy,
+ * so both change in one pull request, and the owner decides it.
  */
-const val OFFERS_HOSTED_PLACE: Boolean = false
+const val OFFERS_HOSTED_PLACE: Boolean = true
 
 private const val REGISTRY_DOCS = "https://github.com/walkthru-earth/opensensor-registry/blob/main/docs"
 

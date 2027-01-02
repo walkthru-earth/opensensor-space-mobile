@@ -9,11 +9,12 @@
       permission wall at launch. Timing table in docs/screens.md, store answers in
       docs/store-compliance.md.
 
-      INTERNET serves two uses. The LAN transport opens one plain TCP connection to a device
+      INTERNET serves these uses. The LAN transport opens one plain TCP connection to a device
       discovered via mDNS `_ossync._tcp` on the current network (data/lan/), and never connects to
       a device address it did not obtain from that discovery. The public Discover feed, the basemap
       and a file's board template are anonymous read-only GETs, all turned off by one Settings
-      switch. No analytics and no account. Per-device opt-in uploads follow the network rule in
+      switch. The same switch turns off the two requests that get a sensor its place at the store of
+      Walkthru.Earth (data/di/PlaceModule.kt). No analytics and no account. Per-device opt-in uploads follow the network rule in
       AGENTS.md and docs/devices-and-discovery.md.
 
       ACCESS_LOCAL_NETWORK (API 37+) is required for any local-network traffic — TCP, mDNS,

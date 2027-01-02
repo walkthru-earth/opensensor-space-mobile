@@ -302,7 +302,7 @@ them, but a runtime permission can be missing while its group is granted, and be
 constant does not exist. `LanPermission` returns "granted" below 37 and asks above. A denial hides
 LAN with an explanation while BLE keeps working. `INTERNET` covers these local sockets
 and the anonymous, read-only GETs of the public feed, the basemap and a board template behind
-the "Show public sensors" switch. The phone uploads nothing
+the "Show public sensors" switch, and the two requests of [a place with nothing typed](devices-and-discovery.md#a-place-with-nothing-typed) behind the same one. The phone uploads nothing
 ([devices-and-discovery.md](devices-and-discovery.md#network-boundary)).
 
 ## `NsdManager`, two code paths

@@ -26,6 +26,7 @@ tasks.test {
     inputs.files(
         "$repoDir/docs/privacy-policy.md",
         "$repoDir/docs/privacy-policy-web.md",
+        "$repoDir/docs/privacy-policy-ar.md",
         fileTree("$repoDir/web/src/wasmJsMain/resources"),
         fileTree(repoDir) {
             include("app/src/main/**/*.kt", "ios/App/**/*.swift", "ui/map/src/commonMain/composeResources/files/basemap/*.json")

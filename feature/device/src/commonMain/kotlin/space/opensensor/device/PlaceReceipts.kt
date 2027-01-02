@@ -47,9 +47,10 @@ class VaultOfThisInstall(
 
 /**
  * What this phone keeps of a try to get a place for one sensor. [sent] is set right before the key goes to the
- * board, with what page 11 said then, and tells the first file after it from older ones.
+ * board, with what page 11 said then, and tells the first file after it from older ones. [done] once that file went up. The
+ * receipt stays all the same, as only it shows later that this phone got the place.
  */
-data class PlaceTry(val receipt: PlaceReceipt, val sent: Sent? = null) {
+data class PlaceTry(val receipt: PlaceReceipt, val sent: Sent? = null, val done: Boolean = false, val visits: PlaceVisits = PlaceVisits()) {
     /** `last_ok` and the time of the last test. */
     data class Sent(val lastOk: Long?, val testAt: Long?)
 }
@@ -66,26 +67,46 @@ data class PlaceMark(val place: HostedPlace, val gen: Long, val seen: PlaceTry.S
  * before the sensor was set up for a store ([marked]) are in its place.
  */
 class PlaceReceipts(private val vault: PlaceVault, private val random: () -> ByteArray) {
+    /** One change of a try at a time, so that none takes back another. */
+    private val changes = Mutex()
+
     /** What the store said, [kept] null for no try. */
     class Found(val kept: PlaceTry?)
 
     /** Null when the store cannot be read. That is not the same as no try, as a second receipt gets no key for a day. */
     suspend fun find(thing: String, place: HostedPlace): Found? = quietly { Found(vault.read(nameOf(thing, place))?.let(::parse)) }
 
-    /** The try of [thing] at [place], made now when there is none. It is in the store before this returns. Null when the store fails. */
-    suspend fun findOrMake(thing: String, place: HostedPlace): PlaceTry? {
+    /**
+     * The open try of [thing] at [place], made now when there is none. One that is done opens again with its receipt, never with
+     * a new one. It is in the store before this returns. Null when the store fails.
+     */
+    suspend fun findOrMake(thing: String, place: HostedPlace): PlaceTry? = changes.withLock {
         val found = find(thing, place) ?: return null
-        return found.kept ?: quietly { PlaceTry(PlaceReceipt.of(random())).also { vault.write(nameOf(thing, place), write(it)) } }
+        found.kept?.takeIf { !it.done }?.let { return it }
+        quietly { PlaceTry(found.kept?.receipt ?: PlaceReceipt.of(random()), visits = found.kept?.visits ?: PlaceVisits()).also { vault.write(nameOf(thing, place), write(it)) } }
     }
 
     /** False when the store did not take it. */
-    suspend fun keep(thing: String, place: HostedPlace, kept: PlaceTry): Boolean = quietly { vault.write(nameOf(thing, place), write(kept)) } != null
+    suspend fun keep(thing: String, place: HostedPlace, kept: PlaceTry): Boolean = changes.withLock { quietly { vault.write(nameOf(thing, place), write(kept)) } } != null
 
-    /** The first file went up at [place]. */
-    suspend fun remove(thing: String, place: HostedPlace): Boolean = quietly { vault.remove(nameOf(thing, place)) } != null
+    /**
+     * Changes the try of [thing] at [place] from what the store has right now, as a page and a first file can come at the same moment.
+     * What it is then, and null when there is none or the store fails.
+     */
+    suspend fun change(thing: String, place: HostedPlace, with: (PlaceTry) -> PlaceTry): PlaceTry? = changes.withLock {
+        val kept = find(thing, place)?.kept ?: return null
+        val next = with(kept)
+        if (next == kept) kept else quietly { next.also { vault.write(nameOf(thing, place), write(it)) } }
+    }
+
+    /** The first file went up, so the try is done and the visits count anew. */
+    suspend fun sentFile(thing: String, place: HostedPlace) = change(thing, place) { it.copy(done = true, visits = it.visits.copy(count = 0)) }
+
+    /** Takes back the visit that [kept] had not yet, as nobody saw its page. */
+    suspend fun noVisit(thing: String, place: HostedPlace, kept: PlaceTry) = change(thing, place) { it.copy(visits = if (it.done == kept.done) kept.visits else kept.visits.copy(count = 0)) }
 
     /** The one store where a try of [thing] is not done yet. Null for none, for both and when the store fails. */
-    suspend fun tried(thing: String): HostedPlace? = HostedPlace.entries.filter { find(thing, it)?.kept != null }.singleOrNull()
+    suspend fun tried(thing: String): HostedPlace? = HostedPlace.entries.filter { find(thing, it)?.kept?.done == false }.singleOrNull()
 
     /** The store that [thing] belongs to. Null when none is known and when the store fails. */
     suspend fun used(thing: String): HostedPlace? = storeIn(quietly { vault.read(usedName(thing)).orEmpty() })
@@ -113,8 +134,8 @@ class PlaceReceipts(private val vault: PlaceVault, private val random: () -> Byt
         if (marked(thing) != null) quietly { vault.remove(usedName(thing)) }
     }
 
-    /** The person removed the sensor from the app, so nothing of it stays. False when something may be left. */
-    suspend fun forget(thing: String): Boolean = (HostedPlace.entries.map { nameOf(thing, it) } + usedName(thing)).map { quietly { vault.remove(it) } != null }.all { it }
+    /** The person removed the sensor from the app, or the board has a new ID, so nothing of it stays. False when something may be left. */
+    suspend fun forget(thing: String): Boolean = changes.withLock { (HostedPlace.entries.map { nameOf(thing, it) } + usedName(thing)).map { quietly { vault.remove(it) } != null }.all { it } }
 
     private fun nameOf(thing: String, place: HostedPlace) = if (place == HostedPlace.PRODUCTION) thing else "$thing ${place.product}"
 
@@ -129,7 +150,11 @@ class PlaceReceipts(private val vault: PlaceVault, private val random: () -> Byt
         null
     }
 
-    private fun write(kept: PlaceTry): String = listOfNotNull(FORM, kept.receipt.text, kept.sent?.let(::textOf)).joinToString(" ")
+    private fun write(kept: PlaceTry): String = listOfNotNull(FORM, kept.receipt.text, kept.visits.takeIf { it != PlaceVisits() }?.let(::textOf), kept.sent?.let(::textOf), DONE.takeIf { kept.done }).joinToString(" ")
+
+    private fun textOf(visits: PlaceVisits): String = "$VISITS${visits.count},${if (visits.got) 1 else 0},${visits.at ?: NONE}"
+
+    private fun visitsOf(text: String): PlaceVisits = text.removePrefix(VISITS).split(',').let { PlaceVisits(it.getOrNull(2)?.toLongOrNull(), it[0].toIntOrNull() ?: 0, it.getOrNull(1) == "1") }
 
     private fun textOf(sent: PlaceTry.Sent): String = "${sent.lastOk ?: NONE} ${sent.testAt ?: NONE}"
 
@@ -137,14 +162,18 @@ class PlaceReceipts(private val vault: PlaceVault, private val random: () -> Byt
 
     /** Null for a text that no version of the app wrote. */
     private fun parse(text: String): PlaceTry? {
-        val parts = text.split(' ')
-        if (parts.size !in setOf(2, 4) || parts[0] != FORM) return null
+        val (visits, parts) = text.split(' ').partition { it.startsWith(VISITS) }
+        if (parts.size !in setOf(2, 4, 5) || parts[0] != FORM || (parts.size == 5 && parts[4] != DONE)) return null
         val receipt = PlaceReceipt.parse(parts[1]) ?: return null
-        return PlaceTry(receipt, if (parts.size == 2) null else sentOf(parts[2], parts[3]))
+        return PlaceTry(receipt, if (parts.size == 2) null else sentOf(parts[2], parts[3]), done = parts.size == 5, visits = visits.firstOrNull()?.let(::visitsOf) ?: PlaceVisits())
     }
 
     private companion object {
         const val FORM = "1"
         const val NONE = "-"
+        const val DONE = "done"
+
+        /** The start of the part with the visits. No receipt has this character. */
+        const val VISITS = "~"
     }
 }

@@ -38,6 +38,6 @@ class PlatformNeedsTest {
         val all = PlatformNeedsTable.of(listOf(OpenSensorBoardKind))
         assertEquals(setOf("android.permission.ACCESS_COARSE_LOCATION"), all.android.permissions.filter { "LOCATION" in it }.toSet())
         assertFalse("location" in all.ios.backgroundModes)
-        assertTrue(all.ios.collectedDataTypes.isEmpty())
+        assertEquals(setOf("NSPrivacyCollectedDataTypeDeviceID"), all.ios.collectedDataTypes)
     }
 }

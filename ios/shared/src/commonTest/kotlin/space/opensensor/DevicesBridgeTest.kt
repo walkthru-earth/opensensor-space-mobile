@@ -388,6 +388,34 @@ class DevicesBridgeTest {
         assertEquals(listOf("st-c", "st-b", "st-a"), bridge.thingsFor(a))
     }
 
+    /** The receipt of a hosted place belongs to the old UUID. Its files and cells stay until the sensor is removed. */
+    @Test fun aNewThingDropsTheReceiptOfTheOldOne() = runTest {
+        val gone = mutableListOf<String>()
+        val removed = mutableListOf<List<String>>()
+        val bridge = DevicesBridge(
+            state = CompanionState(),
+            archive = emptyFlow(),
+            storage = MemoryStorage(),
+            now = { 5 },
+            startScan = {},
+            tapScan = {},
+            findScan = {},
+            stopScan = {},
+            forget = { _, _ -> },
+            collect = { _, _ -> },
+            forgetPlaces = { removed += it },
+            thingGone = { gone += it },
+            forgetScope = this,
+        )
+        repeat(2) { bridge.sensorOpened(a, "Kitchen", "st-a", "aabbccddeeff") }
+        runCurrent()
+        assertEquals(emptyList(), gone)
+        repeat(2) { bridge.sensorOpened(a, "Kitchen", "st-b", "aabbccddeeff") }
+        runCurrent()
+        assertEquals(listOf("st-a"), gone)
+        assertEquals(emptyList(), removed)
+    }
+
     @Test fun aReflashWithANewHardwareIdIsPinnedAgainAndDropsTheOldCredential() {
         val storage = MemoryStorage()
         val bridge = bridge(storage = storage)

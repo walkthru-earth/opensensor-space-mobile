@@ -32,6 +32,14 @@ class PolicyHostsTest {
         fun named(part: String) = Regex("""\b$part = "([^"]+)"""").findAll(code).map { it.groupValues[1] }.toSet()
         assertEquals(DESKS, named("deskHost"))
         assertEquals(GATEWAYS, named("gateway"))
+        // The app leaves out a paragraph with a mark in square brackets, so a sentence that still has one is not in force.
+        for (policy in listOf("docs/privacy-policy.md", "docs/privacy-policy-ar.md")) {
+            for (desk in DESKS) {
+                val paragraphs = Repo.text(policy).split(Regex("\n\\s*\n|\n(?=- )")).filter { desk in it }
+                assertTrue(paragraphs.isNotEmpty(), "$desk in $policy")
+                assertEquals(offers, paragraphs.none { '[' in it }, "a mark of a draft in $policy")
+            }
+        }
     }
 
     /** The browser refuses any other host, so the page's rule, the policy and the code name the same ones. */
@@ -46,8 +54,8 @@ class PolicyHostsTest {
         val policy = Repo.text("docs/privacy-policy-web.md").substringAfter("\n## Internet requests\n").substringBefore("\n## ")
         // The policy also says that the two hosts see the address of the app itself.
         assertEquals(WEB_REQUESTED + "app.opensensor.space", named(policy))
-        // A template address is read from a synced file, and the web app syncs none.
-        assertEquals(REQUESTED - "raw.githubusercontent.com", WEB_REQUESTED)
+        // A template address is read from a synced file, and the web app syncs none. It has no sensor to get a place for either.
+        assertEquals(REQUESTED - "raw.githubusercontent.com" - DESKS, WEB_REQUESTED)
     }
 
     /** The places that hold the addresses the app downloads from. */
@@ -58,7 +66,7 @@ class PolicyHostsTest {
         val template = Repo.text("core/history/src/commonMain/kotlin/space/opensensor/data/history/TemplateLink.kt").substringAfter("FIRMWARE_TEMPLATE = Regex(")
         val found = listOf(basemaps.flatMap(::hosts).toSet(), hosts(feed), hosts(template))
         assertTrue(found.none { it.isEmpty() }, "an address moved, point this test at it. $found")
-        assertEquals(REQUESTED, found.flatten().toSet())
+        assertEquals(REQUESTED - DESKS, found.flatten().toSet())
     }
 
     @Test
@@ -72,9 +80,9 @@ class PolicyHostsTest {
 
     private companion object {
         /** Hosts the app itself requests, all under Show public sensors. */
-        val REQUESTED = setOf("data.source.coop", "protomaps.github.io", "raw.githubusercontent.com")
+        val REQUESTED = setOf("data.source.coop", "protomaps.github.io", "raw.githubusercontent.com", "place.opensensor.space", "place-dev.opensensor.space")
 
-        /** The desks of the two stores, docs/devices-and-discovery.md, not requested while `OFFERS_HOSTED_PLACE` is off. */
+        /** The desks of the two stores, docs/devices-and-discovery.md, in [REQUESTED] while `OFFERS_HOSTED_PLACE` is on. */
         val DESKS = setOf("place.opensensor.space", "place-dev.opensensor.space")
 
         /** The gateways of the two stores, which take the uploads of hosted sensors. The phone never contacts them. */

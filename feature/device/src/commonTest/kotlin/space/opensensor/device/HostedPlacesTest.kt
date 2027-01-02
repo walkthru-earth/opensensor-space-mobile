@@ -2,6 +2,9 @@ package space.opensensor.device
 
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import space.opensensor.data.protocol.S3Flavor
@@ -140,7 +143,7 @@ class HostedPlacesTest {
     }
 
     @Test
-    fun aReceiptIsMadeOnceAndStaysUntilItIsRemoved() = runTest {
+    fun aReceiptIsMadeOnceAndStaysUntilItsSensorIsForgotten() = runTest {
         val vault = MemoryVault()
         var made = 0
         val receipts = PlaceReceipts(vault) { ByteArray(32) { made.toByte() }.also { made++ } }
@@ -154,7 +157,17 @@ class HostedPlacesTest {
             assertTrue(receipts.keep(THING, HostedPlace.PRODUCTION, kept))
             assertEquals(kept, receipts.find(THING, HostedPlace.PRODUCTION)?.kept)
         }
-        assertTrue(receipts.remove(THING, HostedPlace.PRODUCTION))
+        for (visits in listOf(PlaceVisits(7), PlaceVisits(7, 3, got = true), PlaceVisits(null, 1))) {
+            for (kept in listOf(checkNotNull(first).copy(visits = visits), first.copy(sent = PlaceTry.Sent(5, null), visits = visits), first.copy(sent = PlaceTry.Sent(5, 6), done = true, visits = visits))) {
+                assertTrue(receipts.keep(THING, HostedPlace.PRODUCTION, kept))
+                assertEquals(kept, receipts.find(THING, HostedPlace.PRODUCTION)?.kept)
+            }
+        }
+        val done = checkNotNull(first).copy(sent = PlaceTry.Sent(5, null), done = true)
+        assertTrue(receipts.keep(THING, HostedPlace.PRODUCTION, done))
+        assertEquals(done, receipts.find(THING, HostedPlace.PRODUCTION)?.kept)
+        assertEquals(first, receipts.findOrMake(THING, HostedPlace.PRODUCTION), "a new try with the same receipt")
+        assertTrue(receipts.forget(THING))
         assertNull(receipts.find(THING, HostedPlace.PRODUCTION)?.kept)
     }
 
@@ -174,7 +187,7 @@ class HostedPlacesTest {
             assertTrue(receipts.use(THING, place))
             assertEquals(place, receipts.used(THING))
         }
-        assertTrue(receipts.remove(THING, HostedPlace.DEVELOPMENT))
+        assertTrue(receipts.keep(THING, HostedPlace.DEVELOPMENT, checkNotNull(tests).copy(sent = PlaceTry.Sent(null, null), done = true)))
         assertEquals(HostedPlace.PRODUCTION, receipts.tried(THING))
         assertEquals(HostedPlace.DEVELOPMENT, receipts.used(THING))
         vault.fails = true
@@ -235,7 +248,6 @@ class HostedPlacesTest {
         assertNull(receipts.find(THING, HostedPlace.PRODUCTION))
         assertNull(receipts.findOrMake(THING, HostedPlace.PRODUCTION))
         assertFalse(receipts.keep(THING, HostedPlace.PRODUCTION, checkNotNull(first)))
-        assertFalse(receipts.remove(THING, HostedPlace.PRODUCTION))
         vault.fails = false
         // Only the read fails, so a careless second receipt could be written.
         vault.readsFail = true
@@ -244,6 +256,29 @@ class HostedPlacesTest {
         assertEquals(first, receipts.findOrMake(THING, HostedPlace.PRODUCTION))
         vault.texts[THING] = "another app"
         assertNull(receipts.find(THING, HostedPlace.PRODUCTION)?.kept)
+    }
+
+    /** A page and the first file can come at the same moment, and both stay written. */
+    @Test
+    fun twoChangesAtOnceDoNotTakeBackEachOther() = runTest {
+        val vault = MemoryVault().apply { takesMs = 100 }
+        val receipts = PlaceReceipts(vault) { ByteArray(32) }
+        val kept = checkNotNull(receipts.findOrMake(THING, HostedPlace.PRODUCTION)).copy(sent = PlaceTry.Sent(null, null), visits = PlaceVisits(7, 2))
+        for (fileFirst in listOf(true, false)) {
+            assertTrue(receipts.keep(THING, HostedPlace.PRODUCTION, kept))
+            val both = listOf<suspend () -> Unit>({ receipts.sentFile(THING, HostedPlace.PRODUCTION) }, { receipts.change(THING, HostedPlace.PRODUCTION) { it.copy(visits = it.visits.copy(at = 9)) } })
+            (if (fileFirst) both else both.reversed()).map { launch { it() } }.joinAll()
+            assertEquals(kept.copy(done = true, visits = PlaceVisits(9, 0)), receipts.find(THING, HostedPlace.PRODUCTION)?.kept, "$fileFirst")
+        }
+        // A page that nobody saw takes back its visit alone, and not the file that went up meanwhile.
+        assertTrue(receipts.keep(THING, HostedPlace.PRODUCTION, kept.copy(visits = PlaceVisits(9, 3))))
+        receipts.sentFile(THING, HostedPlace.PRODUCTION)
+        receipts.noVisit(THING, HostedPlace.PRODUCTION, kept)
+        assertEquals(kept.copy(done = true, visits = PlaceVisits(7, 0)), receipts.find(THING, HostedPlace.PRODUCTION)?.kept)
+        // Nothing comes back after the sensor was removed.
+        listOf(launch { receipts.forget(THING) }, launch { receipts.sentFile(THING, HostedPlace.PRODUCTION) }).joinAll()
+        assertEquals(emptyMap(), vault.texts)
+        assertNull(receipts.change(THING, HostedPlace.PRODUCTION) { it.copy(done = true) })
     }
 
     /** What an earlier install left goes once, and a receipt of this install never does. */
@@ -288,14 +323,22 @@ internal class MemoryVault : PlaceVault {
     var fails = false
     var readsFail = false
 
+    /** How long each call takes. */
+    var takesMs = 0L
+
     private fun check(thing: String) = check(!fails) { "$thing ${texts[thing]}" }
 
     override suspend fun read(thing: String): String? {
         check(thing)
         check(!readsFail)
-        return texts[thing]
+        return texts[thing].also { delay(takesMs) }
     }
 
-    override suspend fun write(thing: String, text: String) = check(thing).also { texts[thing] = text }
+    override suspend fun write(thing: String, text: String) {
+        check(thing)
+        delay(takesMs)
+        texts[thing] = text
+    }
+
     override suspend fun remove(thing: String) = check(thing).also { texts.remove(thing) }
 }

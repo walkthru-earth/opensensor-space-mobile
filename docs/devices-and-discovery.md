@@ -551,11 +551,11 @@ misleading. Revisit if public values ever become finer than hourly.
 ### Network boundary
 
 Beyond BLE and LAN the app makes only anonymous, read-only GET requests, to the public feed
-and the basemap. The requests of [a place with nothing typed](#a-place-with-nothing-typed) are in the code and off. Under the same switch it may also GET a
+and the basemap. The one exception is [a place with nothing typed](#a-place-with-nothing-typed), whose two requests go to the desk of Walkthru.Earth, the second with the Thing UUID when the person comes back from the page of the desk. Under the same switch it may also GET a
 synced file's board template from its footer `template.href`, only an https link on the firmware
 template host with no redirect, and only when nothing on the phone resolves that template. The
 bytes are kept only when their SHA-256 is the footer desc (`TemplateHrefs`, see
-`history-pipeline.md`). No cookies, accounts, identifiers or analytics. A Settings switch, "Show
+`history-pipeline.md`). No cookies, accounts or analytics, and no identifier but that one. A Settings switch, "Show
 public sensors", turns them all off. It is on by default,
 so a first open reads the feed and the basemap. When a damaged settings file had to be replaced, it
 stays off until the person turns it on (`createSettingsDataStore`). No request leaves before the saved switch is read.
@@ -795,7 +795,7 @@ becomes `things/` later, and that needs a release of the app.
   the USB port helps, which gives a new ID. Values of the other store typed by hand are not saved either, and nothing switches by itself. Before its
   first file a sensor can still change, on purpose. The card says that Save moves it, and Save reads page 11 once more.
 - **What the phone remembers.** The store that a sensor belongs to, in the encrypted store beside the receipts (`PlaceReceipts.used`). It is
-  written when page 11 shows a file or a good test, which writes files too, that surely went to that store. Removing the sensor from the app deletes it.
+  written when page 11 shows a file or a good test, which writes files too, that surely went to that store. Removing the sensor from the app deletes it, and so does a new UUID of the board.
 - **What counts as sent** (`StoreKeeper.watch`). The way out is a factory reset, so in doubt nothing counts and a file can go unseen.
 
   | On page 11 | It counts | It does not count |
@@ -819,21 +819,21 @@ becomes `things/` later, and that needs a release of the app.
 
 #### A place with nothing typed
 
-Built and **off** (`OFFERS_HOSTED_PLACE`). While it is off the app asks nothing new and shows nothing new. Turning it on is one
-pull request with the true sentence of the privacy policy, and the owner decides it. `PolicyHostsTest` holds the two together.
+On in the code (`OFFERS_HOSTED_PLACE`), and a person sees it only while the desk is open. With the constant off the app asks nothing
+of this and shows nothing of it. `PolicyHostsTest` ties the constant to the sentences of the privacy policy.
 The words and buttons of each state are in `PlaceBlock`, see [the card](screens.md#cloud-upload-card).
 
 A person with a sensor set to Fixed and no store of their own gets a place at the store of Walkthru.Earth from the app alone.
 The server side is the desk of walkthru-earth/opensensor-registry, and the part "What the app does" of its
-[`docs/desk.md`](https://github.com/walkthru-earth/opensensor-registry/blob/main/docs/desk.md) is the contract. The typed key stays for people who have one.
+[`docs/desk.md`](https://github.com/walkthru-earth/opensensor-registry/blob/main/docs/desk.md) is the contract. The typed key stays for people who have one, also while "Show public sensors" is off, as the form asks the internet for nothing.
 
 | Step | What the app does | Where |
 | --- | --- | --- |
 | 1 | It makes a receipt, 32 secure random bytes, and keeps it in the encrypted store of the phone before anything else | `PlaceReceipts`, `PlaceVault` |
 | 2 | It opens the page of the desk in the browser. The link has a SHA-256 over the UUID and the receipt, and the last four characters of the UUID, which the app shows too | `HostedPlace.page` |
-| 3 | When the person comes back, or by a tap, it asks the desk for the key with the UUID and the receipt | `PlaceDesk.key` |
+| 3 | When the person comes back, or by a tap, it asks the desk for the key with the UUID and the receipt. It cannot know whether there was a yes, so it asks without one too | `PlaceDesk.key` |
 | 4 | It turns upload off, sends the place with the key over paired Bluetooth, reads it back and turns upload on | `DeviceUploadController.givePlace` |
-| 5 | It deletes the receipt when page 11 shows the first file after step 4, or when the person removes the sensor from the app | `HostedPlaceController` |
+| 5 | It marks the try as done when page 11 shows the first file after step 4, and keeps the receipt. It deletes the receipt when the person removes the sensor from the app or the board has a new UUID | `HostedPlaceController`, `PlaceReceipts.forget` |
 
 - **When it shows.** Page 1 says Fixed and has a cell, page 9 has `public_endpoint`, and the board has no target, or this phone has
   an unfinished try there. A store of the owner that lost its keys is still theirs, so it gets no button. The card asks
@@ -847,12 +847,19 @@ The server side is the desk of walkthru-earth/opensensor-registry, and the part 
   Bluetooth, and waits up to 10 seconds for a link that comes back after the browser.
 - **A key for one sensor only.** The app looks at the Thing UUID of the link again right before each request that sets the place, and stops when
   it is another one. A new UUID on a link that stays ready also counts as a new sensor, so everything is read again.
+- **The receipt stays.** Only it shows later that this phone got the place, which a fixed sensor that starts to move will need. That page is not built yet.
 - **The same receipt for each new try.** The app can be killed at any moment. With another receipt the desk gives no key
   for a day, so a store that cannot be read makes no new one.
 - **What is where.** The key is in memory from the answer until the board has it. The receipt is in the encrypted store and in
   the request of step 3. On an iPhone it stays when the app is deleted, as iOS keeps the Keychain, and the first start of a new install
   takes it away (`VaultOfThisInstall`). Neither is in a state of a screen, a message or an exception, and no class prints one. An
   error of the network or the store is dropped where it happens, since its text can hold one.
+- **When the page comes back.** Each new key ends the one before, so the app offers the page only when the board needs a key (`PlaceVisits`, by
+  "When the app offers the page again" in the contract). A visit begins when the phone could open the page. The same link may open again for an
+  hour, and the next visit is offered 24 hours after the last one began, or at once when the clock of the phone was set back. The app asks the desk
+  for its state first. From the third visit on that brought no file the card also names hi@walkthru.earth. The times and the count lie with the receipt.
+  A card that stays open offers the page by itself when the next visit is due, and asks the desk once then, or once the link is back when Bluetooth was lost at that moment.
+  Until then it keeps what the desk said, and asks anew only for another store. A card that opens always asks anew.
 - **Which store.** The one chosen on the card, in every build ([the two stores](#the-two-stores)). Each has a receipt of its own, so a try
   at the store for tests goes on there after the app was killed. The choice waits while a key may be on its way.
 
@@ -860,10 +867,13 @@ The server side is the desk of walkthru-earth/opensensor-registry, and the part 
 | --- | --- |
 | No network, or no answer | It asks again after 5, 15, 45, 120 and 300 seconds, and then by a tap |
 | Too many requests from this network | The same, with a minute at least between two |
-| The page was closed half way | The desk says `refused`. The page can be opened again with the same receipt |
+| The page was closed half way | The desk says `refused`. The same page can be opened again for an hour, and then a day after it was opened first |
 | The answer got lost after the key was made | The same. The next yes gives a new key and the old one ends |
-| Bluetooth was lost before the board had the key | The key stays in memory and goes by a tap once the link is back. When the app is gone too, the page gives a new one |
+| The key ended before the first file | The card says so, and from when on the page can bring the next key. That is a day after the visit that brought the old one |
+| The key ended after the first file | The card offers nothing and names hi@walkthru.earth |
+| Bluetooth was lost before the board had the key | The key stays in memory and goes by a tap once the link is back. When the app is gone too, the page gives a new one, under the same rule |
 | The places of the day are given | The card says so and has no button, and that new ones come after midnight UTC. The page says it to somebody who started, and the same receipt works on the next day |
+| The storage was forgotten after the first file | The receipt says that a file was sent, also after a restart of the board, when page 11 does not say it any more. The desk has no second key then, so the card shows no button and names hi@walkthru.earth |
 | The sensor has a place or is public already | The desk says `refused` and never why, so the sentence covers this too, for both stores |
 | The app was killed | The next time the card opens it goes on with the same receipt |
 

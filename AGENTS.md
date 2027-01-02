@@ -47,8 +47,9 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
   of a file's board template from its footer href on the firmware template host when nothing on the phone
   resolves it (`TemplateHrefs`, accepted only when its SHA-256 is the footer desc). One Settings switch
   turns all of them off (`docs/devices-and-discovery.md`). No analytics or accounts.
-  The two requests to the desk of Walkthru.Earth, which gives a Fixed sensor its place, are in the code and never leave while
-  `OFFERS_HOSTED_PLACE` is off. The owner turns it on, in one pull request with the sentence of the privacy policy.
+  The same switch turns off the two requests to the desk of Walkthru.Earth, which gives a Fixed sensor its place. The first asks
+  only whether it is open. The second goes when the person comes back from its page, also without a yes, and holds the Thing UUID and the receipt. `OFFERS_HOSTED_PLACE` takes both
+  out of the app, and `PolicyHostsTest` ties it to the privacy policy.
 - The phone uploads nothing itself. The board uploads (firmware pages 8 to 12), to the owner's own object
   storage or to a place that Walkthru.Earth runs at source.coop, which hosts the files, for an owner who has none. What is there is
   public under CC BY 4.0. The target is set and changed only from the Cloud upload card of that device's
@@ -69,7 +70,7 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
   The two hosted stores, the public network and the one for tests, follow from one choice at the Developer level, and a sensor ID is never in both (`StoreChoice`).
   For a hosted place the key ID is the Thing UUID, which the app fills in, and the owner types the secret only, or the desk
   gives it to the app after the yes on its page. That yes is the consent for exactly the target set with it.
-  The receipt of that try is kept in the encrypted store of the phone alone, until the first file went up. Neither goes into a log,
+  The receipt of that try is kept in the encrypted store of the phone alone, until the person removes the sensor from the app or the board has a new UUID. Neither goes into a log,
   a message, an exception, a saved state, the clipboard or a backup.
 - Location permission is foreground and approximate only, asked from "Near me" on Discover or "Use phone
   location" on the area map of setup and Device settings. The coarse fix becomes a resolution 8 cell in
@@ -152,7 +153,7 @@ pre-push hook runs `verify`. Phone behavior requires a phone run and dated evide
 
 CI (`.github/workflows/verify.yml`) runs the same gates, with `verifyIos` and the Swift host checks in the
 "iOS native validation" job and `verifyWeb` in the "./gradlew verifyWeb" job. A change that only touches `docs/**` or Markdown starts no run
-and no pre-push `verify`. The two privacy policies in `docs/` and files under `composeResources/` start both (`paths` in
+and no pre-push `verify`. The three privacy policies in `docs/` and files under `composeResources/` start both (`paths` in
 `verify.yml`). The device
 Release build (`ios-device-release.yml`, which a `v*` tag release also requires) and the Swift simulator
 tests (`ios-swift-tests.yml`) run nightly and by hand, never on a pull request.

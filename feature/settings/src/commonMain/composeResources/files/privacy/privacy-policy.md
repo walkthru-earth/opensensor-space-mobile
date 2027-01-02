@@ -86,8 +86,15 @@ For readings and sensor descriptions, the app contacts no other host, even when 
 another. The map is different. These hosts can send a request for a map piece on to another host. That host
 then also sees your IP address and which map pieces were asked for.
 
+The app also asks a service of ours, place.opensensor.space, which runs at Cloudflare. For our place for tests it asks
+place-dev.opensensor.space there instead. It does so only for a sensor that is
+set to Fixed, has a location, and has no storage yet or has lost the key of our place. It asks when you open the Cloud
+upload card of that sensor, and when you
+come back to the app from our page for a place. We and Cloudflare then see your IP address. The section Uploads from your sensor says what the app
+sends.
+
 Turn off Show public sensors and the app makes none of these
-downloads. Links you tap open in your browser, under the rules of the site they lead to.
+downloads and does not ask our service. Links you tap open in your browser, under the rules of the site they lead to.
 
 Your sensor makes its own requests once you put it on Wi-Fi. To set its clock it asks your router and any
 time server set on it, and if they do not answer, time.cloudflare.com. That host sees your network's IP
@@ -114,10 +121,13 @@ the phone. This is off until you turn it on for that sensor and confirm. There a
   Radiant Earth. We run the place there. It is a shared place for all people, with a folder for each sensor. There is a
   second one for tests, under the same rules. Its files are public too and can be deleted at any time. The app remembers,
   encrypted on the phone, which of the two a sensor belongs to, and until its first file there the times of its last upload and
-  test from before you set the place up, with a number that counts the changes of its storage settings. That stays until you remove the sensor from the app. An iPhone keeps that
+  test from before you set the place up, with a number that counts the changes of its storage settings. That stays until you remove the sensor from the app or the
+  app sees that the sensor has a new Thing ID. An iPhone keeps that
   when you delete the app, and the app deletes it when it starts for the first time after you install it again. The
   sensor sends its files to a service of ours that runs at Cloudflare, which checks them and passes them on. The service and Cloudflare see the IP address of the network that the sensor uploads
-  from. Our service does not write it to a log of its own. The rule for this
+  from. Our service does not write it to a log of its own. For up to 31 days, Cloudflare shows us statistics of the
+  requests, which can hold that IP address, the time and the address of the file, with the Thing ID in it. What
+  Cloudflare keeps for itself follows its own privacy policy. The rule for this
   place is that everything in it is public under the licence Creative Commons Attribution 4.0, also called CC BY 4.0.
 
 What the sensor uploads is the same for both options, except for moving sensors.
@@ -158,15 +168,30 @@ What is different.
   use. The files carry the same Thing ID, so the form ties your GitHub name to them, and for a moving sensor to its
   trips. Ask by email if you do not want that. The list of hosted sensors, by Thing ID, is public on GitHub in both
   cases. Do not write an email address, a street address or a key in the form.
-- **Getting a place in the app.** [Draft for a later version. No app does this yet.] For a sensor set to Fixed you can get a place
-  without the form. When you open the Cloud upload card, the app asks our service at place.opensensor.space, or for the
-  place for tests at place-dev.opensensor.space, whether new
-  sensors can come in, and sends nothing about you or the sensor. When you tap the button, a page of ours opens in your browser. Its
-  address holds the last four characters of the Thing ID and a check value made from it and a random number. After
-  you say yes there, the app sends the Thing ID and the random number, and gets the key of the place. It holds the key in memory and
-  sends it to your sensor over paired Bluetooth. It keeps the random number encrypted on the phone until the first
-  file went up or you remove the sensor from the app. An iPhone keeps it when you delete the app, and the app deletes it when it
-  starts for the first time after you install it again. The service runs at Cloudflare, and both see your IP address.
+- **Getting a place in the app.** For a sensor set to Fixed you can get a place without the form. When you open the Cloud
+  upload card, the app asks our service at place.opensensor.space, or for the place for tests at place-dev.opensensor.space, whether
+  new sensors can come in, and sends nothing about you or the sensor. When you tap the button, a page of ours opens in your browser. Its address holds the last four
+  characters of the Thing ID and a check value made from it and a random number. When you come back to the app, it sends the
+  Thing ID and the random number to our service, also when you did not say yes, as the app cannot know that. Only after a
+  yes does it get the key of the place and turn the upload on. It holds the key in memory and sends it to your sensor over
+  paired Bluetooth. It keeps the random number encrypted on the phone, also after the first file went up, as only that number
+  shows later that this phone got the place. It deletes the number when you remove the sensor from the app or when it sees
+  that the sensor has a new Thing ID. An iPhone keeps it when you delete the app, and the app deletes it when it starts for the
+  first time after you install it again.
+- **What our service keeps of that.** Without a yes, it stores neither the Thing ID nor the random number. After a yes
+  and its key, it stores one line for the sensor, with the Thing ID, the version of its key, a check value of your yes,
+  the time, and the number of the notice that was on the page. Once the sensor uploads, the same line also holds how many
+  files and how much data it sent, the name of its last new data file, and the results of our checks. That line has no
+  name of a person and no network address. It can stay
+  after we took the files down, so that the place stays ended. When you say yes and no key follows, the service keeps
+  only a check value of that yes, the number of the notice and the time, with no ID. It deletes them with the next yes
+  of anybody, once an hour has passed. A backup can hold them for up to 30 days more.
+- **Who else sees something of that.** After a yes, our service asks GitHub and Source Cooperative whether the Thing ID
+  is public already. The service runs at Cloudflare. Our service and Cloudflare see your IP address, also without a yes. The service
+  counts requests by IP address over 10 seconds, so that nobody sends too many, and writes no log of its own. When our
+  page opens, Cloudflare checks that a person is there and not a program. For up to 31 days, Cloudflare shows us
+  statistics of the requests and of this check, which can hold your IP address, the time, the page or address that was
+  asked for and the browser. What Cloudflare keeps for itself follows its own privacy policy.
 - **Storage keys.** The phone holds the keys you type in memory and sends them to your sensor over
   paired Bluetooth. It never stores them, logs them or reads them back. The sensor keeps them.
 

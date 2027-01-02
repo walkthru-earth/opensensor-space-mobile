@@ -483,6 +483,20 @@ class DeviceFacadeTest {
     }
 
     @Test
+    fun `a board with a new Thing ID loses the receipt of the old one and keeps the rest`() = harnessTest { h ->
+        h.knownDao.upsert(h.enrolled(token = null).copy(thing = "old-thing"))
+        h.places.put(ThingPlace("old-thing", "8828308281fffff", 1))
+        h.repo.connect(ADDRESS, "OS-6b40", demo = true)
+        h.until { h.repo.plan.value != null && !h.repo.busy.value }
+        assertEquals(listOf("old-thing"), h.forgottenThings)
+        assertTrue("a saved cell stays until the sensor is removed", h.places.all.any { it.thing == "old-thing" })
+        h.repo.disconnect()
+        h.repo.connect(ADDRESS, "OS-6b40", demo = true)
+        h.until { h.repo.plan.value != null && !h.repo.busy.value }
+        assertEquals("the same ID again", listOf("old-thing"), h.forgottenThings)
+    }
+
+    @Test
     fun `forgetting a sensor drops its nickname`() = harnessTest { h ->
         h.repo.connect(ADDRESS, "OS-6b40", demo = true)
         h.until { h.repo.plan.value != null && !h.repo.busy.value }
