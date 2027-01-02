@@ -62,6 +62,8 @@ data class HistorySeries(
     val cleanMean: Float? = null,
     /** No row of the span could be read, but averages derived earlier cover it, so Week, Month and Year show them. */
     val averagesOnly: Boolean = false,
+    /** When the row of [max] was, null when the values come from tiers, which keep no time of it. */
+    val maxAtS: Long? = null,
 ) {
     /**
      * The series without its flagged rows, for Simple, which judges the step on the rows left
@@ -75,7 +77,7 @@ data class HistorySeries(
             val hi = p.max ?: p.mean ?: continue
             if (top == null || hi > top) top = hi
         }
-        return copy(points = clean, validRows = validRows - flaggedRows, mean = cleanMean, max = top, flaggedRows = 0, flags = 0, cleanMean = null)
+        return copy(points = clean, validRows = validRows - flaggedRows, mean = cleanMean, max = top, flaggedRows = 0, flags = 0, cleanMean = null, maxAtS = null)
     }
 
     val coverage: Float get() = if (expectedRows == 0L) 0f else (validRows.toFloat() / expectedRows).coerceIn(0f, 1f)

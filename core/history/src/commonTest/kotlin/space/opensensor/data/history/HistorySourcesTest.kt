@@ -21,14 +21,18 @@ import space.opensensor.archive.PartialMeta
 import space.opensensor.archive.PartialWriter
 import space.opensensor.data.history.parquet.ByteArrayReader
 import space.opensensor.data.history.parquet.ByteReader
+import space.opensensor.data.history.parquet.ColumnValues
+import space.opensensor.data.history.parquet.ParquetCodec
 import space.opensensor.data.history.parquet.ParquetFile
 import space.opensensor.data.history.parquet.ParquetLogicalType
 import space.opensensor.data.history.parquet.ParquetSink
+import space.opensensor.data.history.parquet.ParquetType
 import space.opensensor.data.history.parquet.ParquetWriter
 import space.opensensor.data.protocol.sha256Hex
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
 import space.opensensor.family.air.EpaPm25Correction
+import space.opensensor.model.Aggregate
 import space.opensensor.model.BundledCatalog
 import space.opensensor.model.TemplateKey
 import kotlin.test.Test
@@ -232,6 +236,57 @@ class HistorySourcesTest {
 
         val empty = reader.observe(thing, AirMetrics.PM25, HistoryRange.DAY, window(HistoryRange.DAY, dayStart)).first()
         assertTrue(empty.isEmpty)
+    }
+
+    /** Above the cap a minute of a measure that is no average holds its most frequent value, so the time of the highest row is kept apart. */
+    @Test
+    fun aFullDayKeepsTheTimeOfItsHighestRow() = runTest {
+        val n = HistorySeriesReader.RAW_POINT_CAP + 60
+        val highest = 3_001
+        val template = waveshareTemplate.copy(datastreams = waveshareTemplate.datastreams.map { if (it.name == "pm25_ug_m3") it.copy(aggregate = Aggregate.MODE) else it })
+        val metric = Metrics.of(template).first { it.column == "pm25_ug_m3" }
+        assertFalse(metric.envelope)
+        val out = MemorySink()
+        val w = ParquetWriter(
+            out,
+            listOf(
+                ParquetWriter.Column(UtcColumns.EVENT_US, ParquetType.INT64, timestampUtc = ParquetLogicalType.TimeUnit.MICROS),
+                ParquetWriter.Column("sensor_status", ParquetType.INT32),
+                ParquetWriter.Column("pm25_ug_m3", ParquetType.FLOAT),
+            ),
+            ParquetCodec.UNCOMPRESSED,
+            keyValueMetadata = opensensorFooter(template, thing = thing),
+        )
+        w.begin()
+        w.rowGroup(
+            listOf(
+                ColumnValues.Int64(LongArray(n) { (dayStart + 10L * it) * 1_000_000L }, null),
+                ColumnValues.Int32(IntArray(n) { 4 }, null),
+                ColumnValues.Float32(FloatArray(n) { if (it == highest) 2f else 1f }, null),
+            ),
+        )
+        w.finish()
+        val bytes = out.toByteArray()
+        val name = "thing=$thing/year=2026/month=09/day=17/data_0000.parquet"
+        val key = record(name).key
+        val store = Store().apply { files[key] = bytes }
+        val index = Index()
+        index.put(
+            record(name).copy(
+                bytes = bytes.size.toLong(),
+                indexedAtEpochMs = 2,
+                rows = n.toLong(),
+                utcRows = n.toLong(),
+                firstUtcNs = dayStart * 1_000_000_000L,
+                lastUtcNs = (dayStart + 10L * (n - 1)) * 1_000_000_000L,
+            ),
+        )
+        val reader = HistorySeriesReader(store, index, MemoryTiers(store, index), templates = { _, _ -> template })
+        val day = reader.observe(thing, metric, HistoryRange.DAY, window(HistoryRange.DAY, dayStart + 86_400)).first()
+        assertTrue(day.binned)
+        assertEquals(2f, day.max)
+        assertEquals("no minute shows it", 0, day.points.count { it.mean == 2f || it.max == 2f })
+        assertEquals(dayStart + 10L * highest, day.maxAtS)
     }
 
     /** An older app derived the day, and this one cannot read the file. Week, Month and Year read the averages. */
