@@ -21,8 +21,8 @@ import kotlin.math.abs
  * What the card shows of the way to public trips. [end] are the characters that the page shows too. [stays] says that the
  * sensor has a place already, which is public and keeps its ID. Trips count [from] then on, in Unix seconds. [on] says that upload is on.
  * [visitAt] and [often] are as in [HostedPlaceState], and [leaves] says that the person can still leave this way. [asks] says that the page was
- * opened and no time is known, so there can be one at the desk, and [over] that the last yes ended and nobody opened the page since. It holds no
- * receipt, link or key.
+ * opened and no time is known, so there can be one at the desk, and [over] that the last yes ended and nobody opened the page since. [known] says
+ * that there was a time before. It holds no receipt, link or key.
  */
 data class TripsState(
     val step: PlaceStep? = null,
@@ -35,6 +35,7 @@ data class TripsState(
     val leaves: Boolean = false,
     val asks: Boolean = false,
     val over: Boolean = false,
+    val known: Boolean = false,
 ) {
     /** [step] as it is at [nowS]. With a time there already nobody needs the page after no answer. */
     fun stepAt(nowS: Long): PlaceStep? = if (step == PlaceStep.NO_ANSWER && from != null) step else step?.shownAt(nowS, visitAt)
@@ -43,10 +44,13 @@ data class TripsState(
     val laterAt: Long? get() = visitAt?.plus(PlaceVisits.DAY_S)
 
     /** Trips count [from] then on, so nothing of a page that was opened is left. */
-    internal fun counts(from: Long?) = copy(from = from, leaves = false, asks = false, over = false)
+    internal fun counts(from: Long?) = copy(from = from, leaves = false, asks = false, over = false, known = false)
 
     /** There is a yes, so nobody has to ask for one. */
     val agreed: Boolean get() = step != null && from != null
+
+    /** There was a yes with a time ([TripsNote.counted]). */
+    val counted: Boolean get() = from != null || known
 
     /** Nobody carries the sensor before this, as a Fixed one writes the place where it stood into its file of 15 minutes. */
     val readyAt: Long? get() = from?.plus(WAIT_S)
@@ -124,7 +128,7 @@ internal class TripsController(
     /** What the desk said about trips, as in [HostedPlaceController]. */
     private var said: DeskSaid? = null
 
-    /** The link ended while the board may have turned upload on. The next look at the board says it, with no tap. */
+    /** The link ended while the board may have turned upload on, or before the person came back to this way. The next look at the board says it, with no tap. */
     private var unknown = false
 
     init {
@@ -175,7 +179,8 @@ internal class TripsController(
         state.value = state.value.copy(step = step)
     }
 
-    private fun step(step: PlaceStep?, kept: PlaceTry?, note: TripsNote?) {
+    private fun step(step: PlaceStep?, kept: PlaceTry?, all: TripsNote?) {
+        val note = all?.takeIf { !it.quiet }
         val visits = kept?.visits ?: PlaceVisits()
         val asks = note != null && note.from == null
         state.value = state.value.copy(
@@ -186,6 +191,7 @@ internal class TripsController(
             leaves = asks && note?.moved == false,
             asks = asks,
             over = asks && note?.moved == true && !note.page,
+            known = asks && note?.counted == true,
         )
     }
 
@@ -237,8 +243,11 @@ internal class TripsController(
      * What the card says. The page is there only while the board needs a key or nobody heard a time yet, and then by [PlaceVisits].
      * [refused] says that the desk said no just now.
      */
-    private suspend fun where(want: Want, kept: PlaceTry?, note: TripsNote?, refused: Boolean): PlaceStep? {
+    private suspend fun where(want: Want, kept: PlaceTry?, all: TripsNote?, refused: Boolean): PlaceStep? {
         if (!want.onBoard && kept?.done == true) return noKey(want)
+        // The person wants the other way, which shows now and leads back here.
+        if (all?.fixed == true && want.fixed && !want.onBoard) return null
+        val note = all?.takeIf { !it.quiet }
         if (kept != null && note?.from != null && want.onBoard) return resting(note, want.moving, want.on)
         // The page for a fixed sensor brings its next key.
         if (note == null && want.ended && want.fixed) return null
@@ -278,7 +287,7 @@ internal class TripsController(
 
     /** What the board shows changes the note. Somebody can set the sensor to Moving or turn upload on without this way. */
     private suspend fun seen(want: Want, note: TripsNote): TripsNote {
-        val now = note.copy(moved = note.moved || (note.from != null && want.moving), turnsOn = note.turnsOn && !want.on)
+        val now = note.copy(moved = note.moved || (note.from != null && want.moving), turnsOn = note.turnsOn && !want.on, fixed = note.fixed && (note.quiet || (want.fixed && !want.onBoard)))
         if (now != note) ports.receipts.keepTrips(want.thing, now)
         return now
     }
@@ -329,10 +338,16 @@ internal class TripsController(
             askedAt = -1
             return step(PlaceStep.TRIPS_HELD)
         }
-        val now = note.copy(from = time)
+        val now = note.copy(from = time, known = note.counted)
         if (now != note) ports.receipts.keepTrips(thing, now)
         val kept = ports.receipts.find(thing, PLACE)?.kept
         step(where(want, kept, now, refused = true), kept, now)
+    }
+
+    /** The desk said so with a key, and the board has its place now. Its page is offered again, as after a no to the time. */
+    private suspend fun tripsEnded(thing: String) {
+        ports.receipts.trips(thing)?.note?.let { ports.receipts.keepTrips(thing, it.copy(from = null, known = false)) }
+        noYes(thing)
     }
 
     /** Opens the page for trips in the browser of the phone, under the rules of [HostedPlaceController.openPage]. */
@@ -348,12 +363,13 @@ internal class TripsController(
             if (want.ours && found.kept == null) return@launch step(PlaceStep.OTHER_PHONE)
             if (!want.onBoard && found.kept?.done == true) return@launch step(noKey(want))
             val kept = found.kept ?: ports.receipts.findOrMake(thing, PLACE) ?: return@launch step(PlaceStep.NO_STORE)
-            val before = (ports.receipts.trips(thing) ?: return@launch step(PlaceStep.NO_STORE)).note
+            val trips = ports.receipts.trips(thing) ?: return@launch step(PlaceStep.NO_STORE)
+            val before = trips.note
             if (before?.from != null && want.onBoard) return@launch rest(before, want.moving)
             if (want.held) return@launch step(PlaceStep.TRIPS_HELD)
             if (kept.visits.now(nowEpochS(), want.ended, trips = true) == PageTime.WAITS) return@launch step(PlaceStep.LATER, kept, before)
             val next = ports.receipts.change(thing, PLACE) { it.copy(visits = it.visits.opened(nowEpochS(), trips = true)) } ?: return@launch step(PlaceStep.NO_STORE)
-            val note = (before ?: TripsNote()).copy(from = null, page = true)
+            val note = (before ?: TripsNote()).copy(from = null, page = true, fixed = false, known = before?.counted == true)
             if (!ports.receipts.keepTrips(thing, note)) return@launch step(PlaceStep.NO_STORE)
             fixed.storeChanges()
             state.value = state.value.copy(stays = want.onBoard)
@@ -367,7 +383,11 @@ internal class TripsController(
             if (opened) return@launch
             // Nobody saw the page, so this was no visit.
             ports.receipts.noVisit(thing, PLACE, kept)
-            if (before == null) ports.receipts.dropTrips(thing) else ports.receipts.keepTrips(thing, before)
+            when {
+                before != null -> ports.receipts.keepTrips(thing, before)
+                trips.left -> ports.receipts.leaveTrips(thing)
+                else -> ports.receipts.dropTrips(thing)
+            }
             step(PlaceStep.NO_BROWSER, kept, before)
         }
     }
@@ -395,8 +415,53 @@ internal class TripsController(
                 val kept = ports.receipts.find(thing, PLACE)?.kept
                 return@launch step(where(want, kept, now, refused = false), kept, now)
             }
-            if (note != null) ports.receipts.leaveTrips(thing)
+            // That yes can still count, so the other way says what its key ends, as after [stayFixed].
+            if (note?.known == true) {
+                ports.receipts.keepTrips(thing, note.copy(page = false, fixed = true))
+            } else if (note != null) {
+                ports.receipts.leaveTrips(thing)
+            }
             fixed.again()
+        }
+    }
+
+    /**
+     * The person wants the sensor Fixed from now on, with a place for that and no trips. Only while the board needs a key and no file went up, as
+     * the desk gives a next one until then. That key ends the yes, so nothing changes here but the way that the card shows, and [wantTrips] leads back.
+     */
+    fun stayFixed() {
+        val thing = of ?: return
+        if (state.value.step !in FIXES || job?.isActive == true) return
+        job = scope.launch {
+            val want = candidate(drawn.value) ?: return@launch
+            val kept = (ports.receipts.find(thing, PLACE) ?: return@launch step(PlaceStep.NO_STORE)).kept
+            val note = (ports.receipts.trips(thing) ?: return@launch step(PlaceStep.NO_STORE)).note
+            if (!want.fixed || want.onBoard || want.held || kept == null || kept.done || note?.counted != true) return@launch
+            if (!ports.receipts.keepTrips(thing, note.copy(fixed = true))) return@launch step(PlaceStep.NO_STORE)
+            held = null
+            pageLeft = false
+            step(null)
+            fixed.again()
+        }
+    }
+
+    /** Back from the place for a fixed sensor, as long as no key of that way came. */
+    fun wantTrips() {
+        val thing = of ?: return
+        if (!fixed.rests || job?.isActive == true) return
+        job = scope.launch {
+            val note = ports.receipts.trips(thing)?.note?.takeIf { it.fixed } ?: return@launch
+            val now = note.copy(fixed = false)
+            if (!ports.receipts.keepTrips(thing, now)) return@launch
+            fixed.storeChanges()
+            val kept = ports.receipts.find(thing, PLACE)?.kept
+            val want = candidate(drawn.value)
+            if (want == null) {
+                // The link is gone. The next look at the board says where the sensor is.
+                unknown = true
+                return@launch step(PlaceStep.NEEDS_BLUETOOTH, kept, now)
+            }
+            step(where(want, kept, now, refused = false), kept, now)
         }
     }
 
@@ -435,6 +500,8 @@ internal class TripsController(
             if (key == null) return if (state.value.step == PlaceStep.REFUSED) noYes(thing, ports.receipts.trips(thing)?.note?.from) else Unit
             held = key
             if (!give(key)) return
+            // It came by a yes for a fixed sensor, so none to trips runs. The next one brings the time and needs no other key.
+            if (key.key.of == KeyFor.FIXED) return tripsEnded(thing)
         }
         step(if (move) sets else PlaceStep.ASKING)
         val before = (ports.receipts.trips(thing) ?: return step(PlaceStep.NO_STORE)).note
@@ -483,7 +550,7 @@ internal class TripsController(
     }
 
     /** Written before the key goes out, so that it holds also when the app ends right after. */
-    private suspend fun turnsOnLater(thing: String): Boolean = ports.receipts.trips(thing)?.let { ports.receipts.keepTrips(thing, (it.note ?: TripsNote(page = true)).copy(turnsOn = true)) } == true
+    private suspend fun turnsOnLater(thing: String): Boolean = ports.receipts.trips(thing)?.let { ports.receipts.keepTrips(thing, (it.note ?: TripsNote(page = true)).copy(turnsOn = true, fixed = false)) } == true
 
     companion object {
         /** The only store with a page for trips. */
@@ -504,6 +571,13 @@ internal class TripsController(
         private val MOVES = setOf(PlaceStep.TRIPS_AGREED, PlaceStep.TRIPS_FIXED, PlaceStep.TRIPS_OFF)
 
         private val OPENS = setOf(PlaceStep.OFFER, PlaceStep.PAGE, PlaceStep.REFUSED, PlaceStep.NO_BROWSER, PlaceStep.NO_STORE, PlaceStep.NO_ANSWER, PlaceStep.NOT_TAKEN, PlaceStep.KEY_ENDED, PlaceStep.TRIPS_ENDED)
+
+        /** The steps of a sensor that needs a key, in which nothing is on its way. */
+        internal val FIXES = setOf(
+            PlaceStep.OFFER, PlaceStep.PAGE, PlaceStep.REFUSED, PlaceStep.NO_BROWSER, PlaceStep.NO_ANSWER, PlaceStep.NOT_TAKEN, PlaceStep.LATER, PlaceStep.FULL, PlaceStep.PAGE_CLOSED, PlaceStep.KEY_ENDED,
+            PlaceStep.TRIPS_ENDED, PlaceStep.NEEDS_UPDATE,
+        )
+
         private val LEAVES = setOf(PlaceStep.PAGE, PlaceStep.REFUSED, PlaceStep.NO_BROWSER, PlaceStep.NO_ANSWER, PlaceStep.NOT_TAKEN, PlaceStep.LATER, PlaceStep.FULL, PlaceStep.PAGE_CLOSED)
     }
 }

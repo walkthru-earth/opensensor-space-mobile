@@ -115,6 +115,11 @@ class HostedPlacesTest {
         val desk = PlaceDesk(HostedPlace.DEVELOPMENT, engine)
         assertEquals(SECRET, assertIs<DeskAnswer.Given<PlaceKey>>(desk.key(THING, receipt)).value.text)
         assertEquals(listOf<Pair<String, String?>>("https://place-dev.opensensor.space/v1/key" to """{"thing":"$THING","receipt":"$RECEIPT"}"""), engine.sent)
+        for ((field, place) in listOf("" to null, ""","for":"fixed"""" to KeyFor.FIXED, ""","for":"trips"""" to KeyFor.TRIPS, ""","for":"Trips"""" to null, ""","for":"boat"""" to null, ""","for":1""" to null, ""","for":null""" to null)) {
+            engine.answer = { HttpJsonAnswer(200, """{"secret":"$SECRET"$field}""") }
+            val key = assertIs<DeskAnswer.Given<PlaceKey>>(desk.key(THING, receipt)).value
+            assertEquals(SECRET to place, key.text to key.of, field)
+        }
         for ((status, body, answer) in listOf(
             Triple(403, """{"error":"refused"}""", DeskAnswer.Refused), Triple(400, """{"error":"input"}""", DeskAnswer.Wrong),
             Triple(429, """{"error":"slow"}""", DeskAnswer.Slow), Triple(503, """{"error":"again"}""", DeskAnswer.None),

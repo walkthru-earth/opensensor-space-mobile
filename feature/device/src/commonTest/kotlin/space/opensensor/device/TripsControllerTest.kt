@@ -49,6 +49,14 @@ private val TESTS = HostedPlace.DEVELOPMENT
 private class TripsDesk(private val now: () -> Long) : HttpJsonEngine {
     var moving: String? = "open"
     val yes = mutableSetOf<String>()
+
+    /** The last yes was on the page for a fixed sensor. Its key ends the one to trips, and then the desk has no time. */
+    private val fixed = mutableSetOf<String>()
+    private val ended = mutableSetOf<String>()
+    var noAnswerForTime = false
+
+    /** What the answer with a key says under `for`. Null leaves the field out, as a desk from before does. */
+    var says: (String) -> String? = { it }
     val asked = mutableListOf<String>()
 
     /** A key was made and no file was sent yet, or one was and only a maintainer has the next key. */
@@ -67,11 +75,29 @@ private class TripsDesk(private val now: () -> Long) : HttpJsonEngine {
         val proof = ParquetVerify.sha256Hex("${body["thing"]}.${body["receipt"]}".encodeToByteArray())
         if (proof !in yes) return HttpJsonAnswer(403, """{"error":"refused"}""")
         if (if (url.endsWith("/v1/key")) noKey else noTime) return HttpJsonAnswer(403, """{"error":"refused"}""")
-        if (url.endsWith("/v1/key")) return HttpJsonAnswer(200, """{"secret":"key-of-the-desk"}""")
+        if (url.endsWith("/v1/key")) {
+            if (proof in fixed) ended += proof
+            val word = says(if (proof in fixed) "fixed" else "trips")
+            return HttpJsonAnswer(200, """{"secret":"key-of-the-desk"${word?.let { ""","for":"$it"""" }.orEmpty()}}""")
+        }
+        if (noAnswerForTime) return HttpJsonAnswer(503, """{"error":"again"}""")
+        if (proof in ended) return HttpJsonAnswer(403, """{"error":"refused"}""")
         return HttpJsonAnswer(200, """{"from":"${Instant.fromEpochSeconds(FROM_S)}"}""", Instant.fromEpochSeconds(now() + clockOff).format(DateTimeComponents.Formats.RFC_1123))
     }
 
     fun count(path: String) = asked.count { it == path }
+
+    /** A yes on the page of [link]. The last page counts. */
+    fun saysYes(link: String) {
+        val proof = link.substringAfter("#proof=").substringBefore('&')
+        yes += proof
+        if ("/moving/" in link) {
+            fixed -= proof
+            ended -= proof
+        } else {
+            fixed += proof
+        }
+    }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -86,6 +112,7 @@ class TripsControllerTest {
     private val links = mutableListOf<String>()
     private var made = 0
     private var scope: CoroutineScope? = null
+    private val allowed = MutableStateFlow(true)
 
     private fun source(fw: String = "idf-cores3-parquet-v6.51") = UploadSource().apply {
         snapshot.value = snapshot.value.copy(info = snapshot.value.info?.copy(thing = THING, fw = fw))
@@ -107,7 +134,7 @@ class TripsControllerTest {
             templates = MutableStateFlow(emptyList()),
             nowEpochS = { now },
             time = testTimeSource,
-            place = HostedPlacePorts(HostedPlace.entries.map { PlaceDesk(it, desk) }, receipts, MutableStateFlow(true), trips),
+            place = HostedPlacePorts(HostedPlace.entries.map { PlaceDesk(it, desk) }, receipts, allowed, trips),
             receipts = receipts,
         ).also {
             it.chooseStore(place)
@@ -121,7 +148,7 @@ class TripsControllerTest {
     private fun DeviceConfigController.page(yes: Boolean = true) {
         openTripsPage(PlaceLanguage.ENGLISH) { links.add(it) }
         placeInFront(false)
-        if (yes) desk.yes += links.last().substringAfter("#proof=").substringBefore('&')
+        if (yes) desk.saysYes(links.last())
     }
 
     private fun TestScope.back(c: DeviceConfigController) {
@@ -173,7 +200,7 @@ class TripsControllerTest {
         val source = source().apply { cell = "883f5a98b7fffff" }
         val c = app(source)
         c.openPlacePage(PlaceLanguage.ENGLISH) { links.add(it) }
-        desk.yes += links.last().substringAfter("#proof=").substringBefore('&')
+        desk.saysYes(links.last())
         c.goOnWithPlace()
         advanceTimeBy(5_000)
         assertEquals(PlaceStep.ON, c.state.value.place.step)
@@ -670,7 +697,7 @@ class TripsControllerTest {
         val source = source().apply { cell = "883f5a98b7fffff" }
         val c = app(source)
         c.openPlacePage(PlaceLanguage.ENGLISH) { links.add(it) }
-        desk.yes += links.last().substringAfter("#proof=").substringBefore('&')
+        desk.saysYes(links.last())
         c.goOnWithPlace()
         advanceTimeBy(5_000)
         c.setUploadOn(false)
@@ -1112,6 +1139,477 @@ class TripsControllerTest {
         source.target = UploadTarget(on = false, complete = false, gen = 9, publicEndpoint = "")
         source.status = source.status.copy(state = UploadState.OFF, lastOk = null)
         assertEquals(PlaceStep.NEEDS_NEW_KEY, app(source).step)
+    }
+
+    private val DeviceConfigController.place get() = state.value.place
+
+    private fun UploadSource.forgets() {
+        target = UploadTarget(on = false, complete = false, gen = (target?.gen ?: 0) + 1, publicEndpoint = "")
+    }
+
+    private fun UploadSource.sentKey() = sent.any { ConfigFields.UP_S3_SECRET in it }
+
+    /** A yes for trips with its time, on a Fixed sensor whose storage was forgotten before the first file. */
+    private fun TestScope.agreedAndForgot(): UploadSource = source().apply { cell = "883f5a98b7fffff" }.also {
+        agreed(it)
+        it.forgets()
+        it.sent.clear()
+    }
+
+    private fun TestScope.taps(tap: () -> Unit) {
+        tap()
+        advanceTimeBy(5_000)
+    }
+
+    /** The page for a fixed sensor ends a yes for trips, so the contract opens it only for a person who wants the sensor Fixed from now on. */
+    @Test
+    fun aPersonWithAYesForTripsCanHaveOnlyAFixedPlace() = runTest {
+        for (later in listOf(60L, 7_200L, 86_500L)) {
+            vault.texts.clear()
+            links.clear()
+            desk.yes.clear()
+            now = START_S
+            val source = agreedAndForgot()
+            now = START_S + later
+            val c = app(source)
+            assertNull(c.place.step, "not by itself")
+            assertTrue(c.state.value.trips.counted && c.place.open)
+            val keys = desk.count("/v1/key")
+            taps { c.openPlacePage(PlaceLanguage.ENGLISH) { links.add(it) } }
+            assertEquals(1, links.size, "no page before the tap that says what it ends")
+
+            taps { c.fixedInsteadOfTrips() }
+            assertEquals(PlaceStep.OFFER, c.place.step, "after $later s")
+            assertTrue(c.place.endsTrips)
+            assertNull(c.step, "one way at a time")
+            val again = app(source)
+            assertEquals(PlaceStep.OFFER, again.place.step)
+            assertTrue(again.place.endsTrips && again.step == null)
+
+            desk.yes.clear()
+            again.openPlacePage(PlaceLanguage.ENGLISH) { links.add(it) }
+            again.placeInFront(false)
+            assertFalse("/moving/" in links.last())
+            assertEquals(1, links.map { it.substringAfter('#') }.toSet().size, "the same receipt")
+            assertTrue(FROM_S.toString() in vault.texts.getValue("$THING trips"), "the yes counts until the key is here")
+            desk.saysYes(links.last())
+            back(again)
+            assertEquals(PlaceStep.ON, again.place.step)
+            assertFalse(again.place.endsTrips)
+            assertEquals(keys + 1, desk.count("/v1/key"))
+            assertEquals(true, source.target?.on)
+            assertEquals(emptyList(), source.mobilitySent)
+            assertNull(vault.texts["$THING trips"], "that yes has ended")
+            assertFalse(app(source).state.value.trips.agreed)
+        }
+    }
+
+    @Test
+    fun theWayToAFixedPlaceLeadsBackToTripsUntilItsKeyIsThere() = runTest {
+        val source = agreedAndForgot()
+        val c = app(source)
+        val before = c.state.value.trips
+        taps { c.fixedInsteadOfTrips() }
+        taps { c.backToTrips() }
+        assertEquals(before, c.state.value.trips)
+        assertNull(c.place.step)
+        assertFalse(c.place.endsTrips)
+
+        taps { c.fixedInsteadOfTrips() }
+        desk.yes.clear()
+        c.openPlacePage(PlaceLanguage.ENGLISH) { true }
+        c.placeInFront(false)
+        back(c)
+        assertEquals(PlaceStep.REFUSED, c.place.step)
+        assertTrue(c.place.endsTrips)
+        val again = app(source)
+        assertEquals(PlaceStep.PAGE, again.place.step)
+        taps { again.backToTrips() }
+        assertNull(again.place.step)
+        assertEquals(FROM_S, again.state.value.trips.from, "nobody ended it")
+        assertEquals(before.step, app(source).step)
+        assertFalse(source.sentKey())
+    }
+
+    /** No place for a fixed sensor while it is on Moving, and the yes for trips shows again. */
+    @Test
+    fun aSensorSetToMovingHasNoWayToAFixedPlace() = runTest {
+        val source = agreedAndForgot()
+        val c = app(source)
+        taps { c.fixedInsteadOfTrips() }
+        c.openPlacePage(PlaceLanguage.ENGLISH) { true }
+        c.placeInFront(false)
+        // The link is lost while the browser is open, and another phone sets it to Moving.
+        source.mobility = ThingMobility.MOVING
+        val keys = desk.count("/v1/key")
+        val moving = app(source)
+        assertNull(moving.place.step)
+        assertFalse(moving.place.open)
+        assertEquals(FROM_S, moving.state.value.trips.from)
+        assertTrue(moving.step != null)
+        taps { moving.fixedInsteadOfTrips() }
+        taps { moving.openPlacePage(PlaceLanguage.ENGLISH) { links.add(it) } }
+        taps { moving.goOnWithPlace() }
+        assertEquals(1, links.size)
+        assertEquals(keys, desk.count("/v1/key"), "a key would end the yes for nothing")
+        assertFalse(source.sentKey())
+        source.mobility = ThingMobility.FIXED
+        val fixed = app(source)
+        assertNull(fixed.place.step, "it moved since, so the person says it again")
+        assertTrue(fixed.step != null)
+    }
+
+    /** Only a maintainer has the next key then, whatever the person wants. */
+    @Test
+    fun aSensorThatSentAFileGetsNoFixedPlaceInsteadOfTrips() = runTest {
+        for (chosen in listOf(false, true)) {
+            vault.texts.clear()
+            links.clear()
+            val source = agreedAndForgot()
+            val c = app(source)
+            if (chosen) taps { c.fixedInsteadOfTrips() }
+            PlaceReceipts(vault) { ByteArray(32) }.sentFile(THING, TESTS)
+            val keys = desk.count("/v1/key")
+            val again = app(source)
+            assertEquals(PlaceStep.NEEDS_NEW_KEY, again.step)
+            assertEquals(if (chosen) PlaceStep.NEEDS_NEW_KEY else null, again.place.step)
+            assertFalse(again.place.endsTrips)
+            taps { again.fixedInsteadOfTrips() }
+            taps { again.openPlacePage(PlaceLanguage.ENGLISH) { links.add(it) } }
+            assertEquals(1, links.size)
+            assertEquals(keys, desk.count("/v1/key"))
+        }
+    }
+
+    /** Opens the page for a fixed sensor and comes back from it. */
+    private fun TestScope.fixedPage(c: DeviceConfigController, yes: Boolean) {
+        c.openPlacePage(PlaceLanguage.ENGLISH) { links.add(it) }
+        assertFalse("/moving/" in links.last())
+        c.placeInFront(false)
+        if (yes) desk.saysYes(links.last())
+        back(c)
+    }
+
+    private fun assertNothingWentOut(source: UploadSource, c: DeviceConfigController) {
+        assertFalse(source.sentKey(), "no board gets that key")
+        assertTrue(source.sent.none { it[ConfigFields.UP_ON] == "1" })
+        assertEquals(false, source.target?.on)
+        assertFalse("key-of-the-desk" in c.state.value.toString())
+    }
+
+    /** The desk gives a key for the last yes, on whichever page it was. By the one for trips, trips on the card would become public. */
+    @Test
+    fun aKeyThatCameByTheYesForTripsGoesToNoBoard() = runTest {
+        val source = source().apply { cell = "883f5a98b7fffff" }
+        val first = agreed(source)
+        move(first)
+        assertEquals(PlaceStep.TRIPS_ON, first.step)
+        source.mobility = ThingMobility.FIXED
+        source.forgets()
+        source.sent.clear()
+        now = START_S + 86_400
+        val times = desk.count("/v1/moving")
+        // The yes for trips once more, and the app ends before it asks.
+        app(source).page()
+        val c = app(source)
+        taps { c.fixedInsteadOfTrips() }
+        fixedPage(c, yes = false)
+        assertNothingWentOut(source, c)
+        assertEquals(PlaceStep.REFUSED, c.place.step)
+        assertTrue(c.place.endsTrips, "the words about the yes stay")
+        assertEquals(0, desk.count("/v1/moving") - times, "the key says it")
+        assertTrue(PlaceReceipts(vault) { ByteArray(32) }.trips(THING)?.note?.counted == true)
+        val again = app(source)
+        assertEquals(PlaceStep.PAGE, again.place.step)
+        assertTrue(again.place.endsTrips && again.step == null)
+
+        val keys = desk.count("/v1/key")
+        fixedPage(again, yes = true)
+        assertEquals(PlaceStep.ON, again.place.step)
+        assertEquals(keys + 1, desk.count("/v1/key"))
+        assertEquals(true, source.target?.on)
+        assertEquals(ThingMobility.FIXED, source.mobility)
+        assertNull(vault.texts["$THING trips"])
+    }
+
+    /** The same with a first yes that the app never picked up. Then it learns only from the desk that there is one. */
+    @Test
+    fun afterNotNowAKeyByTheYesForTripsGoesToNoBoardEither() = runTest {
+        val source = source().apply { cell = "883f5a98b7fffff" }
+        app(source).page()
+        val c = app(source)
+        taps { c.leaveTrips() }
+        assertEquals(PlaceStep.OFFER, c.place.step)
+        assertTrue(c.place.endsTrips, "nobody heard a time, and there can be one")
+        assertFalse(c.place.leadsBack)
+        fixedPage(c, yes = false)
+        assertNothingWentOut(source, c)
+        assertEquals(PlaceStep.REFUSED, c.place.step)
+        assertTrue(c.place.endsTrips && c.place.leadsBack)
+        taps { c.backToTrips() }
+        assertTrue(c.state.value.trips.counted)
+        taps { c.fixedInsteadOfTrips() }
+        fixedPage(c, yes = true)
+        assertEquals(PlaceStep.ON, c.place.step)
+        assertEquals(true, source.target?.on)
+    }
+
+    /** Nobody knows then by which page the key came, so it waits in the app. */
+    @Test
+    fun aKeyWaitsUntilTheDeskSaysThatTheYesForTripsIsOver() = runTest {
+        desk.says = { null }
+        for (yes in listOf(true, false)) {
+            vault.texts.clear()
+            val source = agreedAndForgot()
+            val c = app(source)
+            taps { c.fixedInsteadOfTrips() }
+            desk.noAnswerForTime = true
+            val keys = desk.count("/v1/key")
+            fixedPage(c, yes)
+            assertEquals(PlaceStep.WAITING, c.place.step)
+            assertNothingWentOut(source, c)
+            advanceTimeBy(600_000)
+            assertEquals(PlaceStep.NO_ANSWER, c.place.step)
+            assertTrue(c.place.endsTrips)
+            allowed.value = false
+            taps { c.goOnWithPlace() }
+            assertNothingWentOut(source, c)
+            allowed.value = true
+            advanceTimeBy(1_000)
+            desk.noAnswerForTime = false
+            taps { c.goOnWithPlace() }
+            assertEquals(keys + 1, desk.count("/v1/key"), "the same key")
+            if (yes) {
+                assertEquals(PlaceStep.ON, c.place.step)
+                assertEquals(true, source.target?.on)
+            } else {
+                assertNothingWentOut(source, c)
+                assertEquals(PlaceStep.REFUSED, c.place.step)
+            }
+        }
+    }
+
+    /** The words of `for` that help nobody, no field at all and one that no version of the contract has. */
+    private val unsaid = listOf<(String) -> String?>({ null }, { "boat" })
+
+    /** The table of step 4 in docs/desk.md, on the way to a fixed place. */
+    @Test
+    fun onTheWayToAFixedPlaceTheKeySaysWhetherTheBoardGetsIt() = runTest {
+        for (says in unsaid + { it }) {
+            for (yes in listOf(true, false)) {
+                vault.texts.clear()
+                desk.says = { it }
+                val source = agreedAndForgot()
+                val c = app(source)
+                taps { c.fixedInsteadOfTrips() }
+                desk.says = says
+                val (keys, times) = desk.count("/v1/key") to desk.count("/v1/moving")
+                fixedPage(c, yes)
+                val asks = if (says("fixed") == "fixed") 0 else 1
+                assertEquals(keys + 1 to times + asks, desk.count("/v1/key") to desk.count("/v1/moving"), "it asks only when the key does not say it")
+                if (yes) {
+                    assertEquals(PlaceStep.ON, c.place.step)
+                    assertEquals(true, source.target?.on)
+                    assertNull(vault.texts["$THING trips"], "that yes has ended")
+                    assertFalse(c.place.endsTrips || c.place.leadsBack)
+                } else {
+                    assertNothingWentOut(source, c)
+                    assertEquals(PlaceStep.REFUSED, c.place.step)
+                    assertTrue(c.place.endsTrips && c.place.leadsBack)
+                    // The key is forgotten, so the next one comes by a yes on this page.
+                    fixedPage(c, yes = true)
+                    assertEquals(PlaceStep.ON, c.place.step)
+                    assertEquals(keys + 2, desk.count("/v1/key"))
+                }
+            }
+        }
+    }
+
+    /** The same table on the way to trips. A key for a fixed place sets the board up too, with upload off, and the next yes needs no other key. */
+    @Test
+    fun onTheWayToTripsAKeyForAFixedPlaceBringsThePageForTripsAgain() = runTest {
+        for (says in unsaid + { it }) {
+            vault.texts.clear()
+            now = START_S
+            desk.says = { it }
+            val source = agreedAndForgot()
+            val c = app(source)
+            taps { c.fixedInsteadOfTrips() }
+            c.openPlacePage(PlaceLanguage.ENGLISH) { links.add(it) }
+            desk.saysYes(links.last())
+            val again = app(source)
+            taps { again.backToTrips() }
+            desk.says = says
+            val (keys, times) = desk.count("/v1/key") to desk.count("/v1/moving")
+            taps { again.goOnWithTrips() }
+            val asks = if (says("fixed") == "fixed") 0 else 1
+            assertEquals(keys + 1 to times + asks, desk.count("/v1/key") to desk.count("/v1/moving"))
+            assertTrue(source.target?.complete == true)
+            assertEquals(false, source.target?.on)
+            assertEquals(PlaceStep.REFUSED, again.step, "the same page, in its hour")
+            assertNull(again.state.value.trips.from)
+            assertNull(again.place.step)
+            assertEquals(emptyList(), source.mobilitySent)
+
+            // The one rule for the page for trips, an hour and a day after its visit began.
+            now = START_S + 3_600
+            assertEquals(PlaceStep.LATER, app(source).step)
+            now = START_S + 86_400
+            val due = app(source)
+            assertEquals(PlaceStep.OFFER, due.step)
+            due.page()
+            assertTrue("/moving/" in links.last())
+            back(due)
+            assertEquals(PlaceStep.TRIPS_AGREED, due.step)
+            assertEquals(keys + 1, desk.count("/v1/key"), "no other key")
+            assertEquals(false, source.target?.on)
+            move(due)
+            assertEquals(PlaceStep.TRIPS_ON, due.step)
+            assertEquals(true, source.target?.on)
+        }
+    }
+
+    @Test
+    fun onTheWayToTripsAKeyForTripsGoesOnWithItsTime() = runTest {
+        for (says in unsaid + { it }) {
+            vault.texts.clear()
+            desk.says = says
+            now = START_S
+            val (keys, times) = desk.count("/v1/key") to desk.count("/v1/moving")
+            val source = source()
+            agreed(source)
+            assertEquals(keys + 1 to times + 1, desk.count("/v1/key") to desk.count("/v1/moving"))
+            assertEquals(false, source.target?.on)
+        }
+    }
+
+    /** The public network has no page for trips, so nothing is asked there. A key that says trips all the same goes to no board. */
+    @Test
+    fun thePublicNetworkGoesOnAtOnce() = runTest {
+        for (says in unsaid + listOf<(String) -> String?>({ "fixed" }, { "trips" })) {
+            vault.texts.clear()
+            desk.says = says
+            desk.asked.clear()
+            val source = source().apply { cell = "883f5a98b7fffff" }
+            val c = app(source, place = HostedPlace.PRODUCTION)
+            fixedPage(c, yes = true)
+            assertTrue(desk.asked.none { "/v1/moving" in it })
+            if (says("") == "trips") {
+                assertNothingWentOut(source, c)
+                assertEquals(PlaceStep.REFUSED, c.place.step)
+                assertNull(vault.texts["$THING trips"])
+            } else {
+                assertEquals(PlaceStep.ON, c.place.step)
+                assertEquals(true, source.target?.on)
+            }
+            assertFalse(c.place.endsTrips)
+        }
+    }
+
+    /** A yes for trips that nobody picked up can count at the desk, so the words stay from *Not now* until a key ends it. */
+    @Test
+    fun afterNotNowTheCardSaysWhatTheKeyEndsAlsoWithNoTime() = runTest {
+        val source = source().apply { cell = "883f5a98b7fffff" }
+        val c = app(source)
+        assertFalse(c.place.endsTrips, "nobody opened the page for trips")
+        c.page(yes = false)
+        taps { c.leaveTrips() }
+        fun says(card: DeviceConfigController, step: PlaceStep) {
+            assertEquals(step, card.place.step)
+            assertTrue(card.place.endsTrips)
+            assertFalse(card.place.leadsBack, "the page for trips comes back by its own rule")
+        }
+        says(c, PlaceStep.OFFER)
+        val again = app(source)
+        says(again, PlaceStep.OFFER)
+        again.openPlacePage(PlaceLanguage.ENGLISH) { links.add(it) }
+        says(again, PlaceStep.PAGE)
+        val third = app(source)
+        says(third, PlaceStep.PAGE)
+        fixedPage(third, yes = true)
+        assertEquals(PlaceStep.ON, third.place.step)
+        assertFalse(third.place.endsTrips)
+        assertNull(vault.texts["$THING trips"])
+    }
+
+    /** The page for trips was opened again and closed, so no time shows. The yes from before can still count, and its end is said first. */
+    @Test
+    fun aTimeThatWasKnownOnceIsNotForgottenWithThePage() = runTest {
+        val source = agreedAndForgot()
+        now = START_S + 86_400
+        val c = app(source)
+        c.page(yes = false)
+        assertNull(c.state.value.trips.from)
+        assertTrue(c.state.value.trips.counted)
+        assertTrue(app(source).state.value.trips.counted)
+        val again = app(source)
+        taps { again.leaveTrips() }
+        for (card in listOf(again, app(source))) {
+            assertEquals(PlaceStep.OFFER, card.place.step)
+            assertTrue(card.place.endsTrips, "before the page opens")
+            assertNull(card.step)
+        }
+
+        // On Moving nobody is offered a fixed place, and Not now stays quiet.
+        source.mobility = ThingMobility.MOVING
+        now += 7_200
+        val moving = app(source)
+        assertNull(moving.place.step)
+        assertNull(moving.step)
+        source.mobility = ThingMobility.FIXED
+        val fixed = app(source)
+        assertEquals(PlaceStep.OFFER, fixed.place.step)
+        assertTrue(fixed.place.endsTrips)
+        taps { fixed.backToTrips() }
+        assertNull(fixed.place.step)
+        assertEquals(PlaceStep.LATER, fixed.step)
+        assertTrue(fixed.state.value.trips.counted)
+    }
+
+    @Test
+    fun theWayBackToTripsNamesALinkThatIsGone() = runTest {
+        val source = agreedAndForgot()
+        val c = app(source)
+        val before = c.step
+        taps { c.fixedInsteadOfTrips() }
+        val up = source.snapshot.value
+        source.snapshot.value = up.copy(connection = ConnectionState.Disconnected)
+        advanceTimeBy(1_000)
+        taps { c.backToTrips() }
+        assertEquals(PlaceStep.NEEDS_BLUETOOTH, c.step)
+        assertNull(c.place.step)
+        source.snapshot.value = up
+        advanceTimeBy(20_000)
+        assertEquals(before, c.step, "with no tap")
+        assertEquals(FROM_S, c.state.value.trips.from)
+        assertNull(c.place.step)
+    }
+
+    /** The switch turns upload on for a board that has its key, so no page is needed, and the yes stays. */
+    @Test
+    fun aBoardWithItsKeyNeedsNoOtherPlace() = runTest {
+        val source = source().apply { cell = "883f5a98b7fffff" }
+        val c = agreed(source)
+        assertFalse(c.place.open)
+        taps { c.fixedInsteadOfTrips() }
+        assertEquals(PlaceStep.TRIPS_AGREED, c.step)
+        assertNull(c.place.step)
+        assertEquals(FROM_S, c.state.value.trips.from)
+    }
+
+    @Test
+    fun aKeyThatEndedBeforeTheFirstFileCanBringOnlyAFixedPlace() = runTest {
+        val source = source().apply { cell = "883f5a98b7fffff" }
+        agreed(source)
+        source.keyEnds()
+        val c = app(source)
+        assertNull(c.place.step)
+        taps { c.fixedInsteadOfTrips() }
+        assertEquals(PlaceStep.KEY_ENDED, c.place.step)
+        assertTrue(c.place.endsTrips)
+        taps { c.backToTrips() }
+        assertNull(c.place.step)
+        assertEquals(FROM_S, c.state.value.trips.from)
     }
 
     @Test

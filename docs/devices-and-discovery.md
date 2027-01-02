@@ -831,7 +831,7 @@ The server side is the desk of walkthru-earth/opensensor-registry, and the part 
 | --- | --- | --- |
 | 1 | It makes a receipt, 32 secure random bytes, and keeps it in the encrypted store of the phone before anything else | `PlaceReceipts`, `PlaceVault` |
 | 2 | It opens the page of the desk in the browser. The link has a SHA-256 over the UUID and the receipt, and the last four characters of the UUID, which the app shows too | `HostedPlace.page` |
-| 3 | When the person comes back, or by a tap, it asks the desk for the key with the UUID and the receipt. It cannot know whether there was a yes, so it asks without one too | `PlaceDesk.key` |
+| 3 | When the person comes back, or by a tap, it asks the desk for the key with the UUID and the receipt. It cannot know whether there was a yes, so it asks without one too. The answer says for which place the key is, and only one for a fixed place goes on | `PlaceDesk.key`, `PlaceKey.of` |
 | 4 | It turns upload off, sends the place with the key over paired Bluetooth, reads it back and turns upload on | `DeviceUploadController.givePlace` |
 | 5 | It marks the try as done when page 11 shows the first file after step 4, and keeps the receipt. It deletes the receipt when the person removes the sensor from the app or the board has a new UUID | `HostedPlaceController`, `PlaceReceipts.forget` |
 
@@ -875,6 +875,7 @@ The server side is the desk of walkthru-earth/opensensor-registry, and the part 
 | The places of the day are given | The card says so and has no button, and that new ones come after midnight UTC. The page says it to somebody who started, and the same receipt works on the next day |
 | The storage was forgotten after the first file | The receipt says that a file was sent, also after a restart of the board, when page 11 does not say it any more. The desk has no second key then, so the card shows no button and names hi@walkthru.earth |
 | The sensor has a place or is public already | The desk says `refused` and never why, so the sentence covers this too, for both stores |
+| The key came by a yes on the page for trips | No board gets it and upload stays off. The same page can be opened again for an hour, and then a day after it was opened first. A yes there brings the next key |
 | The app was killed | The next time the card opens it goes on with the same receipt |
 
 #### Public trips with nothing typed
@@ -911,6 +912,19 @@ of walkthru-earth/opensensor-registry. `TripsController` follows it, and `TripsB
   have one count for the sentence with hi@walkthru.earth. While a time is known and the board has its key there is no page.
   When the desk is full or closed on that day, a person who opened the page before still gets *I said yes, go on*, as the desk can have a time that the phone never kept.
 - **Not now** ends it quietly. Nothing of trips shows after the hour until the next visit is due. One whose yes ended hears that alone, with the time of the next page.
+- **Only a fixed place instead.** A person with a yes that has a time can still want the sensor Fixed from now on, with no trips. While the board needs a key, is set to Fixed and no file
+  went up, the card has that button, and it shows the way to [a fixed place](#a-place-with-nothing-typed) in place of this one. That card says before its page opens that the key ends
+  the yes. The note stays until the desk gave that key, and *Back to public trips* leads back until then. On Moving the card for trips comes back by itself.
+  *Not now* does the same for a person who opened the page again after a time was known, as that yes can still count (`TripsNote.known`).
+  After *Not now* with no time ever heard the card of the fixed place says what its key ends too, as there can be a yes that the app never picked up.
+  A board that has its key needs no page for that, only the switch.
+- **For which place a key is.** The desk gives a key for the last yes, on whichever page that was, and says which with `for` (`PlaceKey.of`).
+
+  | `for` | On the way to a fixed place | On the way to trips |
+  | --- | --- | --- |
+  | `fixed` | The board gets it. The yes for trips has ended, so its note goes | The board gets it too, with upload off. No yes for trips runs, so its page opens again, for an hour and then a day after it was opened first. A yes there brings the time and needs no other key |
+  | `trips` | No board gets it and upload stays off, as trips that wait on the card would become public. The note stays, and the card asks for the yes on the page of the fixed place, which brings the next key | The board gets it, and the app asks for the time |
+  | Not there, or another word | At the store for tests the app asks for the time. A no is as `fixed`, a time as `trips`, and with no answer the key waits in memory and the app asks again. The public network has no page for trips, so it goes on at once | As `trips` |
 - **An error of the gateway** (`server` on page 11) means that the key is still good and a maintainer may hold the sensor, so the card says that it waits, and no page shows.
 - **A key that has ended** shows as that and not as a yes. Before the first file the page for trips brings the next one, by the same rule. Upload is then off again
   until the tap. After a file no page comes back and the card names hi@walkthru.earth. A phone with no receipt says that another one set the sensor up.

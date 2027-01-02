@@ -190,9 +190,9 @@ What is different.
   trips may be public. The app asks for that time again when you tap a button there, and, while the Cloud upload
   card is open, when our place has refused files or gives an error. For a new sensor the same yes brings the
   key, and the upload starts only when you tap for it. The app keeps the time and how far you got encrypted on
-  the phone, until you remove the sensor from the app or the app sees that the sensor has a new Thing ID. An
-  iPhone keeps that when you delete the app, and the app deletes it when it starts for the first time after you
-  install it again.
+  the phone, until you remove the sensor from the app, the key of a fixed place ends your yes, or the app sees
+  that the sensor has a new Thing ID. An iPhone keeps that when you delete the app, and the app deletes it when
+  it starts for the first time after you install it again.
 - **What our service keeps of that.** Without a yes, it stores neither the Thing ID nor the random number. After
   a yes and its key, it stores one line for the sensor, with the Thing ID, the version of its key, a check value
   of your yes, the time, and the number of the notice that was on the page. Once the sensor uploads, the same

@@ -447,7 +447,13 @@ Other checks owed, with no open issue of their own.
   7. **Back to Fixed.** The card says that trips on the card still go up.
   8. **A lost link.** Carry the phone out of Bluetooth range right after the tap on *Set to Moving now*. Come back. The card says what the sensor does, and the next tap does the rest.
   9. **A sensor that is on Moving already**, with no storage. After the yes the card says that upload is off. It turns on by a tap after the second time.
-  10. **The words** in English and Arabic at the largest text size. A native reader checks the Arabic (`trips_block_title` to `trips_held`).
+  10. **Only a fixed place.** After a yes and before the first file tap Forget storage, with the sensor on Fixed. Tap *Only a fixed place instead*. The card says what the key ends.
+     *Back to public trips* leads back. Go there again, open the page, say yes and come back. Upload is on and the sensor is still on Fixed.
+     Do it with no Wi-Fi on the sensor. Once a first file had to wait at the store, the place counts as used for four days, which the phone cannot see. Then the card says
+     after the yes that there is no place yet, and the yes for trips stays. That is right.
+     Then try the other order on a new sensor or after Forget storage. Say yes on the page for trips, close the app before it asks, take the fixed place, close its page with no yes and come
+     back. Upload must stay off, and the card asks for the yes on that page.
+  11. **The words** in English and Arabic at the largest text size. A native reader checks the Arabic (`place_ends_trips` to `trips_held`).
 - Reconnect over Bluetooth on the Wi-Fi of the sensor, not run on any phone since the fix of 2027-01-01. One Android
   phone and one iPhone, each in the same Wi-Fi as the board and paired with it, Device settings open and the link shown
   as Wi-Fi.
