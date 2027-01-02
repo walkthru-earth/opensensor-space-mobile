@@ -110,6 +110,14 @@ internal fun windowLabel(window: FeedWindow, strings: DiscoverStrings, daily: Bo
     FeedWindow.WEEK -> strings.window7Days
 }
 
+/** [windowLabel], and the days themselves once the feed's newest one is [past], as in "8 Oct" and "7 days to 8 Oct". */
+@Composable
+internal fun windowName(window: FeedWindow, strings: DiscoverStrings, daily: Boolean, past: PastDay?): String = when {
+    past == null || window == FeedWindow.LAST_HOUR -> windowLabel(window, strings, daily)
+    window == FeedWindow.DAY -> strings.dayMonth(past.day)
+    else -> strings.weekTo(past.day)
+}
+
 /**
  * Where one area sits among the areas in view. Bars count the areas by mean. For a property with a
  * WHO scale the axis runs from zero to a WHO edge, each bar takes its step colour, the guideline is

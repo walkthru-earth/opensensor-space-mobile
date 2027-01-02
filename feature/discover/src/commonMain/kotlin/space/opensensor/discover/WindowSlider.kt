@@ -61,7 +61,8 @@ private val PILL_WIDTH = 56.dp
  * a drag, so a slow reach never lands on the map. Tapping the chosen stop folds it without a change.
  * Screen readers get one button whose state is the window name and whose actions pick the other
  * windows, and a double tap opens or folds it.
- * [windows] are the ones the feed offers, so the OpenAQ aggregates show no last hour stop.
+ * [windows] are the ones the feed offers, so the OpenAQ aggregates show no last hour stop. [past] is the feed's
+ * newest day once it is over, and the full names then say which days they are.
  */
 @Composable
 internal fun WindowSlider(
@@ -71,6 +72,7 @@ internal fun WindowSlider(
     onWindow: (FeedWindow) -> Unit,
     modifier: Modifier = Modifier,
     daily: Boolean = false,
+    past: PastDay? = null,
 ) {
     // The stop of the chosen window. A window the feed does not offer is never chosen for long.
     val index = windows.indexOf(window).coerceAtLeast(0)
@@ -99,8 +101,8 @@ internal fun WindowSlider(
     }
 
     val title = strings.timeWindow
-    val state = windowLabel(window, strings, daily)
-    val actions = windows.filter { it != window }.map { w -> CustomAccessibilityAction(windowLabel(w, strings, daily)) { pick(w); true } }
+    val state = windowName(window, strings, daily, past)
+    val actions = windows.filter { it != window }.map { w -> CustomAccessibilityAction(windowName(w, strings, daily, past)) { pick(w); true } }
     FloatingSurface(
         modifier = modifier.width(PILL_WIDTH).height(height).clearAndSetSemantics {
             contentDescription = title

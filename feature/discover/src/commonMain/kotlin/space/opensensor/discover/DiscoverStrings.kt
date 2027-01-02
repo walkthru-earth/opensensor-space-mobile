@@ -45,6 +45,14 @@ import space.opensensor.discover.resources.discover_not_measured
 import space.opensensor.discover.resources.discover_off_scale
 import space.opensensor.discover.resources.discover_own_heading
 import space.opensensor.discover.resources.discover_own_show
+import space.opensensor.discover.resources.discover_past_age
+import space.opensensor.discover.resources.discover_past_fair
+import space.opensensor.discover.resources.discover_past_fresh
+import space.opensensor.discover.resources.discover_past_hazy
+import space.opensensor.discover.resources.discover_past_poor
+import space.opensensor.discover.resources.discover_past_smoky
+import space.opensensor.discover.resources.discover_past_thick
+import space.opensensor.discover.resources.discover_past_week
 import space.opensensor.discover.resources.discover_public_off
 import space.opensensor.discover.resources.discover_public_turn_on
 import space.opensensor.discover.resources.discover_range_summary
@@ -93,6 +101,7 @@ import space.opensensor.discover.resources.discover_window_short_day
 import space.opensensor.discover.resources.discover_window_short_hour
 import space.opensensor.discover.resources.discover_window_short_latest_day
 import space.opensensor.discover.resources.discover_window_short_week
+import space.opensensor.family.air.WhoStep
 import space.opensensor.map.mapInfoTitle
 import space.opensensor.map.osmCredit
 import space.opensensor.map.searchMapInfo
@@ -241,6 +250,28 @@ class DiscoverStrings internal constructor(
     /** "Data to 8 Oct", the last day a daily value measured. */
     @Composable
     fun dataTo(date: LocalDate): String = stringResource(Res.string.discover_data_to, dayMonth(date))
+
+    /** "7 days to 8 Oct", the week window of data that is over. */
+    @Composable
+    fun weekTo(date: LocalDate): String = stringResource(Res.string.discover_past_week, dayMonth(date))
+
+    /** "On 8 Oct it was getting hazy", the mood of a day that is over. */
+    @Composable
+    internal fun moodOn(step: WhoStep, date: LocalDate): String = stringResource(
+        when (step) {
+            WhoStep.GUIDELINE -> Res.string.discover_past_fresh
+            WhoStep.IT4 -> Res.string.discover_past_fair
+            WhoStep.IT3 -> Res.string.discover_past_hazy
+            WhoStep.IT2 -> Res.string.discover_past_poor
+            WhoStep.IT1 -> Res.string.discover_past_smoky
+            WhoStep.ABOVE_IT1 -> Res.string.discover_past_thick
+        },
+        dayMonth(date),
+    )
+
+    /** "76 days ago", in whole words where the other ages are short, as it is the first thing to read. */
+    @Composable
+    internal fun age(past: PastDay): String = pluralStringResource(Res.plurals.discover_past_age, past.daysAgo, past.daysAgo)
 
     /** A short local date, day then month, and the year when it is not [thisYear]. */
     @Composable
