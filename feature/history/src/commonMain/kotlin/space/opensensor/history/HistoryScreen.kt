@@ -551,9 +551,9 @@ private fun ChartCard(state: HistoryUiState, units: UnitFormatter, nowS: Long, l
                 Summary(s, units, level.detailed, zone) { top ->
                     // A day or a week has the column on screen, a month or a year opens the day.
                     if (state.range == HistoryRange.DAY || state.range == HistoryRange.WEEK) {
-                        selected = columns.firstOrNull { top.startS >= it.startS && top.startS < it.endS }
+                        selected = columns.firstOrNull { top.chartS >= it.startS && top.chartS < it.endS }
                     } else {
-                        onOpenDay(top.startS)
+                        onOpenDay(top.chartS)
                     }
                 }
                 if (level.detailed && s.flags != 0) QcFlagLine(s.flags, Modifier.padding(top = 4.dp), rows = s.flaggedRows)
@@ -623,7 +623,7 @@ internal fun SelectedColumn(c: HistoryColumn?, columns: List<HistoryColumn>, sta
 
 /** The figures of the span. They wrap at a large text. A day says how much of it has readings at its ring, so only the count stands here. */
 @Composable
-internal fun Summary(s: HistorySeries, units: UnitFormatter, stepNamed: Boolean, zone: TimeZone = TimeZone.currentSystemDefault(), onTop: ((HistoryPoint) -> Unit)? = null) {
+internal fun Summary(s: HistorySeries, units: UnitFormatter, stepNamed: Boolean, zone: TimeZone = TimeZone.currentSystemDefault(), onTop: ((HighestReading) -> Unit)? = null) {
     // Moods and colours read the SI value. Only the printed number converts.
     val noValue = stringResource(Res.string.history_no_value)
     // The value colours carry the step, so each figure also states it in words.
@@ -645,8 +645,8 @@ internal fun Summary(s: HistorySeries, units: UnitFormatter, stepNamed: Boolean,
             )
         }
         val peak = s.max?.let { s.metric.valueText(it, units) } ?: noValue
-        val top = remember(s) { highestPoint(s) }
-        val time = top?.let { formatEpoch(it.startS, zone, topPattern(s.range)) }
+        val top = remember(s) { highestReading(s) }
+        val time = top?.let { formatEpoch(if (s.range == HistoryRange.DAY || s.range == HistoryRange.WEEK) it.atS else it.chartS, zone, topPattern(s.range)) }
         val open = if (top == null || onTop == null) Modifier else Modifier.clickable(onClickLabel = stringResource(Res.string.history_show_peak), role = Role.Button) { onTop(top) }
         Column(Modifier.padding(end = 12.dp).then(open).figureSemantics(stringResource(Res.string.history_peak), peak, peakState, time)) {
             Eyebrow(stringResource(Res.string.history_peak))
@@ -675,10 +675,19 @@ internal fun Summary(s: HistorySeries, units: UnitFormatter, stepNamed: Boolean,
     if (s.coverage < 0.5f) InfoNote(stringResource(Res.string.history_low_coverage))
 }
 
-/** The point that holds the highest reading of [s], null when none on screen does. */
-internal fun highestPoint(s: HistorySeries): HistoryPoint? {
+/**
+ * The highest reading of a span. [atS] is its time, or the start of the hour that holds it. [chartS] is inside the column and the
+ * day to which the chart gives it, as an hour can cross midnight where the time zone is not a whole number of hours.
+ */
+internal data class HighestReading(val atS: Long, val chartS: Long)
+
+/** When the highest reading of [s] was, null when nothing on screen holds it. */
+internal fun highestReading(s: HistorySeries): HighestReading? {
     val max = s.max ?: return null
-    return s.points.firstOrNull { (if (s.metric.envelope) it.max ?: it.mean else it.mean) == max }
+    s.maxAtS?.let { return HighestReading(it, it) }
+    val point = s.points.firstOrNull { (if (s.metric.envelope) it.max ?: it.mean else it.mean) == max } ?: return null
+    // The part that holds most of the hour gets its peak, the earlier one of two halves (Columns).
+    return HighestReading(point.startS, (point.startS + point.endS - 1) / 2)
 }
 
 /** When the highest reading was, as fine as the points of the [range] are. */
@@ -714,7 +723,8 @@ internal fun EmptySpan(state: HistoryUiState, onLatest: () -> Unit = {}) {
             val said = if (state.series?.averagesOnly == true) Res.string.history_averages_only else Res.string.history_no_readings
             Text(stringResource(said), color = MaterialTheme.colorScheme.onSurfaceVariant)
             val lastDay = state.days.lastDayS
-            if (lastDay != null && localDateOf(lastDay, state.zone) < localDateOf(state.window.fromS, state.zone)) {
+            // Also when they are later, as after a tap on the chip of a sensor that started after this day.
+            if (lastDay != null && localDateOf(lastDay, state.zone) !in localDateOf(state.window.fromS, state.zone)..localDateOf(state.window.toS - 1, state.zone)) {
                 Spacer(Modifier.height(4.dp))
                 FilledTonalButton(onClick = onLatest, shape = FloatingControl.SmallShape, modifier = Modifier.touchTarget()) {
                     BodyText(stringResource(Res.string.history_latest, formatEpoch(lastDay, TimeZone.UTC, UTC_DAY)), style = MaterialTheme.typography.labelLarge)

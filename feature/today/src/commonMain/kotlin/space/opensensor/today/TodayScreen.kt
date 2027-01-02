@@ -27,6 +27,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -393,8 +394,11 @@ fun TodayContent(
 }
 
 /** The whole card opens History. A screen reader has the row below it instead, so the card stays one text after the other. */
-private fun Modifier.opensHistory(onAction: (TodayAction) -> Unit): Modifier =
-    pointerInput(onAction) { detectTapGestures { onAction(TodayAction.OpenHistory) } }
+@Composable
+private fun Modifier.opensHistory(onAction: (TodayAction) -> Unit): Modifier {
+    val latest by rememberUpdatedState(onAction)
+    return pointerInput(Unit) { detectTapGestures { latest(TodayAction.OpenHistory) } }
+}
 
 /** The list key of the rows at the end of the Station page, after every [TodayCard]. */
 internal const val STATION_LINKS_KEY = "station_links"

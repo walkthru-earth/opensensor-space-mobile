@@ -229,6 +229,7 @@ class HistorySeriesReader(
         var flagged = 0L
         var mask = 0
         var max: Float? = null
+        var maxAtS: Long? = null
         if (!binned) {
             for (i in order) {
                 val v = values[i]
@@ -247,7 +248,10 @@ class HistorySeriesReader(
                 if (valid) {
                     total.add(v.toDouble(), times[i])
                     if (f and removing == 0) clean.add(v.toDouble(), times[i])
-                    if (max == null || v > max) max = v
+                    if (max == null || v > max) {
+                        max = v
+                        maxAtS = times[i]
+                    }
                 }
                 mask = mask or f
                 if (f and removing != 0) flagged++
@@ -296,7 +300,10 @@ class HistorySeriesReader(
                     if (v < bMin) bMin = v
                     if (v > bMax) bMax = v
                     total.add(v.toDouble(), times[i])
-                    if (max == null || v > max) max = v
+                    if (max == null || v > max) {
+                        max = v
+                        maxAtS = times[i]
+                    }
                     val f = rowFlags[i]
                     bMask = bMask or f
                     mask = mask or f
@@ -324,6 +331,7 @@ class HistorySeriesReader(
             flaggedRows = flagged,
             flags = mask,
             cleanMean = if (flagged > 0) clean.value else null,
+            maxAtS = maxAtS,
         )
     }
 
