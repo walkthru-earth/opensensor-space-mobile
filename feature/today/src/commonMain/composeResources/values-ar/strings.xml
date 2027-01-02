@@ -59,7 +59,7 @@
     <string name="today_none">لا قراءات مؤرخة اليوم بعد.</string>
     <string name="today_none_clock">لا قراءات مؤرخة بعد. يضبط الهاتف ساعة المستشعر عند الاتصال.</string>
     <string name="today_average">المتوسط %1$s %2$s</string>
-    <string name="today_of_the_day">مغطّى حتى الآن</string>
+    <string name="today_of_the_day">%1$d % من اليوم لحد دلوقتي فيه قراءات</string>
     <plurals name="today_readings_since_midnight">
         <item quantity="zero">%1$d قراءة منذ منتصف الليل</item>
         <item quantity="one">%1$d قراءة منذ منتصف الليل</item>

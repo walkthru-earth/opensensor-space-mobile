@@ -59,7 +59,7 @@
     <string name="today_none">No timed readings yet today.</string>
     <string name="today_none_clock">No timed readings yet. The phone sets the sensor clock when it connects.</string>
     <string name="today_average">Average %1$s %2$s</string>
-    <string name="today_of_the_day">covered so far</string>
+    <string name="today_of_the_day">%1$d % of the day so far has readings</string>
     <plurals name="today_readings_since_midnight">
         <item quantity="one">%1$d reading since midnight</item>
         <item quantity="other">%1$d readings since midnight</item>

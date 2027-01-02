@@ -230,7 +230,7 @@ class OtherScaleRenderTest {
         onNodeWithContentDescription("Thursday 1 January, above 15 µg/m³", substring = true).assertExists()
         onNodeWithContentDescription("average above 15 µg/m³", substring = true, ignoreCase = true).assertExists()
         onNodeWithContentDescription("average, above 15").assertExists()
-        onNodeWithContentDescription("peak, above 15").assertExists()
+        onNodeWithContentDescription("highest reading, above 15").assertExists()
         // The touched column still shows the sign and speaks the word.
         val touched = onNode(hasText("> 15", substring = true)).fetchSemanticsNode().config
         assertTrue("above 15" in touched[SemanticsProperties.ContentDescription].joinToString())
