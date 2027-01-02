@@ -5,9 +5,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import space.opensensor.data.ble.DeviceErrorException
 import space.opensensor.data.ble.DeviceSession
+import space.opensensor.data.ble.InvalidConfigException
 import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.protocol.ConfigPatch
 import space.opensensor.data.protocol.Frame
@@ -16,8 +18,11 @@ import space.opensensor.data.protocol.LiveSample
 import space.opensensor.data.protocol.Opcode
 import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.data.protocol.ProtocolError
+import space.opensensor.data.protocol.Request
 import space.opensensor.data.protocol.ThingMobility
 import space.opensensor.model.BundledCatalog
+import space.opensensor.model.SiteField
+import space.opensensor.model.ThingSite
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -202,6 +207,35 @@ class DemoSensorTest {
         assertEquals("page", refused.frame.detail)
         // Pages up to 7 still answer.
         assertNotNull(session.getConfig())
+    }
+
+    @Test
+    fun theSiteIsWrittenAndEmptiedOnItsPages() = runTest {
+        val session = open(sensor(), backgroundScope)
+        session.setConfig(ConfigPatch.build { site(SiteField.TITLE, "A \"small\" kitchen").site(SiteField.DESCRIPTION, "By the window") })
+        assertEquals(listOf("A \"small\" kitchen", "By the window"), session.getSite()?.let { listOf(it.title, it.description) })
+        session.setConfig(ConfigPatch.build { SiteField.entries.forEach { site(it, "") } })
+        assertEquals(ThingSite("", "", "", "", ""), session.getSite())
+    }
+
+    @Test
+    fun theWifiNameIsEmptyOnlyWhileWifiIsOff() = runTest {
+        val session = open(sensor(), backgroundScope)
+        session.setConfig(ConfigPatch.build { wifiSsid("home").wifiPsk("not a real one").wifiOn(true) })
+        assertEquals("", session.setConfig(ConfigPatch.build { forgetWifi() }).config.wifi?.ssid)
+        assertEquals(0, session.getConfig().config.wifi?.pskSet)
+        assertFailsWith<InvalidConfigException> { session.setConfig(ConfigPatch.build { wifiOn(true) }) }
+    }
+
+    /** A link that ends with an answer on its way, and the next one, which must not get that answer. */
+    @Test
+    fun theNextLinkGetsNoAnswerOfTheLinkBefore() = runTest {
+        val demo = sensor()
+        val first = open(demo, backgroundScope)
+        demo.writeControl(Request.GetConfig.encode())
+        first.link.close("out of range")
+        advanceTimeBy(1_000)
+        assertNotNull(open(demo, backgroundScope).getLocationPage()?.location)
     }
 
     @Test

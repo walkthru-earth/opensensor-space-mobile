@@ -20,7 +20,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import space.opensensor.data.ble.ConnectionState
+import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.history.Metrics
+import space.opensensor.data.protocol.DeviceInfo
+import space.opensensor.designsystem.OpenSensorTheme
 import space.opensensor.uitest.Phone
 import space.opensensor.uitest.PhonePage
 import kotlin.test.assertEquals
@@ -36,16 +40,17 @@ class OpenAtUploadTest {
         Metrics.install(emptyList())
     }
 
-    private var state by mutableStateOf(DeviceConfigUiState())
+    private var state by mutableStateOf(
+        DeviceConfigUiState(DeviceConfigSnapshot(address = "AA", connection = ConnectionState.Ready(247), transport = TransportKind.BLE, info = DeviceInfo(proto = 3, thing = "t"))),
+    )
     private val list = LazyListState()
 
-    /** A page like Device settings, two cards of its own and then one tall card for each section. */
+    /** A page like Device settings, two cards of its own and then one tall card for each of the cards of the sensor. */
     private fun show(check: PhonePage.() -> Unit) = PhonePage(Phone(width = 360, height = 640)) {
         OpenAtUpload(state, list)
         LazyColumn(Modifier.fillMaxSize(), state = list) {
             items(listOf("info", "autosync"), key = { it }) { Spacer(Modifier.height(400.dp)) }
-            items(state.sections, key = { if (it == DeviceSection.Upload) UPLOAD_CARD_KEY else it.toString() }) { Spacer(Modifier.height(400.dp)) }
-            // Nothing may follow the sections, as in Device settings.
+            items(deviceSettingsKeys(state), key = { it }) { Spacer(Modifier.height(400.dp)) }
         }
     }.use { it.check() }
 
@@ -62,6 +67,22 @@ class OpenAtUploadTest {
         assertEquals(0, list.firstVisibleItemIndex, "it stays at the top while the card is not there")
         read()
         assertTrue(atUpload)
+    }
+
+    /** The real cards of Device settings, so a card that comes after Cloud upload one day is counted. */
+    @Test
+    fun theIndexIsTheOneOfTheCardInDeviceSettings() {
+        state = state.copy(upload = DeviceUploadState(supported = true))
+        PhonePage(Phone(width = 360, height = 640)) {
+            OpenSensorTheme {
+                LazyColumn(Modifier.fillMaxSize(), state = list) { deviceSettingsItems(state, LanAccess(granted = true, requestable = false), null, canScan = false) {} }
+            }
+        }.use { shown ->
+            val index = checkNotNull(cardIndex(list.layoutInfo.totalItemsCount, deviceSettingsKeys(state), UPLOAD_CARD_KEY))
+            list.requestScrollToItem(index)
+            shown.settle()
+            assertEquals(UPLOAD_CARD_KEY, list.layoutInfo.visibleItemsInfo.single { it.index == index }.key)
+        }
     }
 
     @Test

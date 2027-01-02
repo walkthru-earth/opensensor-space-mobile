@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
@@ -82,6 +83,9 @@ class DemoSensor(
 
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private var liveJob: Job? = null
+
+    /** The answers of the open link. They end with it, so a late one never lands in the next link. */
+    private val answers = SupervisorJob(scope.coroutineContext[Job])
     private val rnd = Random(seed)
     private val liveValues = DemoLive(template, rnd)
 
@@ -123,6 +127,9 @@ class DemoSensor(
     @Volatile var setupV = 0
 
     @Volatile var setupAck = 0
+
+    /** The owner site of pages 5 and 6 by its `SET_CONFIG` key, and the key `thing.deployment_id` with it. */
+    private val site = SITE_KEYS.associateWithTo(LinkedHashMap()) { "" }
     private var ssid = ""
     private var pskSet = false
     private var wifiState = "off"
@@ -203,6 +210,8 @@ class DemoSensor(
     override suspend fun connect() {
         if (_state.value.isReady) return
         if (_responses.isClosedForSend) _responses = Channel(Channel.UNLIMITED)
+        // An answer that nobody read belongs to the link before.
+        while (_responses.tryReceive().isSuccess) Unit
         _state.value = ConnectionState.Connecting
         delay(400)
         _state.value = ConnectionState.DiscoveringServices
@@ -226,6 +235,7 @@ class DemoSensor(
     override suspend fun disconnect() {
         liveJob?.cancel()
         liveJob = null
+        answers.cancelChildren()
         openHandle = null
         openFile = null
         _state.value = ConnectionState.Disconnected
@@ -238,6 +248,7 @@ class DemoSensor(
     override fun close() {
         liveJob?.cancel()
         liveJob = null
+        answers.cancelChildren()
         openHandle = null
         openFile = null
         _responses.close()
@@ -265,7 +276,7 @@ class DemoSensor(
         val body = Body(request)
         val op = body.u8()
         // The firmware runs commands on its storage worker. Answer asynchronously like it would.
-        scope.launch { handle(op, body) }
+        scope.launch(answers) { handle(op, body) }
     }
 
     private fun requireReady() {
@@ -369,7 +380,13 @@ class DemoSensor(
                 if (body.remaining > 1) return error(op, ProtocolError.MALFORMED_REQUEST, "page")
                 val page = if (body.remaining > 0) body.u8() else 0
                 if (page > LAST_CONFIG_PAGE) return error(op, ProtocolError.MALFORMED_REQUEST, "page")
-                send(Frame.Config(configFlags(), if (page == 1) locationJson() else configJson()))
+                val json = when (page) {
+                    1 -> locationJson()
+                    5 -> siteJson("title", "provider", "url")
+                    6 -> siteJson("description")
+                    else -> configJson()
+                }
+                send(Frame.Config(configFlags(), json))
             }
             Opcode.SET_CONFIG -> {
                 val bad = applyConfigLines(body.rest().decodeToString())
@@ -455,6 +472,15 @@ class DemoSensor(
     private fun locationJson(): String =
         """{"location":{"cell":"$locationCell","resolution":8,"cell_resolution":${if (locationCell.isEmpty()) "null" else "8"},"lat":null,"lon":null,"country":"$locationCountry"${gnssCell?.let { ",\"gnss_cell\":\"$it\"" }.orEmpty()}},"thing":{"mobility":"$mobility","setup_v":$setupV,"setup_ack":$setupAck}}"""
 
+    /** Page 5 or 6 with these `owner` members, and the deployment id on page 5. */
+    private fun siteJson(vararg names: String): String {
+        val owner = names.joinToString(",") { "\"$it\":${quoted(site.getValue("owner.$it"))}" }
+        val thing = if ("title" in names) ",\"thing\":{\"deployment_id\":${quoted(site.getValue("thing.deployment_id"))}}" else ""
+        return "{\"owner\":{$owner}$thing}"
+    }
+
+    private fun quoted(text: String): String = "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
     private fun configJson(): String {
         val effectivePin = pendingPin ?: pin
         val mac = "e0:5a:1b:f6:6b:40"
@@ -479,7 +505,7 @@ class DemoSensor(
                 "ble.pin" -> v.length == 6 && v.all { it.isDigit() }
                 "ble.clear_bonds", "lan.rotate_token" -> v == "1"
                 "wifi.on", "lan.on" -> v == "0" || v == "1"
-                "wifi.ssid" -> v.encodeToByteArray().size in 1..32
+                "wifi.ssid" -> v.encodeToByteArray().size <= 32
                 "wifi.psk" -> v.encodeToByteArray().size <= 63
                 "location.cell" -> v.isEmpty() || CELL.matches(v)
                 "location.resolution" -> v.toIntOrNull() == 8
@@ -487,10 +513,15 @@ class DemoSensor(
                 "thing.mobility" -> v == "fixed" || v == "moving"
                 "thing.setup_v" -> (v.toIntOrNull() ?: 0) >= 1
                 "thing.setup_ack" -> (v.toIntOrNull() ?: -1) >= 0
+                in SITE_KEYS -> v.encodeToByteArray().size <= 500
                 else -> false
             }
             if (!ok) return k
         }
+        // As the firmware, an empty name only while Wi-Fi ends up off.
+        val sent = parsed.toMap()
+        val on = sent["wifi.on"]?.let { it == "1" } ?: wifiOn
+        if (on && (sent["wifi.ssid"] ?: ssid).isEmpty()) return "wifi.ssid"
         var wifiChanged = false
         for ((k, v) in parsed) {
             when (k) {
@@ -526,6 +557,7 @@ class DemoSensor(
                 "thing.mobility" -> mobility = v
                 "thing.setup_v" -> setupV = v.toInt()
                 "thing.setup_ack" -> setupAck = v.toInt()
+                in SITE_KEYS -> site[k] = v
             }
         }
         logLine("CONFIG SET keys=${parsed.joinToString(",") { it.first }}")
@@ -661,6 +693,7 @@ class DemoSensor(
 
         /** The last `GET_CONFIG` page the demo answers. Firmware without the upload layer stops at 7. */
         private const val LAST_CONFIG_PAGE = 7
+        private val SITE_KEYS = listOf("owner.title", "owner.provider", "owner.url", "owner.description", "thing.deployment_id")
         private val CELL = Regex("[0-9a-f]{15}")
         private val COUNTRY = Regex("[A-Z]{2}")
 

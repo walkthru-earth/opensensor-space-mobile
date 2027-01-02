@@ -10,6 +10,7 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.asExecutor
@@ -43,6 +44,7 @@ import space.opensensor.data.ble.ConfigSnapshot
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.ThingStatus
 import space.opensensor.data.ble.TransportKind
+import space.opensensor.data.coroutines.ApplicationScope
 import space.opensensor.data.di.HostedPlaceOffer
 import space.opensensor.data.history.DeviceCapabilities
 import space.opensensor.data.lan.LanDevice
@@ -148,6 +150,7 @@ class DeviceViewModel @AssistedInject constructor(
     private val sensorInstallationDao: SensorInstallationDao,
     private val database: DatabaseGate,
     place: HostedPlaceOffer,
+    @ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel() {
     private val repository = manager.controller(deviceAddress)
     private val enrolledDevice = knownDeviceDao.observeAll().map { devices -> devices.firstOrNull { it.address == deviceAddress } }
@@ -258,10 +261,16 @@ class DeviceViewModel @AssistedInject constructor(
 
     fun disconnect() = repository.disconnect()
 
+    /** Takes the sensor off this phone, at the end of *Give away*, as [TodayViewModel.forget] does. */
+    fun forget() {
+        appScope.launch { forgetWhenFree(repository.busy) { quiet -> repository.forget(deviceAddress, quiet) } }
+    }
+
     private inner class RepositoryDeviceConfigSource(override val snapshot: StateFlow<DeviceConfigSnapshot>) : DeviceConfigSource {
         override val notices: Flow<DeviceConfigNotice> = repository.events.configNotices()
 
         override fun refreshConfig() = repository.refreshConfig()
+        override suspend fun readConfig() = repository.readConfig()
         override suspend fun readLocation() = repository.readLocation()
         override suspend fun writeLocation(patch: ConfigPatch) = repository.writeLocation(patch)
         override suspend fun readSite() = repository.readSite()

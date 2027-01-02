@@ -38,6 +38,9 @@ Re-check the linked store pages before each submission. They change yearly.
     ([App privacy details](https://developer.apple.com/app-store/app-privacy-details/)). If that
     reading is not accepted, declare "Email Address" and "Customer Support", linked to the user, for
     App functionality, no tracking.
+- **Write the mail** on the page *Give this sensor away* opens a second draft the same way, to `hi@walkthru.earth`. It asks
+  for the deletion of public files and holds the Thing ID of that one sensor, which the privacy policy asks for. The
+  person sees it and sends it, or not. The app transmits nothing, so the two readings above hold for it too.
 - No account, no analytics or crash reporting of our own, no ads. The Android sticker scanner brings
   Google's ML Kit usage logging with it, see [Google code scanner](#google-code-scanner). The only location permission is
   approximate, asked from Discover Near me or the area map's Use phone location.
