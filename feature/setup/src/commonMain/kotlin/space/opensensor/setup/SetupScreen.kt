@@ -199,8 +199,9 @@ fun SetupScreen(
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
+            // Both bars are solid, so the list ends at them. Behind one, the field in use would count as seen and stay hidden.
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(CardGap),
         ) {
             when (val page = s.page) {

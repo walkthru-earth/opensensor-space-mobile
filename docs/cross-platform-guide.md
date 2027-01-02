@@ -160,6 +160,7 @@ because the shared screens are Compose.
 - **Only the control takes room.** The list goes on beside and below a floating button, and what lies
   there takes touches. The end of the list scrolls clear of the button. `FloatingActionSlot` in the
   `bottomBar` of a Scaffold does this, when the list takes the bottom padding as content padding.
+  A solid bar is the other case. The list ends at it, or a field in use can stay hidden behind the bar.
 - **Accessible.** A collapsed control is one accessibility element with a name, a state and
   actions for its other options.
 

@@ -109,18 +109,21 @@ class PhonePage(private val phone: Phone, content: @Composable () -> Unit) : Aut
 
     private var keyboardTop = height
 
-    /** Taps [field], opens a keyboard of [dp] and fails when the field is then not whole above it. */
-    fun assertFieldAboveKeyboard(field: SemanticsNode, dp: Int = 260) {
+    /**
+     * Taps [field], opens a keyboard of [dp] and fails when the field is then not whole above it. [end] is where the room
+     * for the field ends with the keyboard open, for a page with a solid bar above the keyboard.
+     */
+    fun assertFieldAboveKeyboard(field: SemanticsNode, dp: Int = 260, end: () -> Float = { keyboardTop.toFloat() }) {
         tap(field.boundsInRoot.center)
         keyboard(dp)
         keyboardTop = height - dp * PX
-        assertAboveKeyboard(nodes().single { it.config.contains(SemanticsActions.SetText) && it.config.getOrNull(SemanticsProperties.Focused) == true })
+        assertSeen(nodes().single { it.config.contains(SemanticsActions.SetText) && it.config.getOrNull(SemanticsProperties.Focused) == true }, end())
     }
 
-    /** Fails when a part of [node] is not seen or is under the keyboard. */
-    fun assertAboveKeyboard(node: SemanticsNode) {
+    /** Fails when a part of [node] is not seen above [end], or above the keyboard. */
+    fun assertSeen(node: SemanticsNode, end: Float = keyboardTop.toFloat()) {
         val seen = node.boundsInRoot
-        assertTrue(seen.height >= node.size.height - 1 && seen.bottom <= keyboardTop, "$phone, of a control of ${node.size} only $seen is seen, and the keyboard starts at $keyboardTop")
+        assertTrue(seen.height >= node.size.height - 1 && seen.bottom <= minOf(end, keyboardTop.toFloat()), "$phone, of a control of ${node.size} only $seen is seen, the room ends at $end and the keyboard starts at $keyboardTop")
     }
 
     /** Scrolls the page down by [px] and says whether it moved. */
