@@ -30,7 +30,10 @@ internal fun freshnessOf(updated: Long?, reference: Long, asOf: LocalDate?, stal
     return if (hours < 1) Freshness.Recent else Freshness.HoursAgo(hours)
 }
 
-/** How many days old a public reading may be and still be told as the air of now. A daily feed lags by a day or two. */
+/**
+ * How many days old a public reading may be and still be told as the air of now. The OpenAQ feed lags by about
+ * 72 hours also when it runs well, and is then told in the past too, as air of 3 days ago is not the air of now.
+ */
 internal const val TOLD_AS_NOW_DAYS = 2
 
 /** A day whose air is over, [daysAgo] days back. */
