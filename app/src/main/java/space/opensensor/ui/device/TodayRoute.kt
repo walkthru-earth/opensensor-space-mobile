@@ -84,10 +84,6 @@ fun TodayRoute(
                 TodayAction.OpenDevices -> onDisconnected()
                 TodayAction.OpenBluetoothSettings ->
                     context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                TodayAction.Disconnect -> {
-                    controller.disconnect()
-                    onDisconnected()
-                }
                 TodayAction.Reconnect -> {
                     if (canReconnectLanOnly(bluetooth.ready, localNetwork.ready, lanReconnectAvailable)) {
                         viewModel.reconnectLanOnly()

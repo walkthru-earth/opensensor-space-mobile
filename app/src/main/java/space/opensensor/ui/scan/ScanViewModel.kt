@@ -33,8 +33,10 @@ import space.opensensor.data.ble.ScannedDevice
 import space.opensensor.data.demo.DemoDevices
 import space.opensensor.data.demo.DemoEntry
 import space.opensensor.data.history.FileTemplates
+import space.opensensor.data.history.HistoryRepository
 import space.opensensor.data.history.LatestDay
 import space.opensensor.data.history.LatestDays
+import space.opensensor.data.history.LatestReadings
 import space.opensensor.data.history.MetricCatalog
 import space.opensensor.data.history.MetricSpec
 import space.opensensor.data.history.Metrics
@@ -110,6 +112,7 @@ class ScanViewModel @Inject constructor(
     setupWatch: ThingSetupWatch,
     demoDevices: DemoDevices,
     private val opener: SensorOpener,
+    history: HistoryRepository,
 ) : ViewModel() {
 
     /** Per-thing totals come from one grouped query, so the list never loads every archived row (#63). */
@@ -159,7 +162,9 @@ class ScanViewModel @Inject constructor(
         }
     }
 
-    private val controller = DevicesController(viewModelScope, knownStore, radio, summaries, collect, setupWatch, settings.nicknames)
+    private val controller = DevicesController(viewModelScope, knownStore, radio, summaries, collect, setupWatch, settings.nicknames) {
+        LatestReadings.observe(history.tiers, it, MetricCatalog.shared.observe(it, history.index))
+    }
     val state: StateFlow<DevicesUiState> get() = controller.state
 
     /** Shared actions go to the controller. Opening a sensor connects over any permitted link. */

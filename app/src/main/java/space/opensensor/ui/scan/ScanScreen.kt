@@ -38,6 +38,7 @@ fun ScanScreen(
     onOpen: (address: String) -> Boolean,
     onAdd: (address: String, name: String?) -> Unit,
     onSetup: (address: String) -> Unit,
+    onPrivacy: () -> Unit,
     viewModel: ScanViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -68,6 +69,7 @@ fun ScanScreen(
                 is DevicesAction.Open -> if (onOpen(action.id)) viewModel.onAction(action)
                 is DevicesAction.Add -> onAdd(action.id, action.name)
                 is DevicesAction.FinishSetup -> onSetup(action.id)
+                DevicesAction.OpenPrivacy -> onPrivacy()
                 DevicesAction.CollectAll -> notificationPermission.ensureThen { viewModel.onAction(action) }
                 // No else, so a new action fails to compile until the route handles it.
                 DevicesAction.StartScan, DevicesAction.StopScan -> viewModel.onAction(action)

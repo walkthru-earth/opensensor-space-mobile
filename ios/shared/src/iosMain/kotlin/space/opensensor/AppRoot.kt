@@ -272,6 +272,7 @@ internal fun AppRoot(
                             onHistory = { nav.open(ScanKey, HistoryKey(PHONE_ARCHIVE)) },
                             onAdd = { id, name -> nav.openSetup(pick = id, pickName = name) },
                             onSetup = { nav.openSetup(resume = it) },
+                            onPrivacy = { nav.openSettings(ScanKey) },
                         ) { id, connect ->
                             val peripheral = when {
                                 IosKnown.isPeripheral(id) -> id
@@ -333,6 +334,11 @@ internal fun AppRoot(
                                 atUpload = key.atUpload,
                                 onBack = { nav.popIfTop { it == key } },
                                 onForgotten = { nav.closeSensor(key) },
+                                // My devices shows it as known.
+                                onDisconnect = {
+                                    today.actions.disconnect(key.address)
+                                    nav.closeSensor(key)
+                                },
                             )
                         } else {
                             LaunchedEffect(key) { nav.popIfTop { it == key } }
@@ -410,6 +416,7 @@ private fun DeviceSettingsEntry(
     atUpload: Boolean,
     onBack: () -> Unit,
     onForgotten: () -> Unit,
+    onDisconnect: () -> Unit,
 ) {
     val holder = viewModel(key = "device-settings-$address") { DeviceSettingsHolder(address, devices, links) }
     val controller = holder.controller
@@ -439,6 +446,8 @@ private fun DeviceSettingsEntry(
             devices.forgetLater(address)
             onForgotten()
         },
+        onDisconnect = onDisconnect,
+        needsRepair = SensorLink::needsRepair,
     )
 }
 
@@ -490,6 +499,7 @@ private fun MyDevicesEntry(
     onHistory: () -> Unit,
     onAdd: (id: String, name: String?) -> Unit,
     onSetup: (id: String) -> Unit,
+    onPrivacy: () -> Unit,
     onOpen: (id: String, connect: Boolean) -> Unit,
 ) {
     val controller = viewModel { DevicesHolder(bridge) }.controller
@@ -510,6 +520,7 @@ private fun MyDevicesEntry(
                 is DevicesAction.Open -> onOpen(action.id, action.connect)
                 is DevicesAction.Add -> onAdd(action.id, action.name)
                 is DevicesAction.FinishSetup -> onSetup(action.id)
+                DevicesAction.OpenPrivacy -> onPrivacy()
                 // No else, so a new action fails to compile until the route handles it.
                 DevicesAction.CollectAll, DevicesAction.StartScan, DevicesAction.StopScan -> controller.onAction(action)
             }

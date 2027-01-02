@@ -2,7 +2,6 @@ package space.opensensor.devices
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 
 /** My devices has one row for each sensor, and it stands still while the page is open. */
 class SensorListTest {
@@ -24,7 +23,7 @@ class SensorListTest {
         val link = ActiveLink("b", "b", LinkPhase.CONNECTED)
         val both = list(nearby = listOf(near("B", -40)), known = listOf(known("a", 2), known("B", 1)), active = listOf(link))
         assertEquals(listOf("B", "a"), both.added().ids(), "the saved id, so the row stays the same one")
-        assertEquals(-40, both.added().first().row?.rssi)
+        assertEquals(-40, both.added().first().row.rssi)
         assertEquals(LinkPhase.CONNECTED, both.added().first().link?.phase)
         assertEquals(emptyList(), both.notAdded())
     }
@@ -51,8 +50,8 @@ class SensorListTest {
     @Test
     fun aLinkToASensorInNoListHasARowToo() {
         val row = list(active = listOf(ActiveLink("x", "x", LinkPhase.CONNECTING))).added().single()
-        assertNull(row.row)
-        assertEquals("x", row.link?.id)
+        assertEquals("x" to "x", row.id to row.link?.id)
+        assertEquals(false, row.row.known)
     }
 
     @Test

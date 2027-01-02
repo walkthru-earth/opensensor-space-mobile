@@ -139,6 +139,7 @@
     <string name="sensor_name_save">Save name</string>
     <string name="device_back">Back</string>
     <string name="device_not_ready">Connect to the sensor to read and change its settings.</string>
+    <string name="device_connect_first">Connect to change place, Wi-Fi and cloud.</string>
     <string name="location_title">Device location</string>
     <string name="location_info">Pick the area where the sensor stands. Each area is about 0.74 km². Only that area is saved on the device. This does not turn on uploads.</string>
     <string name="location_set">Area set</string>
@@ -174,7 +175,8 @@
     <string name="location_save_area">Save this area</string>
     <string name="config_problem_site">A site value is not valid. Check the site fields.</string>
     <string name="config_problem_field">This value is not allowed here.</string>
-    <string name="site_title">Site</string>
+    <string name="site_title">About this place</string>
+    <string name="site_info_title">Details of the place</string>
     <string name="location_site_title">Location and site</string>
     <string name="site_info">Optional. These details are public when you share this sensor's data. Do not type a home address. The deployment ID is written into each data file, and a change starts a new file.</string>
     <string name="site_name">Site name</string>
@@ -460,11 +462,11 @@
     <string name="registry_hint">To put this sensor on the public list of the network, send it to the registry. Somebody checks each sensor before it is added. The form opens in your browser and asks for this address. Everybody must be able to open the address, so try it in your browser first.</string>
     <string name="registry_copy">Copy the address</string>
     <string name="registry_open">Open the form</string>
-    <string name="publish_no_provider">The sensor will not publish a summary yet. Add the Organisation in the Site card.</string>
-    <string name="publish_no_host_url">The sensor will not publish a summary yet. Add a Link to your website or page in the Site card, or the Data host link in the storage settings.</string>
+    <string name="publish_no_provider">The sensor will not publish a summary yet. Add the Organisation under About this place.</string>
+    <string name="publish_no_host_url">The sensor will not publish a summary yet. Add a Link to your website or page under About this place, or the Data host link in the storage settings.</string>
     <string name="publish_no_source_url">The sensor will not publish a summary yet. This storage copies another source. Add the Original data link in the storage settings.</string>
     <string name="publish_no_target">The sensor will not publish a summary yet. Its storage is not complete. Finish the storage settings.</string>
-    <string name="publish_unknown">The sensor did not say if it will publish a summary. Check the Organisation and the Link in the Site card.</string>
+    <string name="publish_unknown">The sensor did not say if it will publish a summary. Check the Organisation and the Link under About this place.</string>
     <string name="publish_not_written">The sensor will not publish a summary. Check the site name and description for hidden characters, and check the storage settings.</string>
     <!-- The way to a hosted place with nothing typed, PlaceBlock. -->
     <string name="share_title">Share with everybody</string>

@@ -29,6 +29,7 @@ import space.opensensor.data.DeviceMessage
 import space.opensensor.data.SensorName
 import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.history.LatestDay
+import space.opensensor.data.history.LatestReading
 import space.opensensor.data.sync.ThingSetupWatch
 import space.opensensor.devices.ActiveLink
 import space.opensensor.devices.ArchiveGlance
@@ -240,6 +241,8 @@ class DevicesBridge internal constructor(
     private val forget: (peripheral: String, device: String?) -> Unit,
     private val collect: (id: String, wifiName: String?) -> Unit,
     private val latestDay: (thing: String) -> Flow<LatestDay?> = { flowOf(null) },
+    /** The last 15 minutes with a reading in the archive, the number on a card. */
+    private val newest: (thing: String) -> Flow<LatestReading?> = { flowOf(null) },
     /** Drops the saved Discover cells of a forgotten sensor's things, current and older. */
     private val forgetPlaces: suspend (things: List<String>) -> Unit = {},
     /** Drops the receipt and the store of a hosted place of a Thing whose board has a new UUID. Its files and cells stay. */
@@ -633,7 +636,7 @@ class DevicesBridge internal constructor(
 
     /** A controller for one My devices entry, cleared with its scope. */
     internal fun controller(scope: CoroutineScope): DevicesController =
-        DevicesController(scope, store, radio, IosKnown.withDays(archive.map(IosKnown::glance), latestDay), collectPort, setup = setup, nicknames = nicknames)
+        DevicesController(scope, store, radio, IosKnown.withDays(archive.map(IosKnown::glance), latestDay), collectPort, setup = setup, nicknames = nicknames, newest = newest)
 
     internal companion object {
         /** How long [afterRecordsRead] waits for the saved records before it gives up. */

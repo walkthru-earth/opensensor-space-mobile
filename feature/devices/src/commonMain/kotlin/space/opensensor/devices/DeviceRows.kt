@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -18,6 +19,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,10 +37,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.DeviceMessage
 import space.opensensor.data.history.LatestDay
+import space.opensensor.data.history.LatestReading
+import space.opensensor.data.history.MetricSpec
 import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.BrandCard
 import space.opensensor.designsystem.CardTone
@@ -45,6 +51,8 @@ import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.FloatingControl
 import space.opensensor.designsystem.InfoButton
 import space.opensensor.designsystem.InfoContent
+import space.opensensor.designsystem.PeacockExpression
+import space.opensensor.designsystem.PeacockIcon
 import space.opensensor.designsystem.SignalBars
 import space.opensensor.designsystem.StatusDot
 import space.opensensor.designsystem.TickingText
@@ -55,11 +63,17 @@ import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.mono
 import space.opensensor.designsystem.moodWord
+import space.opensensor.designsystem.nowEpochMillis
+import space.opensensor.designsystem.peacockExpressionFor
 import space.opensensor.designsystem.preferredLanguage
+import space.opensensor.designsystem.rememberNowMillis
 import space.opensensor.designsystem.spokenList
 import space.opensensor.designsystem.spokenValues
 import space.opensensor.designsystem.touchTarget
 import space.opensensor.devices.resources.Res
+import space.opensensor.devices.resources.card_no_readings
+import space.opensensor.devices.resources.card_reconnecting
+import space.opensensor.devices.resources.card_reconnecting_sync
 import space.opensensor.devices.resources.devices_on_wifi
 import space.opensensor.devices.resources.info_wifi_only
 import space.opensensor.devices.resources.month_1
@@ -119,21 +133,6 @@ private fun SensorNames(nickname: String?, own: String?, style: TextStyle) {
     }
 }
 
-/** A link to a sensor that is in no list yet, so there is nothing else to say about it. */
-@Composable
-internal fun ActiveRow(link: ActiveLink, onClick: () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(vertical = 8.dp),
-    ) {
-        SensorNames(link.nickname, link.name, MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(4.dp))
-        LinkLines(link)
-    }
-}
-
 /** The phase of an open link and, while a sync runs, the file count. */
 @Composable
 private fun LinkLines(link: ActiveLink) {
@@ -173,6 +172,149 @@ private fun PhaseLine(phase: LinkPhase, failure: DeviceMessage? = null) {
 }
 
 /**
+ * The one card of an own sensor, the same connected or not: its bird, its name, the number of the last 15 minutes this
+ * phone has with their age, and how it is ([StatusLine]), which changes in place with its [link]. [onSetup] is the tap on
+ * the compact [SetupChip] of a sensor that asks for setup. Detailed adds its signal and the line of its last day.
+ */
+@Composable
+internal fun OwnSensorCard(row: DeviceRow, level: DetailLevel, onClick: () -> Unit, onSetup: () -> Unit = {}, link: ActiveLink? = null) {
+    val reading = row.archive?.newest
+    val units = LocalArchiveUnits.current
+    // Simple leaves out the rows that failed a check, as the map does.
+    val line = reading?.let { r -> (if (level.detailed) r.mean else r.passedMean)?.let { cardLine(it, r.metric, units, level.detailed) } }
+    // At large text the number goes below the name instead of squeezing it.
+    val stacked = LocalDensity.current.fontScale > STACKED_FROM_SCALE
+    // Until the archive has answered, the card keeps the room of its number, so it does not grow then.
+    val asking = row.archive?.let { it.files > 0 && !it.newestRead } == true
+    BrandCard(
+        contentPadding = PaddingValues(start = 12.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+        modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (asking) Spacer(Modifier.size(BirdSize)) else SensorBird(reading, line)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                SensorNames(row.nickname, row.ownName, MaterialTheme.typography.titleMedium)
+                if (reading != null) ReadingWord(reading, line)
+                if (asking) WordRoom()
+                if (stacked && reading != null) NewestNumber(reading, line, Alignment.Start)
+                if (stacked && asking) NumberRoom()
+                // Nothing to show is said, but not before the archive was asked.
+                if (row.known && (row.archive == null || row.archive.files == 0)) {
+                    Text(stringResource(Res.string.card_no_readings), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (!stacked && reading != null) {
+                Spacer(Modifier.width(12.dp))
+                NewestNumber(reading, line, Alignment.End)
+            }
+            if (!stacked && asking) {
+                Spacer(Modifier.width(12.dp))
+                NumberRoom()
+            }
+            // Opens the sensor's page, where Forget lives.
+            Icon(AppIcons.ChevronRight, contentDescription = null, tint = knownChevronTint(MaterialTheme.colorScheme))
+        }
+        Column(Modifier.padding(horizontal = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StatusLine(row, level, link, Modifier.weight(1f).padding(end = if (level.detailed) 8.dp else 0.dp))
+                // The bars keep their room while the sensor is away, or the words beside them would change their size.
+                if (level.detailed) SignalBars(row.rssi ?: FAR_DBM, if (row.nearby) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}, showDbm = level.developer)
+            }
+            if (level.developer) Mono(row.id)
+            if (level.developer && row.archive == null) row.thing?.let { Mono(it.take(8)) }
+            if (level.detailed || (row.archive?.newestRead == true && reading == null)) ArchiveLine(row.archive, level)
+            if (row.needsSetup) SetupChip(stringResource(SharedRes.string.finish_setup), onSetup)
+        }
+    }
+}
+
+/** The side of the bird on a card. */
+private val BirdSize = 48.dp
+
+/** From this text size on the number of a card has a line of its own. */
+private const val STACKED_FROM_SCALE = 1.3f
+
+/** How old the newest reading may be before the bird sleeps, the age after which the map calls a public number old too. */
+internal const val AWAKE_MS = 3 * 60 * 60 * 1000L
+
+/** The bird of a card. It sleeps without a reading and with an old one, and looks puzzled when the checks left no number. */
+internal fun cardBird(reading: LatestReading?, line: DayLine?, nowMs: Long): PeacockExpression = when {
+    reading == null || nowMs - reading.endEpochS * 1000 > AWAKE_MS -> PeacockExpression.SLEEPING
+    line == null -> PeacockExpression.CONFUSED
+    line.step != null -> peacockExpressionFor(line.step)
+    else -> PeacockExpression.WELCOME
+}
+
+/** A leaf that owns the clock, so the card around it does not recompose every second. The words beside it say the same. */
+@Composable
+private fun SensorBird(reading: LatestReading?, line: DayLine?) = PeacockIcon(cardBird(reading, line, rememberNowMillis()), Modifier.size(BirdSize))
+
+/** True once [reading] is older than [AWAKE_MS]. It flips once at that moment instead of with each tick of the clock. */
+@Composable
+private fun rememberOld(reading: LatestReading): Boolean {
+    val until = reading.endEpochS * 1000 + AWAKE_MS
+    val old by produceState(nowEpochMillis() > until, until) {
+        value = nowEpochMillis() > until
+        while (!value) {
+            delay((until - nowEpochMillis() + 1).coerceIn(1, 60_000))
+            value = nowEpochMillis() > until
+        }
+    }
+    return old
+}
+
+/** The colour of what a card says of the air, quiet once the reading is [old], as it is no longer the air of now. */
+@Composable
+private fun airInk(old: Boolean): Color = if (old) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+
+/** The room of a [ReadingWord] that is not known yet. */
+@Composable
+private fun WordRoom() = Text(" ", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.bodyMedium)
+
+/** The room of a [NewestNumber] that is not known yet, as wide as most of them, so the name beside it keeps its lines. */
+@Composable
+private fun NumberRoom() = Column(Modifier.alpha(0f).clearAndSetSemantics {}, horizontalAlignment = Alignment.End) {
+    DrawnNumber("00.0", "µg/m³", MaterialTheme.colorScheme.onSurface)
+    Text(rememberAgoFormatter(seconds = false)(59 * 60_000L), style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+private fun DrawnNumber(value: String, unit: String, ink: Color, modifier: Modifier = Modifier) {
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(drawnNumbers(value), Modifier.alignByBaseline(), style = MaterialTheme.typography.headlineSmall, color = ink)
+        if (unit.isNotEmpty()) {
+            Text(drawnUnit(wholeUnit(unit)), Modifier.alignByBaseline(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** What the number says, the mood or the step of its scale, or else what it measures. */
+@Composable
+private fun ReadingWord(reading: LatestReading, line: DayLine?) {
+    val old = rememberOld(reading)
+    val judged = line?.step?.let { moodWord(it) } ?: line?.scaleStep?.label?.get(preferredLanguage())
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        line?.color?.let { StatusDot(if (old) airInk(old) else it) }
+        Text(judged ?: metricLabel(reading.metric), style = MaterialTheme.typography.bodyMedium, color = airInk(old))
+    }
+}
+
+/** The number of the last 15 minutes with its unit, and below it how old it is. Without a number the age stands alone. */
+@Composable
+private fun NewestNumber(reading: LatestReading, line: DayLine?, side: Alignment.Horizontal) {
+    val label = metricLabel(reading.metric)
+    Column(horizontalAlignment = side) {
+        if (line != null) {
+            val spoken = "$label ${spokenValues()(line.value)} ${line.unit}".trimEnd()
+            DrawnNumber(line.value, line.unit, airInk(rememberOld(reading)), Modifier.clearAndSetSemantics { contentDescription = spoken })
+        }
+        val ago = rememberAgoFormatter(seconds = false)
+        TickingText({ now -> ago(now - reading.endEpochS * 1000) }, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/**
  * A sensor near that this phone has not added. It says whether it is new or was set up by somebody before, when its
  * advert tells. A tap opens the wizard.
  */
@@ -187,7 +329,7 @@ internal fun NearbyRow(row: DeviceRow, level: DetailLevel, onClick: () -> Unit, 
             Column(Modifier.weight(1f)) {
                 SensorNames(row.nickname, row.ownName, MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(2.dp))
-                // Tags wrap to a new line at large text instead of squeezing each other.
+                // They wrap to a new line at large text instead of squeezing each other.
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     if (level.developer) Mono(row.id)
                     if (row.bonded) Tag(stringResource(Res.string.scan_tag_paired))
@@ -214,7 +356,7 @@ internal fun NearbyRow(row: DeviceRow, level: DetailLevel, onClick: () -> Unit, 
  * Only a sentence that asks for something, such as a failure or a code to type, takes the lines it needs.
  */
 @Composable
-private fun StatusLine(row: DeviceRow, level: DetailLevel, link: ActiveLink?) {
+private fun StatusLine(row: DeviceRow, level: DetailLevel, link: ActiveLink?, modifier: Modifier = Modifier) {
     val style = MaterialTheme.typography.bodyMedium
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     val comma = listSeparator()
@@ -226,12 +368,15 @@ private fun StatusLine(row: DeviceRow, level: DetailLevel, link: ActiveLink?) {
     // A text that shrinks to fit is lower than a whole line, so the line is measured.
     val whole = rememberTextMeasurer().measure(stringResource(Res.string.scan_near_now), style, maxLines = 1).size.height
     val lineHeight = with(LocalDensity.current) { whole.toDp() }
-    Row(Modifier.heightIn(min = lineHeight), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(modifier.heightIn(min = lineHeight), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         when {
-            phase == LinkPhase.PAIRING || phase == LinkPhase.RECONNECTING || phase == LinkPhase.FAILED -> PhaseLine(phase, row.failure.takeIf { link == null })
+            phase == LinkPhase.PAIRING || phase == LinkPhase.FAILED -> PhaseLine(phase, row.failure.takeIf { link == null })
             link != null -> {
                 StatusDot(if (link.phase == LinkPhase.CONNECTED) MaterialTheme.colorScheme.primary else quiet)
+                val lost = link.phase == LinkPhase.RECONNECTING
                 val sync = when {
+                    lost && link.counting -> stringResource(Res.string.card_reconnecting_sync, link.filesDone, link.filesTotal)
+                    lost -> stringResource(Res.string.card_reconnecting)
                     link.listing -> stringResource(SharedRes.string.sync_listing)
                     link.counting -> pluralStringResource(SharedRes.plurals.sync_running, link.filesTotal, link.filesDone, link.filesTotal)
                     link.background -> stringResource(Res.string.scan_background)
@@ -253,38 +398,6 @@ private fun StatusLine(row: DeviceRow, level: DetailLevel, link: ActiveLink?) {
                 TickingText({ now -> spokenList(listOf(DeviceText.fill(seen, ago(now - row.lastSeenMs))) + extras, comma) }, style = style, maxLines = 1)
             }
             extras.isNotEmpty() -> FitText(spokenList(extras, comma), style = style, color = quiet, maxLines = 1)
-        }
-    }
-}
-
-/**
- * A sensor of this phone, near or not. Its [link], its signal and how it is ([StatusLine]) change in place. When it asks
- * for setup it shows the compact [SetupChip], [onSetup].
- */
-@Composable
-internal fun KnownRow(row: DeviceRow, level: DetailLevel, onClick: () -> Unit, onSetup: () -> Unit = {}, link: ActiveLink? = null) {
-    BrandCard(
-        contentPadding = PaddingValues(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
-        modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                    SensorNames(row.nickname, row.ownName, MaterialTheme.typography.titleMedium)
-                    if (level.developer) Mono(row.id)
-                }
-                StatusLine(row, level, link)
-                if (level.developer && row.archive == null) row.thing?.let { Mono(it.take(8)) }
-                ArchiveLine(row.archive, level)
-                if (row.needsSetup) SetupChip(stringResource(SharedRes.string.finish_setup), onSetup)
-            }
-            Spacer(Modifier.width(12.dp))
-            // The bars keep their room while the sensor is away, or a long name would take another line once it is heard.
-            SignalBars(row.rssi ?: FAR_DBM, if (row.nearby) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}, showDbm = level.developer)
-            Spacer(Modifier.width(4.dp))
-            // Opens the sensor's page, where Forget lives.
-            Icon(AppIcons.ChevronRight, contentDescription = null, tint = knownChevronTint(MaterialTheme.colorScheme))
-            Spacer(Modifier.width(12.dp))
         }
     }
 }
@@ -373,9 +486,11 @@ internal data class DayLine(val value: String, val unit: String, val step: WhoSt
  * never shows unjudged. Simple ([detailed] false) never names WHO, so a scale cited to WHO without moods
  * has no step there, and no colour that would stand alone.
  */
-internal fun dayLine(day: LatestDay, units: UnitFormatter, detailed: Boolean = true): DayLine? {
-    val metric = day.metric
-    val mean = day.mean.decimal()
+internal fun dayLine(day: LatestDay, units: UnitFormatter, detailed: Boolean = true): DayLine? = cardLine(day.mean, day.metric, units, detailed)
+
+/** [dayLine] of any [average] of a [metric]. */
+internal fun cardLine(average: Float, metric: MetricSpec, units: UnitFormatter, detailed: Boolean = true): DayLine? {
+    val mean = average.decimal()
     val scale = metric.healthScale
     val index = if (scale != null) scale.stepIndexOf(mean) ?: return null else null
     val who = scale?.takeIf { it.hasMoods }?.stepOf(mean)

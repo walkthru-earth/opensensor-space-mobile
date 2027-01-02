@@ -70,7 +70,7 @@ internal fun SensorNow(address: String, today: CompanionToday, devices: DevicesB
 
 /**
  * Today of one Bluetooth sensor (`:feature:today`), the screen Android shows. Smart Sync, Reconnect,
- * Disconnect and Forget run here. Every other action goes to [onNavigate]. Reconnect is the tap that asks
+ * Forget runs here. Every other action goes to [onNavigate]. Reconnect is the tap that asks
  * for Bluetooth, since opening the sensor from My devices never does (#147).
  */
 @Composable
@@ -96,11 +96,6 @@ internal fun TodayEntry(
                 TodayAction.StopSync -> controller.stopSync()
                 // A refusal still reconnects, over the Wi-Fi link when the sensor has one.
                 TodayAction.Reconnect -> bluetooth.run(onDeclined = controller::reconnect, action = controller::reconnect)
-                // My devices shows it as known.
-                TodayAction.Disconnect -> {
-                    controller.disconnect()
-                    onNavigate(TodayAction.OpenDevices)
-                }
                 // Drops the cells, then the record and its Wi-Fi access, then closes the links through Swift.
                 // It outlives this screen, as Android's Forget runs in its app scope.
                 TodayAction.Forget -> {

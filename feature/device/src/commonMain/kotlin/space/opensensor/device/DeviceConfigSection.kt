@@ -1,6 +1,7 @@
 package space.opensensor.device
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -36,6 +37,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.DeviceMessage
+import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.protocol.CaChange
 import space.opensensor.data.protocol.ConfigProblem
 import space.opensensor.data.protocol.ThingMobility
@@ -44,8 +46,7 @@ import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.data.sync.PlanField
 import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.CardGap
-import space.opensensor.designsystem.InfoNote
-import space.opensensor.designsystem.ReconnectAction
+import space.opensensor.designsystem.ConnectionBanner
 import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.headingSemantics
 import space.opensensor.designsystem.pageSides
@@ -65,7 +66,6 @@ import space.opensensor.device.resources.config_problem_site
 import space.opensensor.device.resources.config_problem_ssid_empty
 import space.opensensor.device.resources.config_problem_ssid_long
 import space.opensensor.device.resources.device_back
-import space.opensensor.device.resources.device_not_ready
 import space.opensensor.device.resources.lan_reconnect_ble
 import space.opensensor.device.resources.location_moving_no_gps_confirm
 import space.opensensor.device.resources.location_moving_upload_button
@@ -109,9 +109,9 @@ import space.opensensor.model.SiteField
 import space.opensensor.permissions.RuntimeAccess
 import space.opensensor.strings.load
 import space.opensensor.strings.resources.action_cancel
-import space.opensensor.strings.resources.action_reconnect
 import space.opensensor.strings.resources.device_refresh
 import space.opensensor.strings.resources.device_screen_title
+import space.opensensor.strings.resources.nav_disconnect
 import space.opensensor.strings.text
 import space.opensensor.strings.resources.Res as SharedRes
 
@@ -590,7 +590,8 @@ suspend fun deviceConfigNoticeText(notice: DeviceConfigNotice): String = when (n
  * Android draws the same cards inside its Device screen with the device header and Auto-sync.
  * [lanAccess] reflects the platform's local network permission, [onPlatformAction] gets the two
  * actions the controller leaves to the platform. [lead] is the platform's first card, the iOS
- * Auto-sync switch. Reconnect sits in the top bar, the thing header of this page. With
+ * Auto-sync switch. Reconnect stands in the first card while the sensor is away, and [onDisconnect] in the top bar at any
+ * other time, so also while it connects. A strip then says that it does. [needsRepair] is the platform's word for a broken pairing. With
  * [bluetooth] both reconnect taps ask for Bluetooth first, see [ReconnectTaps]. [naming] is the name card, which comes first and
  * needs no link. [onForget] takes the sensor off this phone and leaves the page, for the end of *Give away*.
  */
@@ -609,8 +610,11 @@ fun DeviceConfigScreen(
     naming: SensorNameController? = null,
     atUpload: Boolean = false,
     onForget: (() -> Unit)? = null,
+    onDisconnect: (() -> Unit)? = null,
+    needsRepair: (ConnectionState) -> Boolean = { false },
 ) {
     val state by controller.state.collectAsState()
+    val thing = state.snapshot.thing
     val called = naming?.state?.collectAsState()?.value
     val taps = ReconnectTaps(bluetooth, controller::reconnect, controller::reconnectOverBluetooth)
     DeviceConfigEffects(controller, snackbar, taps::overBluetooth)
@@ -643,31 +647,44 @@ fun DeviceConfigScreen(
                 transport = state.snapshot.transport.takeIf { state.level.detailed },
                 subtitle = (called?.saved ?: state.snapshot.name)?.let { name -> { Text(name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
                 actions = {
-                    if (state.snapshot.thing.offersReconnect) {
-                        ReconnectAction(stringResource(SharedRes.string.action_reconnect), onClick = taps::reconnect)
-                    }
                     IconButton(onClick = { onAction(DeviceConfigAction.Refresh) }, enabled = state.ready && state.isV2) {
                         Icon(AppIcons.Refresh, contentDescription = stringResource(SharedRes.string.device_refresh))
+                    }
+                    if (onDisconnect != null && !thing.offersReconnect) {
+                        IconButton(onClick = onDisconnect) { Icon(AppIcons.LinkOff, contentDescription = stringResource(SharedRes.string.nav_disconnect)) }
                     }
                 },
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = pageSides(), end = pageSides(), top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
-            verticalArrangement = Arrangement.spacedBy(CardGap),
-        ) {
-            if (!state.ready) {
-                item(key = "not_ready") { InfoNote(stringResource(Res.string.device_not_ready)) }
+        Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+            if (thing.saysMoreThanAway) {
+                ConnectionBanner(
+                    state = thing.connection,
+                    reconnecting = null,
+                    technical = state.level.developer,
+                    pairingRepair = needsRepair(thing.connection),
+                    onOpenBluetoothSettings = {},
+                    modifier = Modifier.pageSides().padding(vertical = 4.dp),
+                    heldInBackground = thing.heldInBackground,
+                )
             }
-            if (naming != null && called != null) {
-                item(key = "name") { SensorNameCard(called, state.snapshot.name, onEdit = naming::edit, onSave = naming::save) }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = pageSides(), end = pageSides(), top = 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
+                verticalArrangement = Arrangement.spacedBy(CardGap),
+            ) {
+                if (thing.offersReconnect) {
+                    item(key = "not_ready") { ConnectFirstCard(taps::reconnect) }
+                }
+                if (naming != null && called != null) {
+                    item(key = "name") { SensorNameCard(called, state.snapshot.name, onEdit = naming::edit, onSave = naming::save) }
+                }
+                if (lead != null) item(key = "lead") { lead() }
+                deviceSettingsItems(state, lanAccess, scan, canScan, onAction)
             }
-            if (lead != null) item(key = "lead") { lead() }
-            deviceSettingsItems(state, lanAccess, scan, canScan, onAction)
         }
     }
 }

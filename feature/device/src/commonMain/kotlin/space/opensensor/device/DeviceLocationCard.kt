@@ -1,5 +1,6 @@
 package space.opensensor.device
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -34,10 +35,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -99,12 +105,17 @@ import space.opensensor.device.resources.location_upload_unread
 import space.opensensor.device.resources.location_use_gnss
 import space.opensensor.device.resources.location_use_phone
 import space.opensensor.device.resources.site_info
+import space.opensensor.device.resources.site_info_title
 import space.opensensor.device.resources.site_title
 import space.opensensor.map.CellFocus
 import space.opensensor.map.CellPicker
 import space.opensensor.map.PickerLocateButton
+import space.opensensor.model.SiteField
 import space.opensensor.permissions.AccessDialogTexts
 import space.opensensor.permissions.AccessDialogs
+import space.opensensor.strings.resources.state_collapsed
+import space.opensensor.strings.resources.state_expanded
+import space.opensensor.strings.resources.Res as SharedRes
 
 @Composable
 internal fun DeviceLocationCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -> Unit) {
@@ -115,16 +126,45 @@ internal fun DeviceLocationCard(state: DeviceConfigUiState, onAction: (DeviceCon
         DeviceLocationForm(state, onAction)
         // A board without the owner site keys answers page 5 with an error. Its fields stay hidden.
         if (siteShown) {
-            val siteTitle = stringResource(Res.string.site_title)
             Spacer(Modifier.height(16.dp))
-            CardHeader(siteTitle, info = InfoContent(siteTitle, stringResource(Res.string.site_info)))
-            DeviceSiteForm(state, onAction)
+            SiteFold(state, onAction)
         } else if (state.site.supported == null && state.site.result == DeviceSiteResult.READ_FAILED) {
             // Page 5 or 6 could not be read, so support is still unknown. Say so and offer a new read.
             Spacer(Modifier.height(16.dp))
             SiteReadFailed(state, onAction)
         }
     }
+}
+
+/**
+ * Whether the optional fields about the place stand open by themselves and cannot be folded away. What becomes public with
+ * the files is always in sight before a yes to upload, so that is as soon as a field holds something, and also when a
+ * storage is set up or on its way. Folded fields are empty, and an empty field is never published.
+ */
+internal val DeviceConfigUiState.siteStaysOpen: Boolean
+    get() = upload.hasTarget || upload.form != null || place.step?.holdsStore == true || pointer is DeviceConfigPointer.Site || site.result != null ||
+        SiteField.entries.any { !site.stored[it].isNullOrEmpty() || !site.draft[it].isNullOrEmpty() }
+
+/** The optional fields about the place, folded while they are empty and nothing can become public. */
+@Composable
+private fun SiteFold(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -> Unit) {
+    val title = stringResource(Res.string.site_title)
+    val stays = state.siteStaysOpen
+    var opened by rememberSaveable { mutableStateOf(false) }
+    // A field that is emptied while somebody types does not fold the form away under them.
+    LaunchedEffect(stays) { if (stays) opened = true }
+    val open = opened || stays
+    // The icon mirrors with the page, so it turns the other way there to point down.
+    val down = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -90f else 90f
+    val spoken = stringResource(if (open) SharedRes.string.state_expanded else SharedRes.string.state_collapsed)
+    CardHeader(
+        title,
+        // The whole line is the button, not the small arrow alone.
+        modifier = if (stays) Modifier else Modifier.clickable(role = Role.Button) { opened = !opened }.semantics { stateDescription = spoken }.heightIn(min = 48.dp),
+        info = InfoContent(stringResource(Res.string.site_info_title), stringResource(Res.string.site_info)),
+        trailing = if (stays) null else ({ Icon(AppIcons.ChevronRight, contentDescription = null, modifier = Modifier.rotate(if (open) down else 0f)) }),
+    )
+    if (open) DeviceSiteForm(state, onAction)
 }
 
 /**

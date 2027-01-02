@@ -117,3 +117,13 @@ internal fun NearbyGuideCard(guide: NearbyGuide, turnsOn: Boolean, onBluetooth: 
         action = button?.let { words -> { OutlinePillButton(stringResource(words), onClick = onBluetooth) } },
     )
 }
+
+/** The guide under the cards of own sensors. A search with nothing found needs no bird there, only one small line. */
+@Composable
+internal fun NearbyGuideLine(guide: NearbyGuide) = InfoNote(
+    stringResource(if (guide == NearbyGuide.LOOKING) Res.string.scan_looking_title else Res.string.scan_none_nearby_title),
+    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+)
+
+/** Whether the guide is only a word on the search, which [NearbyGuideLine] says, and nothing to do. */
+internal val NearbyGuide.onlySearch: Boolean get() = this == NearbyGuide.LOOKING || this == NearbyGuide.NOTHING

@@ -64,6 +64,11 @@ class TabNavigator(
         if (top == from) toMyDevicesRoot()
     }
 
+    /** The line about privacy on the page [from] opens Settings, where the whole text is. Only while it is on top, like [open]. */
+    fun openSettings(from: AppKey) {
+        if (top == from) writeTab(TopTab.SETTINGS)
+    }
+
     /** A sensor's page [from] closes its session and returns to the My devices root. Only while it is on top, like [open]. */
     fun closeSensor(from: AppKey) {
         if (top == from) toMyDevicesRoot()

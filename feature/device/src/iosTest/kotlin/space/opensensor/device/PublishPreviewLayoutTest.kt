@@ -118,7 +118,7 @@ class PublishPreviewLayoutTest {
     @Test
     fun aRefusalReadsItsReason() = runComposeUiTest {
         show(CollectionPreview.Refused(CollectionState.NO_PROVIDER))
-        onNodeWithText("The sensor will not publish a summary yet. Add the Organisation in the Site card.").assertExists()
+        onNodeWithText("The sensor will not publish a summary yet. Add the Organisation under About this place.").assertExists()
         assertEveryTextFits(minTexts = 2)
     }
 

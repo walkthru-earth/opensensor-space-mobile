@@ -450,10 +450,13 @@ class CompanionState {
     val liveUuid: String get() = DeviceGatt.LIVE
     val statusUuid: String get() = DeviceGatt.STATUS
 
+    /** The things of the links open, opening or paused now. A new search forgets the names it found, never whom a link reaches. */
+    private fun linkedLanThings(): Map<String, String> = lanThings.filterKeys { name -> name in lanPaused || lanSessions[name]?.let { it.connected || it.busy } == true }
+
     fun lanScanStarted() {
         lanAccessDenied = false
         lanDevices = emptyList()
-        lanThings = emptyMap()
+        lanThings = linkedLanThings()
         lanScanning = true
         lanMessage = UiText.of(Res.string.companion_lan_looking)
     }
@@ -461,7 +464,7 @@ class CompanionState {
     /** Like [lanDevicesFound], with the matched thing of each name, in the same order, empty when unmatched. */
     fun lanSensorsFound(names: List<String>, things: List<String>) {
         if (!lanScanning) return
-        lanThings = names.zip(things).toMap()
+        lanThings = linkedLanThings() + names.zip(things)
         lanDevicesFound(names)
     }
 
