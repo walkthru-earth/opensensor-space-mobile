@@ -30,5 +30,10 @@ kotlin {
             // AppNavConfigTest round trips the keys through the saved state module.
             implementation(libs.kotlinx.serialization.json)
         }
+        // Robolectric draws the change of pages as Android does, with the page before still fading out.
+        getByName("androidHostTest").dependencies {
+            implementation(libs.androidx.activity.compose)
+            implementation(libs.robolectric)
+        }
     }
 }

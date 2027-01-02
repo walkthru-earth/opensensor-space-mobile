@@ -141,7 +141,7 @@ data class SetupUiState(
     val canSkip: Boolean get() = step?.skippable == true && !saving
 
     /** Done is reached only once every required step holds its fact. */
-    val doneAllowed: Boolean get() = plan?.steps.orEmpty().none { it.required && (!it.satisfied || it.kind == PlanStepKind.UNSUPPORTED) }
+    val doneAllowed: Boolean get() = plan?.requiredMet != false
 
     /** Back shows on every step but the first, Done closes instead. */
     val canGoBack: Boolean get() = (page as? SetupPage.Step)?.let { order.indexOf(it.id) > 0 } == true
@@ -155,6 +155,9 @@ data class SetupUiState(
     /** Whether [candidate] is the sensor pairing now. Ids match ignoring case, as a scan may spell one in lower case. */
     fun pairingWith(candidate: SetupCandidate): Boolean = pairing && selected?.id.equals(candidate.id, ignoreCase = true)
 }
+
+/** Every required step holds its fact, and the app can draw each of them. */
+private val SetupPlan.requiredMet: Boolean get() = steps.none { it.required && (!it.satisfied || it.kind == PlanStepKind.UNSUPPORTED) }
 
 /**
  * Walks the [SetupPlan] of one sensor, the board template's steps merged with its page 1 record and the
@@ -172,7 +175,9 @@ data class SetupUiState(
  * sets the hidden bits still clear.
  *
  * A resumed run ([resumeId]) reconnects silently and opens where the plan says. It shows the saved name and offers
- * the connection none, as one read earlier could replace a name that a scan saved since. A [pick] is a new
+ * the connection none, as one read earlier could replace a name that a scan saved since. With [goesOn] the run
+ * before it already showed a step when the system ended the app, so this one goes on with the steps left, or
+ * with Done, also when the board has what it needs by now. A [pick] is a new
  * sensor tapped outside Find, paired at once as if chosen there. Find lists it first while it pairs,
  * even before a scan hears it. With [offer] the pick is a sensor that asked for setup by itself
  * (#272). It is only listed first on Find, as pairing stays the owner's tap.
@@ -194,6 +199,7 @@ class SetupController(
     resumeId: String? = null,
     pick: SetupCandidate? = null,
     offer: Boolean = false,
+    private val goesOn: Boolean = false,
     private val opened: (String) -> Unit = {},
     private val offerClosed: (String) -> Unit = {},
     private val added: (String) -> Unit = {},
@@ -287,19 +293,20 @@ class SetupController(
     /**
      * The paired Thing's plan at [level], each time page 1 or the template changes. A null plan before
      * the first one keeps Loading, a null one later keeps the last. The first plan opens the first step
-     * not done, or none when the board says it is set up. Once a step shows, the walk goes on to its end.
+     * not done, or none when the board says it is set up. Once a step shows, the walk goes on to its end,
+     * also in the run that takes over from one the system ended ([goesOn]).
      */
     fun onPlan(plan: SetupPlan?, level: DetailLevel) {
         _state.update { s ->
             if (plan == null || !s.paired || s.alreadySetUp) return@update s
-            if (s.page == SetupPage.Loading && plan.boardSetUp) return@update s.copy(alreadySetUp = true)
+            if (s.page == SetupPage.Loading && plan.boardSetUp && !goesOn) return@update s.copy(alreadySetUp = true)
             val hasLocation = plan.steps.any { it.id == StepId.LOCATION } || s.page == SetupPage.Step(StepId.LOCATION)
             val visible = plan.steps.map { it.id }.filter { shows(it, level, hasLocation) }
             val hidden = plan.steps.map { it.id }.filter { !shows(it, level, hasLocation) }
             val order = merge(s.order, visible, hidden, (s.page as? SetupPage.Step)?.id)
             val page = if (s.page == SetupPage.Loading) {
                 order.firstOrNull { id -> plan.step(id)?.done == false }?.let(SetupPage::Step)
-                    ?: order.firstOrNull()?.let(SetupPage::Step)
+                    ?: order.firstOrNull()?.takeUnless { goesOn && plan.requiredMet }?.let(SetupPage::Step)
                     ?: SetupPage.Done
             } else {
                 s.page

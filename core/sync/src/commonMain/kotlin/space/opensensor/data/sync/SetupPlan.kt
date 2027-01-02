@@ -25,7 +25,7 @@ enum class PlanStepKind {
     /** A board id with typed keys, drawn as a form of its [PlanStep.fields]. */
     GENERIC,
 
-    /** A required board id the app cannot draw. Setup stays pending until the app is updated. */
+    /** A required board id the app cannot draw. The wizard does not pass it until the app is updated. */
     UNSUPPORTED,
 }
 

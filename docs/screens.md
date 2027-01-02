@@ -73,10 +73,13 @@ device, and nothing is asked at launch.
   them. Next and Skip then set the step's bit in `thing.setup_ack` and move on only once the sensor
   reads it back. When it does not, the page says the sensor did not confirm the
   step and Retry sends only the bit again. A setup left before the sensor has what it needs resumes at the
-  first step not done. What is left after that, such as Wi-Fi, is in Device settings. When Android ended the app during a setup, the wizard goes on with the
-  sensor it had paired (`SetupStart`).
+  first step not done. What is left after that, such as Wi-Fi, is in Device settings. When Android ended the app during a setup, the wizard takes up the
+  sensor it had paired (`SetupStart`). When it had shown a step, it goes on at the first one not done, also when the sensor has what it needs
+  by then, or on the last page when none is left. Each opening of the wizard is a page of its own (`SetupKey.opening`), so one opened
+  again while the last one fades out is not that closed one.
   After pairing, the close arrow and system back both ask
-  "Leave setup?" first, and old firmware fails on Find with the update message. A sensor under Nearby
+  "Leave setup?" first. It says to tap Add your sensor again while the sensor still asks for setup, and that the other steps are in
+  Device settings once it does not. Old firmware fails on Find with the update message. A sensor under Nearby
   on My devices that this phone has not added opens the wizard with it picked, so pairing and a missing setup
   come first on both platforms. Find lists the picked sensor with its Pairing state before
   the wizard's own scan hears it.

@@ -624,7 +624,8 @@ through `SetupAck`) and the app floors into the ordered steps both wizards walk.
 - `SetupPlan.ackWith(ids)` is the `setup_ack` to send once steps are done or skipped, the device's bits
   plus their own.
 - `SetupPlan.boardSetUp` is the rule above on page 1. The wizard opens no step for such a board
-  (`SetupUiState.alreadySetUp`) and its Station page opens. Once a step shows, the walk goes on to its end.
+  (`SetupUiState.alreadySetUp`) and its Station page opens. Once a step shows, the walk goes on to its end, also in the wizard that
+  takes over after Android ended the app (`goesOn`).
 - `SetupPlan.manifestOf(info, served)` resolves the manifest from the board's served or bundled
   template, or `SetupManifest.NONE`.
 - The wizard sets the bits. Next on a step, after any save, and Skip send

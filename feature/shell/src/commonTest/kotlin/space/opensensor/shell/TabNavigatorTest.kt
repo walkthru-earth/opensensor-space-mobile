@@ -4,12 +4,14 @@ import androidx.navigation3.runtime.NavKey
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 class TabNavigatorTest {
     private var tab = TopTab.DISCOVER
     private val stacks: Map<TopTab, MutableList<NavKey>> = TopTab.entries.associateWith { mutableListOf(it.root) }
-    private val nav = TabNavigator(stacks, readTab = { tab }, writeTab = { tab = it })
+    private var opening = 0L
+    private val nav = TabNavigator(stacks, readTab = { tab }, writeTab = { tab = it }, newOpening = { opening })
 
     private fun stack(t: TopTab) = stacks.getValue(t).toList()
 
@@ -121,6 +123,18 @@ class TabNavigatorTest {
         assertEquals(listOf(ScanKey, SetupKey(pick = "A")), stack(TopTab.MY_DEVICES))
         nav.pop()
         assertEquals(ScanKey, nav.top)
+    }
+
+    @Test
+    fun `each opening of the wizard is a page of its own`() {
+        val real = TabNavigator(stacks, readTab = { tab }, writeTab = { tab = it })
+        real.openSetup(DiscoverKey, pick = "A")
+        val first = real.top
+        real.pop()
+        real.openSetup(ScanKey, pick = "A")
+        assertNotEquals(first, real.top)
+        real.popIfTop { it == first }
+        assertTrue(real.top is SetupKey, "the arrow of the page before closes nothing")
     }
 
     @Test

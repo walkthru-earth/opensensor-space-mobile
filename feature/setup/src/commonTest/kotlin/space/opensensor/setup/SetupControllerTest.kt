@@ -22,6 +22,10 @@ import space.opensensor.model.ManifestStep
 import space.opensensor.model.SetupManifest
 import space.opensensor.model.StepId
 import space.opensensor.settings.DetailLevel
+import space.opensensor.setup.resources.Res
+import space.opensensor.setup.resources.setup_leave_body
+import space.opensensor.setup.resources.setup_leave_body_again
+import space.opensensor.setup.resources.setup_leave_body_settings
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -157,6 +161,33 @@ class SetupControllerTest {
         c.onPlan(Plans.plan(page = Plans.page(cell = Plans.CELL)), DetailLevel.SIMPLE)
         assertFalse(c.state.value.alreadySetUp)
         assertEquals(SetupPage.Step(name), c.at)
+    }
+
+    @Test
+    fun aSetupTheSystemEndedGoesOnAtTheStepsLeft() = runTest(UnconfinedTestDispatcher()) {
+        // Name and Location are done, so the board says it is set up while Site and Wi-Fi are left.
+        val atSite = Plans.plan(page = Plans.page(cell = Plans.CELL, setupV = Plans.BOARD_V, ack = 0b0011))
+        assertTrue(atSite.boardSetUp)
+        fun after(plan: SetupPlan, goesOn: Boolean) =
+            SetupController(backgroundScope, FakePort(), resumeId = "AA", goesOn = goesOn).also { it.onPlan(plan, DetailLevel.SIMPLE) }
+
+        val site = after(atSite, goesOn = true)
+        assertEquals(SetupPage.Step(StepId.SITE), site.at)
+        assertFalse(site.state.value.alreadySetUp)
+        val wifi = after(Plans.plan(page = Plans.page(cell = Plans.CELL, setupV = Plans.BOARD_V, ack = 0b0111)), goesOn = true)
+        assertEquals(SetupPage.Step(StepId.WIFI), wifi.at)
+        val done = after(Plans.plan(page = Plans.page(cell = Plans.CELL, setupV = Plans.BOARD_V, ack = 0b1111)), goesOn = true)
+        assertEquals(SetupPage.Done, done.at, "it ended on the last page")
+
+        // Finish setup, or a run that had shown no step yet, still gives way to the page of the sensor.
+        assertTrue(after(atSite, goesOn = false).state.value.alreadySetUp)
+    }
+
+    @Test
+    fun leavingSaysWhereTheStepsLeftAre() {
+        assertEquals(Res.string.setup_leave_body, leaveText(null))
+        assertEquals(Res.string.setup_leave_body_again, leaveText(Plans.plan()))
+        assertEquals(Res.string.setup_leave_body_settings, leaveText(Plans.plan(page = Plans.page(cell = Plans.CELL, setupV = Plans.BOARD_V, ack = 0b0011))))
     }
 
     @Test

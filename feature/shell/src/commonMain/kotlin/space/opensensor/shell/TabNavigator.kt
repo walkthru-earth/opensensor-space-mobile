@@ -1,6 +1,7 @@
 package space.opensensor.shell
 
 import androidx.navigation3.runtime.NavKey
+import kotlin.random.Random
 
 /** The app's one bottom bar. Discover is always the start tab (owner decision 2026-10-08). */
 enum class TopTab(val root: AppKey) {
@@ -18,12 +19,14 @@ enum class TopTab(val root: AppKey) {
  *
  * [stacks] holds one list per tab, each starting with that tab's root (Navigation 3's
  * `NavBackStack` in the shell, plain lists in tests). The selected tab lives outside so Compose can
- * save it, reached through [readTab] and [writeTab].
+ * save it, reached through [readTab] and [writeTab]. [newOpening] gives each wizard its
+ * [SetupKey.opening]. It is random, as a count would start again beside a key that was saved before.
  */
 class TabNavigator(
     private val stacks: Map<TopTab, MutableList<NavKey>>,
     private val readTab: () -> TopTab,
     private val writeTab: (TopTab) -> Unit,
+    private val newOpening: () -> Long = { Random.nextLong() },
 ) {
     val tab: TopTab get() = readTab()
 
@@ -61,7 +64,7 @@ class TabNavigator(
     fun openSetup(from: AppKey, resume: String? = null, pick: String? = null, pickName: String? = null, offer: Boolean = false) {
         if (top != from) return
         toMyDevicesRoot()
-        push(SetupKey(resume, pick, pickName, offer))
+        push(SetupKey(resume, pick, pickName, offer, newOpening()))
     }
 
     /**

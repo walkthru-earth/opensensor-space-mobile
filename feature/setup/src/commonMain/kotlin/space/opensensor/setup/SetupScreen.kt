@@ -48,6 +48,7 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.sync.PlanStepKind
+import space.opensensor.data.sync.SetupPlan
 import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.BodyText
 import space.opensensor.designsystem.BrandCard
@@ -98,6 +99,8 @@ import space.opensensor.setup.resources.setup_find_start
 import space.opensensor.setup.resources.setup_find_title
 import space.opensensor.setup.resources.setup_leave
 import space.opensensor.setup.resources.setup_leave_body
+import space.opensensor.setup.resources.setup_leave_body_again
+import space.opensensor.setup.resources.setup_leave_body_settings
 import space.opensensor.setup.resources.setup_leave_title
 import space.opensensor.setup.resources.setup_location_needed
 import space.opensensor.setup.resources.setup_name_info
@@ -168,7 +171,7 @@ fun SetupScreen(
         AlertDialog(
             onDismissRequest = controller::dismissClose,
             title = { Text(stringResource(Res.string.setup_leave_title)) },
-            text = { BodyText(stringResource(Res.string.setup_leave_body)) },
+            text = { BodyText(stringResource(leaveText(s.plan))) },
             confirmButton = { TextButton(onClick = controller::finish) { Text(stringResource(Res.string.setup_leave)) } },
             dismissButton = { TextButton(onClick = controller::dismissClose) { Text(stringResource(Res.string.setup_stay)) } },
         )
@@ -309,6 +312,16 @@ private fun LazyListScope.findItems(s: SetupUiState, controller: SetupController
     items(s.candidates, key = { "c-" + it.id }) { candidate ->
         CandidateRow(candidate, pairing = s.pairingWith(candidate), enabled = !s.pairing) { controller.choose(candidate) }
     }
+}
+
+/**
+ * What is left after Leave. A board that has what it needs asks for no setup, so Add your sensor opens its page
+ * and the steps left are in Device settings. Before its page 1 is read nothing is known to be left.
+ */
+internal fun leaveText(plan: SetupPlan?): StringResource = when (plan?.boardSetUp) {
+    null -> Res.string.setup_leave_body
+    true -> Res.string.setup_leave_body_settings
+    false -> Res.string.setup_leave_body_again
 }
 
 private fun failureText(failure: SetupFailure): StringResource = when (failure) {

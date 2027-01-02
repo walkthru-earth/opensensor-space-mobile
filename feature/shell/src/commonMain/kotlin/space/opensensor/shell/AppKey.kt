@@ -56,6 +56,9 @@ data class FileMetricsKey(val thing: String, val name: String) : AppKey
  * setup for an added sensor at Location. [pick] is a new sensor tapped on My devices, which the
  * wizard pairs at once, then opens Name. With [offer] the pick asked for setup by itself (#272), so
  * the wizard only lists it first on Find and pairing waits for the owner's tap.
+ *
+ * [opening] differs each time the wizard opens. Navigation 3 keeps what belongs to a key until its page has
+ * faded out, so the same key opened again right after Back would bring back the wizard that was just closed.
  */
 @Serializable
 data class SetupKey(
@@ -63,6 +66,7 @@ data class SetupKey(
     val pick: String? = null,
     val pickName: String? = null,
     val offer: Boolean = false,
+    val opening: Long = 0,
 ) : AppKey
 
 /** Saves every [AppKey] in a back stack, the same way on Android and iOS. */
