@@ -32,4 +32,7 @@ data class DeviceSiteState(
 
     /** Whether Save may send now, not counting the link. */
     val canSave: Boolean get() = supported == true && !working && dirty && problems.isEmpty()
+
+    /** The same for [field] alone. */
+    fun canSave(field: SiteField): Boolean = supported == true && !working && field in changes && field !in problems
 }

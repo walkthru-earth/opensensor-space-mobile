@@ -599,7 +599,8 @@ The board, not the phone, uploads its own files (firmware
 decision record 0006 and the upload target section of `ble-sync-protocol.md`). An owner with object storage uses
 their own. An owner without it can ask Walkthru.Earth for a place on source.coop, and what is there is public under
 CC BY 4.0 (owner decision, 2026-12-28). The phone only sets
-the target, from the **Cloud upload** card of that device's settings, shown when page 8 answers.
+the target, from the **Cloud upload** card of that device's settings, shown when page 8 answers. The card leads to two pages,
+*Share with everybody* and the storage of the owner ([screens.md](screens.md#share-with-everybody)).
 It is off by default. `up.on=1` is sent only after a confirmation that lists what the board
 uploads (every row, the H3 res 8 cell, the Thing ID, the footer with the device ID, the
 sensor serial and the owner fields), says that files of a moving sensor hold a dated track of areas,
@@ -850,8 +851,12 @@ The server side is the desk of walkthru-earth/opensensor-registry, and the part 
 - **When it shows.** Page 1 says Fixed and has a cell, page 9 has `public_endpoint`, and the board has no target, or this phone has
   an unfinished try there. A store of the owner that lost its keys is still theirs, so it gets no button. The card asks
   `GET /v1/state` once when it opens for such a sensor, with nothing in the request, and only while "Show public sensors" is on.
-  While the desk is closed, or gives no answer, the card stays as it is, but for the store for tests it says so. Somebody who started goes on whatever the desk says
+  While the desk is closed, or gives no answer, the page *Share with everybody* says so and offers no button (`HostedPlaceState.shut`). Somebody who started goes on whatever the desk says
   about itself, so then it is not asked.
+- **The name first.** A sensor with no Organisation comes on no list, so the page asks for that name before it offers the page of the desk, and only
+  the name goes to the board then (`DeviceConfigController.savePublicName`). Somebody who is further on the way is not asked.
+- **Public or not yet.** The app says *Your sensor is public* only once this phone saw that a file or a good test went to that store (`StoreChoice.used`). The
+  link leads to the public list, which is made once a day, and shows only when page 11 says `collection` `ok` at the public network.
 - **The yes.** The desk gives the key only after a yes on its page, whose notice says what the question of the app says. So the
   key counts as the yes, for exactly the target that was just set. When the board reads back as another one, upload stays
   off and the normal question comes.

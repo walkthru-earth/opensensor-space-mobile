@@ -258,7 +258,7 @@ import space.opensensor.strings.resources.Res as SharedRes
 
 /** Said for as long as it may upload, since the sensor does not record which consent text the owner read. */
 @Composable
-private fun MovingNote(state: DeviceConfigUiState) {
+internal fun MovingNote(state: DeviceConfigUiState) {
     when {
         // The open form gives this reason itself.
         state.unplacedAtGateway -> if (state.upload.form == null) WarningNote(stringResource(refusalText(HostedRefusal.NO_RECEIVER)))
@@ -284,17 +284,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
     val tests = HostedPlace.of(stored) == HostedPlace.DEVELOPMENT
 
     BrandCard(modifier = modifier.testTag("upload-card")) {
-        val title = stringResource(SharedRes.string.upload_title)
-        CardHeader(
-            title,
-            info = InfoContent(title, stringResource(Res.string.upload_explain), stringResource(Res.string.upload_gap_effect), stringResource(Res.string.upload_key_advice), stringResource(Res.string.upload_keys_on_ble)),
-        )
-        if (!upload.shown && (state.place.step != null || state.trips.step != null)) {
-            // The link is gone in the middle of the way to a place, which goes on with the next one.
-            PlaceBlock(state, onAction)
-            TripsBlock(state, onAction)
-            return@BrandCard
-        }
+        UploadCardHeader()
         if (upload.supported != true) {
             WarningNote(stringResource(Res.string.upload_read_failed))
             MovingNote(state)
@@ -338,8 +328,8 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             StatLine(stringResource(Res.string.upload_field_prefix), drawnValue(stored?.prefix?.ifEmpty { NO_VALUE } ?: NO_VALUE))
             stored?.publicEndpoint?.ifEmpty { null }?.let { StatLine(stringResource(Res.string.upload_field_public_endpoint), drawnValue(it)) }
         }
-        // At each level. The form of a hosted place and the way to one say it themselves, and every other form does not.
-        val saidBelow = state.store == HostedPlace.DEVELOPMENT && (upload.form?.preset == UploadPreset.HOSTED || (upload.form == null && state.place.step != null))
+        // At each level. The form of a hosted place says it itself, and every other form does not.
+        val saidBelow = state.store == HostedPlace.DEVELOPMENT && upload.form?.preset == UploadPreset.HOSTED
         if (tests && !saidBelow) {
             StatLine(stringResource(Res.string.upload_store), stringResource(Res.string.upload_store_tests))
             WarningNote(stringResource(Res.string.upload_store_tests_note))
@@ -395,8 +385,6 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
         UploadTestPanel(upload, canStart, gateway, tests, onAction)
         UploadResultLine(upload)
 
-        PlaceBlock(state, onAction)
-        TripsBlock(state, onAction)
         val form = upload.form
         if (form == null) {
             Spacer(Modifier.height(12.dp))
@@ -433,7 +421,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
 
 /** "Last upload" with an age that keeps moving while the card is open. */
 @Composable
-private fun LastUploadLine(atEpochS: Long) {
+internal fun LastUploadLine(atEpochS: Long) {
     val ago = rememberAgoFormatter(seconds = false)
     val nowMs = rememberNowMillis(periodMs = AGE_TICK_MS)
     StatLine(stringResource(Res.string.upload_last_ok), ago(nowMs - atEpochS * 1000))
@@ -457,7 +445,7 @@ private fun SasExpiryNote(upload: DeviceUploadState) {
 private const val AGE_TICK_MS = 30_000L
 
 @Composable
-private fun UploadStatusLine(upload: DeviceUploadState) {
+internal fun UploadStatusLine(upload: DeviceUploadState) {
     val st = upload.status?.state
     val waits = upload.status?.takeIf { it.state == UploadState.IDLE }?.let { waitText(it) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -579,7 +567,7 @@ private fun TestOutcome(test: UploadTest, gateway: Boolean, tests: Boolean) {
 }
 
 @Composable
-private fun UploadResultLine(upload: DeviceUploadState) {
+internal fun UploadResultLine(upload: DeviceUploadState) {
     val result = upload.result ?: return
     val line = when (result) {
         DeviceUploadResult.SAVED -> stringResource(Res.string.upload_result_saved)
@@ -650,7 +638,7 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
 
     BrandCard(tone = CardTone.SOFT, contentPadding = PaddingValues(16.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PresetPicker(form.preset, UploadPreset.offered(upload.thing), state.hostedRefusal, enabled = editable) { onAction(DeviceConfigAction.UploadPresetChosen(it)) }
+            PresetPicker(form.preset, state.offeredPresets, state.hostedRefusal, enabled = editable) { onAction(DeviceConfigAction.UploadPresetChosen(it)) }
             val preset = form.preset
             val draft = form.draft
             if (preset == null || draft == null) {

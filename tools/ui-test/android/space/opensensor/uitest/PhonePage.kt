@@ -12,6 +12,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MonotonicFrameClock
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.node.RootForTest
@@ -79,10 +80,16 @@ class PhonePage(private val phone: Phone, content: @Composable () -> Unit) : Aut
 
     fun tagged(tag: String): SemanticsNode = nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
 
-    /** Lets [ms] pass frame by frame and lays the page out after each, as a phone does. Robolectric skips that for most frames. */
-    fun settle(ms: Long = 500) = repeat((ms / FRAME_MS).toInt().coerceAtLeast(1)) {
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(FRAME_MS))
-        root(decor)?.measureAndLayoutForTest()
+    /**
+     * Lets [ms] pass frame by frame and lays the page out after each, as a phone does. Robolectric skips that for most frames.
+     * A state that the test changed is told to the page first, which Compose does itself only for the first test class of a process.
+     */
+    fun settle(ms: Long = 500) {
+        Snapshot.sendApplyNotifications()
+        repeat((ms / FRAME_MS).toInt().coerceAtLeast(1)) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(FRAME_MS))
+            root(decor)?.measureAndLayoutForTest()
+        }
     }
 
     /** A finger down and up at [at], through the window as a person does it. */

@@ -181,6 +181,7 @@ class HostedPlaceControllerTest {
         c.goOnWithPlace()
         advanceTimeBy(60_000)
         assertNull(c.step)
+        assertEquals(DeskState.CLOSED, c.state.value.place.shut)
         assertEquals(emptyList(), desk.asked)
         assertEquals(emptyMap(), tries)
     }
@@ -269,6 +270,7 @@ class HostedPlaceControllerTest {
         c.showUpload(true)
         advanceTimeBy(60_000)
         assertEquals(emptyList(), desk.asked, "the requests to the internet are off")
+        assertFalse(c.state.value.place.allowed, "the page names the switch")
         allowed.value = true
         assertEquals(PlaceStep.OFFER, c.step)
         allowed.value = false
@@ -283,6 +285,7 @@ class HostedPlaceControllerTest {
             assertEquals(step, c.step, state)
             advanceTimeBy(600_000)
             assertEquals(1, desk.asked.size, "$state is asked once")
+            assertEquals(mapOf("closed" to DeskState.CLOSED, "other" to DeskState.UNKNOWN)[state], c.state.value.place.shut, "the page says why it offers nothing")
             desk.asked.clear()
         }
         desk.offline = true

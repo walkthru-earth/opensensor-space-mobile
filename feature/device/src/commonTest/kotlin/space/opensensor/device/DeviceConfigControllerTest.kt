@@ -1325,6 +1325,33 @@ class DeviceConfigControllerTest {
         assertEquals(2, source.siteReads)
     }
 
+    /** The page where people share asks for the name alone, so it sends no other draft, and keeps those for the Site card. */
+    @Test
+    fun thePublicNameIsSavedAlone() = runTest {
+        val source = FakeSource().apply { siteAnswer = roof }
+        val c = controller(source)
+        c.onAction(DeviceConfigAction.SiteValue(SiteField.TITLE, "x".repeat(200)))
+        c.onAction(DeviceConfigAction.SavePublicName)
+        assertEquals(emptyList(), source.sitePatches, "there is no name yet")
+        c.onAction(DeviceConfigAction.SiteValue(SiteField.PROVIDER, "Our street"))
+        source.siteAnswer = roof.copy(provider = "Our street")
+        c.onAction(DeviceConfigAction.SavePublicName)
+        assertEquals("owner.provider=Our street", source.sitePatches.single().encode().trim())
+        assertEquals("Our street", c.state.value.site.stored.provider)
+        assertEquals("x".repeat(200), c.state.value.site.draft.title, "the other draft stays")
+        assertEquals(DeviceSiteResult.SAVED, c.state.value.site.result)
+    }
+
+    /** The missing detail of a storage is on the settings page, so the page over it goes. */
+    @Test
+    fun theWayToADetailLeavesThePage() = runTest {
+        val c = controller(FakeSource().apply { siteAnswer = roof })
+        c.onAction(DeviceConfigAction.OpenUploadPage(UploadPage.STORAGE))
+        assertEquals(UploadPage.STORAGE, c.state.value.uploadPage)
+        c.onAction(DeviceConfigAction.FixCollection(CollectionGap.NO_HOST_URL))
+        assertEquals(null, c.state.value.uploadPage)
+    }
+
     @Test
     fun typingNeverWritesOnlySaveDoes() = runTest {
         val source = FakeSource().apply { siteAnswer = roof }

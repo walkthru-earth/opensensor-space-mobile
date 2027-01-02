@@ -25,10 +25,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import space.opensensor.data.history.Metrics
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
-/** The notice that an upload stopped opens Device settings at the card it talks about, once the sensor was read. */
+/** The notice that an upload stopped opens the page it talks about, once the sensor was read. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h640dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -39,12 +37,13 @@ class OpenAtUploadTest {
 
     private var state by mutableStateOf(DeviceConfigUiState())
     private val list = LazyListState()
+    private val opened = mutableListOf<DeviceConfigAction>()
     private val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
 
     /** A page like Device settings, two cards of its own and then one tall card for each section. */
     private fun show() {
         activity.get().showWithOwnFrames {
-            OpenAtUpload(state, list)
+            OpenAtUpload(state, list) { opened += it }
             LazyColumn(Modifier.fillMaxSize(), state = list) {
                 items(listOf("info", "autosync"), key = { it }) { Spacer(Modifier.height(400.dp)) }
                 items(state.sections, key = { if (it == DeviceSection.Upload) UPLOAD_CARD_KEY else it.toString() }) { Spacer(Modifier.height(400.dp)) }
@@ -62,20 +61,18 @@ class OpenAtUploadTest {
         settle()
     }
 
-    private val atUpload get() = list.layoutInfo.visibleItemsInfo.any { it.key == UPLOAD_CARD_KEY }
-
     private fun read() {
         state = state.copy(upload = DeviceUploadState(supported = true))
         settle()
     }
 
     @Test
-    fun thePageOpensAtTheCardOnceTheSensorWasRead() {
+    fun thePageOpensOnceTheSensorWasRead() {
         show()
-        assertFalse(atUpload)
-        assertEquals(0, list.firstVisibleItemIndex, "it stays at the top while the card is not there")
+        assertEquals(emptyList(), opened, "nothing opens before the sensor was read")
         read()
-        assertTrue(atUpload)
+        read()
+        assertEquals(listOf<DeviceConfigAction>(DeviceConfigAction.OpenUploadPage(UploadPage.SHARE)), opened, "once")
     }
 
     @Test
@@ -87,7 +84,7 @@ class OpenAtUploadTest {
         scope.cancel()
         settle()
         read()
-        assertFalse(atUpload)
+        assertEquals(emptyList(), opened)
     }
 
     private suspend fun awaitCancelledScroll(): Nothing = kotlinx.coroutines.awaitCancellation()

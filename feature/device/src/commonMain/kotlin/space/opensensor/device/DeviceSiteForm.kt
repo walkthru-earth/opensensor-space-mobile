@@ -98,13 +98,13 @@ internal fun SiteReadFailed(state: DeviceConfigUiState, onAction: (DeviceConfigA
 }
 
 @Composable
-private fun SiteTextField(field: SiteField, value: String, problem: SiteProblem?, enabled: Boolean, pointed: Boolean, onAction: (DeviceConfigAction) -> Unit) {
+internal fun SiteTextField(field: SiteField, value: String, problem: SiteProblem?, enabled: Boolean, pointed: Boolean, onAction: (DeviceConfigAction) -> Unit, label: StringResource = labelOf(field)) {
     val multiLine = field == SiteField.DESCRIPTION
     OutlinedTextField(
         value = value,
         // The board keeps one line. Enter in the description becomes a space instead of a refusal.
         onValueChange = { typed -> onAction(DeviceConfigAction.SiteValue(field, if (multiLine) typed.replace(LINE_BREAK, " ") else typed)) },
-        label = { Text(stringResource(labelOf(field))) },
+        label = { Text(stringResource(label)) },
         isError = problem != null,
         supportingText = problem?.let { p ->
             {
@@ -124,7 +124,7 @@ private fun SiteTextField(field: SiteField, value: String, problem: SiteProblem?
 
 private val LINE_BREAK = Regex("\r\n|[\r\n]")
 
-private fun labelOf(field: SiteField): StringResource = when (field) {
+internal fun labelOf(field: SiteField): StringResource = when (field) {
     SiteField.TITLE -> Res.string.site_name
     SiteField.PROVIDER -> Res.string.site_provider
     SiteField.URL -> Res.string.site_url

@@ -122,33 +122,24 @@ fun FollowPointer(state: DeviceConfigUiState, list: LazyListState, onAction: (De
 }
 
 /**
- * Opens a page at its Cloud upload card. The card is there once the sensor's settings were read, so this
- * waits for it, once, and gives up when the person scrolls first.
+ * Opens the page that the notice about a stopped upload is about, *Share with everybody* or the own storage. It waits until the
+ * sensor was read, goes there once, and gives up when the person scrolls first.
  */
 @Composable
-fun OpenAtUpload(state: DeviceConfigUiState, list: LazyListState) {
-    val sections by rememberUpdatedState(state.sections)
+fun OpenAtUpload(state: DeviceConfigUiState, list: LazyListState, onAction: (DeviceConfigAction) -> Unit) {
+    val latest by rememberUpdatedState(state)
+    val act by rememberUpdatedState(onAction)
     var done by rememberSaveable { mutableStateOf(false) }
     if (done) return
     LaunchedEffect(list) {
-        snapshotFlow {
-            val index = cardIndex(list.layoutInfo.totalItemsCount, sections, DeviceSection.Upload)
-            if (list.isScrollInProgress) SCROLLED else index
-        }.filterNotNull().first { index -> index == SCROLLED || list.opensAtUpload(index) }
+        val scrolled = snapshotFlow { list.isScrollInProgress to latest.upload.shown }.first { (scrolls, read) -> scrolls || read }.first
         done = true
+        if (!scrolled) act(DeviceConfigAction.OpenUploadPage(latest.pageOfUpload))
     }
 }
 
-private const val SCROLLED = -1
-
 /** The key of the Cloud upload card in the list of Device settings. */
 internal const val UPLOAD_CARD_KEY = "upload"
-
-/** Scrolls to [index] and says whether the card stands there. The list can still be one layout behind its sections. */
-private suspend fun LazyListState.opensAtUpload(index: Int): Boolean {
-    scrollToItem(index)
-    return layoutInfo.visibleItemsInfo.any { it.key == UPLOAD_CARD_KEY }
-}
 
 /** Takes the focus once when [pointed], which also scrolls the field into view, then drops the pointer. */
 @Composable

@@ -30,6 +30,7 @@ import space.opensensor.data.protocol.UploadState
 import space.opensensor.data.protocol.UploadStatus
 import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.designsystem.OpenSensorTheme
+import space.opensensor.model.ThingSite
 import java.io.File
 import java.time.Duration
 import kotlin.test.assertEquals
@@ -49,7 +50,7 @@ class PlaceBlockTest {
     private val actions = mutableListOf<DeviceConfigAction>()
 
     private fun state(step: PlaceStep?, upload: DeviceUploadState = DeviceUploadState(supported = true, stored = UploadTarget(on = false, complete = false, gen = 0, publicEndpoint = ""), status = UploadStatus()), transport: TransportKind = TransportKind.BLE) =
-        DeviceConfigUiState(DeviceConfigSnapshot(connection = ConnectionState.Ready(247), transport = transport), upload = upload, place = HostedPlaceState(step, "0c13"))
+        DeviceConfigUiState(DeviceConfigSnapshot(connection = ConnectionState.Ready(247), transport = transport), upload = upload, place = HostedPlaceState(step, "0c13"), site = DeviceSiteState(supported = true, stored = ThingSite(provider = "Our street")))
 
     /** The bar of a running step never ends, so without this each of its frames asks for the next at once. */
     @Before
@@ -63,10 +64,10 @@ class PlaceBlockTest {
 
     private fun List<SemanticsNode>.words() = flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
 
-    private fun <T> drawn(state: DeviceConfigUiState, picture: String? = null, use: (List<SemanticsNode>) -> T): T {
+    private fun <T> drawn(state: DeviceConfigUiState, picture: String? = null, details: Boolean = false, use: (List<SemanticsNode>) -> T): T {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val activity = controller.get()
-        activity.setContent { OpenSensorTheme { Column { CloudUploadCard(state, onAction = { actions += it }) } } }
+        activity.setContent { OpenSensorTheme { Column { if (details) CloudUploadCard(state, onAction = { actions += it }) else ShareCard(state, onAction = { actions += it }) } } }
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
         val view = activity.window.decorView
         System.getenv("PLACE_PICTURES")?.takeIf { picture != null }?.let { folder ->
@@ -178,13 +179,13 @@ class PlaceBlockTest {
         }
         val plain = with(System.currentTimeMillis() / 1000)
         assertFalse(plain.warnsOfRefused)
-        drawn(plain) { nodes ->
+        drawn(plain, details = true) { nodes ->
             val words = nodes.words()
             assertTrue(words.any { it.startsWith("Some files did not go up.") }, "$words")
             assertFalse(words.any { "37" in it } || "Got it" in words, "$words")
         }
         assertTrue(with(null).warnsOfRefused)
-        drawn(with(null)) { nodes -> assertTrue(nodes.words().any { it.startsWith("The storage did not accept 37 files") } && "Got it" in nodes.words()) }
+        drawn(with(null), details = true) { nodes -> assertTrue(nodes.words().any { it.startsWith("The storage did not accept 37 files") } && "Got it" in nodes.words()) }
     }
 
     /** A yes that ended is said as that and not as something that does not work. */

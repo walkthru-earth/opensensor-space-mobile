@@ -4,7 +4,6 @@ import android.os.Looper
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.platform.ComposeView
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,7 +19,7 @@ import space.opensensor.designsystem.OpenSensorTheme
 import java.time.Duration
 import kotlin.test.assertEquals
 
-/** The settings page says when the Cloud upload card is on the screen, and page 11 is followed only then. */
+/** A page behind the Cloud upload card says when it is on the screen, and page 11 is followed only then. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-rUS-w411dp-h2000dp-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -32,11 +31,12 @@ class FollowUploadTest {
         val state = DeviceConfigUiState(
             DeviceConfigSnapshot(connection = ConnectionState.Ready(247), info = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5")),
             upload = DeviceUploadState(supported = true),
+            uploadPage = UploadPage.SHARE,
         )
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         activity.get().setContent {
             OpenSensorTheme {
-                LazyColumn { deviceSettingsItems(state, LanAccess(granted = false, requestable = false), scan = null, canScan = false) { if (it is DeviceConfigAction.UploadShown) told += it.shown } }
+                UploadPageScreen(state, { if (it is DeviceConfigAction.UploadShown) told += it.shown }, onReconnect = {})
             }
         }
         fun settle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
