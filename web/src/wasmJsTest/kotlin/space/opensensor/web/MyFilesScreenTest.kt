@@ -83,7 +83,7 @@ class MyFilesScreenTest {
     /** Without a recording the page says how to get one. With the first one it is gone. */
     @Test
     fun anEmptyPageSaysHowTheFilesGetHere() = renderTests {
-        for (language in listOf("en" to listOf("My devices", "Save zip to…", "only be reached with the phone app"), "ar" to listOf("أجهزتي", "حفظ ملف zip في…", "إلا من تطبيق الهاتف"))) {
+        for (language in listOf("en" to listOf("My devices", "Save zip to…", "only be reached with the phone app"), "ar" to listOf("أجهزتي", "حفظ ملف zip في…", "من تطبيق الموبايل بس"))) {
             inLanguage(language.first) {
                 render {
                     var here by mutableStateOf<Here?>(null)

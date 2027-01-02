@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="history_title">السجل</string>
-    <string name="history_loading">جارٍ تحميل الأرشيف…</string>
+    <string name="history_loading">جاري تحميل الأرشيف…</string>
     <string name="history_from">السجل من</string>
     <string name="history_current">الحالي</string>
     <string name="history_earlier">سابق</string>
-    <string name="history_thing_chip">%1$s، المستشعر %2$s</string>
+    <string name="history_thing_chip">%1$s، الحساس %2$s</string>
     <string name="history_range_day">يوم</string>
     <string name="history_range_week">أسبوع</string>
     <string name="history_range_month">شهر</string>
@@ -13,53 +13,53 @@
     <string name="history_page_earlier">الأقدم</string>
     <string name="history_page_later">الأحدث</string>
     <!-- History, the button that jumps from a past span back to the one holding now. -->
-    <string name="history_today">اليوم</string>
-    <string name="history_untimed">القراءات بلا وقت بعد. اعرضها في الملفات.</string>
-    <string name="history_nothing_indexed">لم تُفهرس أي قراءات بعد.</string>
-    <string name="history_archive">على هذا الهاتف</string>
+    <string name="history_today">النهارده</string>
+    <string name="history_untimed">القراءات لسه من غير وقت. هي موجودة في الملفات.</string>
+    <string name="history_nothing_indexed">لسه مفيش قراءات متفهرسة.</string>
+    <string name="history_archive">على الموبايل ده</string>
     <string name="history_days">أيام فيها قراءات</string>
-    <string name="history_none_yet">لا شيء بعد</string>
+    <string name="history_none_yet">لسه مفيش</string>
     <string name="history_span_utc">أول وآخر يوم بتوقيت UTC</string>
     <string name="history_files_time">ملفات فيها وقت</string>
-    <string name="history_waiting_index">في انتظار الفهرسة</string>
-    <string name="history_index_failed">تعذّرت الفهرسة</string>
-    <string name="history_read_failed">تعذّرت القراءة</string>
-    <string name="history_estimated">ملفات بوقت تقديري</string>
+    <string name="history_waiting_index">مستنية الفهرسة</string>
+    <string name="history_index_failed">ما اتفهرستش</string>
+    <string name="history_read_failed">ما اتقرتش</string>
+    <string name="history_estimated">ملفات وقتها تقريبي</string>
     <plurals name="history_other_thing">
-        <item quantity="zero">%1$d نسخة تتبع مستشعرًا آخر</item>
-        <item quantity="one">نسخة واحدة (%1$d) تتبع مستشعرًا آخر</item>
-        <item quantity="two">نسختان (%1$d) تتبعان مستشعرًا آخر</item>
-        <item quantity="few">%1$d نسخ تتبع مستشعرًا آخر</item>
-        <item quantity="many">%1$d نسخة تتبع مستشعرًا آخر</item>
-        <item quantity="other">%1$d نسخة تتبع مستشعرًا آخر</item>
+        <item quantity="zero">%1$d نسخة بتاعة حساس تاني</item>
+        <item quantity="one">نسخة واحدة (%1$d) بتاعة حساس تاني</item>
+        <item quantity="two">نسختين (%1$d) بتوع حساس تاني</item>
+        <item quantity="few">%1$d نسخ بتوع حساس تاني</item>
+        <item quantity="many">%1$d نسخة بتوع حساس تاني</item>
+        <item quantity="other">%1$d نسخة بتوع حساس تاني</item>
     </plurals>
     <plurals name="history_too_large_days">
-        <item quantity="zero">%1$d يوم فيه قراءات أكثر مما يمكن معالجته. تبقى ملفاته في الملفات.</item>
-        <item quantity="one">يوم واحد (%1$d) فيه قراءات أكثر مما يمكن معالجته. تبقى ملفاته في الملفات.</item>
-        <item quantity="two">يومان (%1$d) فيهما قراءات أكثر مما يمكن معالجته. تبقى ملفاتهما في الملفات.</item>
-        <item quantity="few">%1$d أيام فيها قراءات أكثر مما يمكن معالجته. تبقى ملفاتها في الملفات.</item>
-        <item quantity="many">%1$d يومًا فيها قراءات أكثر مما يمكن معالجته. تبقى ملفاتها في الملفات.</item>
-        <item quantity="other">%1$d يوم فيها قراءات أكثر مما يمكن معالجته. تبقى ملفاتها في الملفات.</item>
+        <item quantity="zero">%1$d يوم فيه قراءات أكتر من اللازم للمعالجة. ملفاته بتفضل في الملفات.</item>
+        <item quantity="one">يوم واحد (%1$d) فيه قراءات أكتر من اللازم للمعالجة. ملفاته بتفضل في الملفات.</item>
+        <item quantity="two">يومين (%1$d) فيهم قراءات أكتر من اللازم للمعالجة. ملفاتهم بتفضل في الملفات.</item>
+        <item quantity="few">%1$d أيام فيهم قراءات أكتر من اللازم للمعالجة. ملفاتهم بتفضل في الملفات.</item>
+        <item quantity="many">%1$d يوم فيهم قراءات أكتر من اللازم للمعالجة. ملفاتهم بتفضل في الملفات.</item>
+        <item quantity="other">%1$d يوم فيهم قراءات أكتر من اللازم للمعالجة. ملفاتهم بتفضل في الملفات.</item>
     </plurals>
     <plurals name="history_other_format_files">
-        <item quantity="zero">%1$d ملف بتنسيق لا يقرؤه هذا التطبيق. يبقى في الملفات.</item>
-        <item quantity="one">ملف واحد (%1$d) بتنسيق لا يقرؤه هذا التطبيق. يبقى في الملفات.</item>
-        <item quantity="two">ملفان (%1$d) بتنسيق لا يقرؤه هذا التطبيق. يبقيان في الملفات.</item>
-        <item quantity="few">%1$d ملفات بتنسيق لا يقرؤه هذا التطبيق. تبقى في الملفات.</item>
-        <item quantity="many">%1$d ملفًا بتنسيق لا يقرؤه هذا التطبيق. تبقى في الملفات.</item>
-        <item quantity="other">%1$d ملف بتنسيق لا يقرؤه هذا التطبيق. تبقى في الملفات.</item>
+        <item quantity="zero">%1$d ملف بتنسيق التطبيق مش بيقراه. بيفضل في الملفات.</item>
+        <item quantity="one">ملف واحد (%1$d) بتنسيق التطبيق مش بيقراه. بيفضل في الملفات.</item>
+        <item quantity="two">ملفين (%1$d) بتنسيق التطبيق مش بيقراه. بيفضلوا في الملفات.</item>
+        <item quantity="few">%1$d ملفات بتنسيق التطبيق مش بيقراه. بيفضلوا في الملفات.</item>
+        <item quantity="many">%1$d ملف بتنسيق التطبيق مش بيقراه. بيفضلوا في الملفات.</item>
+        <item quantity="other">%1$d ملف بتنسيق التطبيق مش بيقراه. بيفضلوا في الملفات.</item>
     </plurals>
     <plurals name="history_untimed_files">
-        <item quantity="zero">%1$d ملف بلا وقت</item>
-        <item quantity="one">ملف واحد (%1$d) بلا وقت</item>
-        <item quantity="two">ملفان (%1$d) بلا وقت</item>
-        <item quantity="few">%1$d ملفات بلا وقت</item>
-        <item quantity="many">%1$d ملفًا بلا وقت</item>
-        <item quantity="other">%1$d ملف بلا وقت</item>
+        <item quantity="zero">%1$d ملف من غير وقت</item>
+        <item quantity="one">ملف واحد (%1$d) من غير وقت</item>
+        <item quantity="two">ملفين (%1$d) من غير وقت</item>
+        <item quantity="few">%1$d ملفات من غير وقت</item>
+        <item quantity="many">%1$d ملف من غير وقت</item>
+        <item quantity="other">%1$d ملف من غير وقت</item>
     </plurals>
-    <string name="history_never_connected">اتصل بهذا المستشعر مرة واحدة لترى سجله.</string>
-    <string name="history_loading_short">جارٍ التحميل…</string>
-    <string name="history_covered">%1$d % مغطّى</string>
+    <string name="history_never_connected">لازم الاتصال بالحساس ده مرة واحدة عشان سجله يظهر.</string>
+    <string name="history_loading_short">جاري التحميل…</string>
+    <string name="history_covered">%1$d % متغطّي</string>
     <string name="history_average">المتوسط</string>
     <string name="history_peak">أعلى قراءة</string>
     <string name="history_show_peak">عرض أعلى قراءة</string>
@@ -67,21 +67,21 @@
     <plurals name="history_readings">
         <item quantity="zero">%1$d قراءة</item>
         <item quantity="one">قراءة واحدة (%1$d)</item>
-        <item quantity="two">قراءتان (%1$d)</item>
+        <item quantity="two">قراءتين (%1$d)</item>
         <item quantity="few">%1$d قراءات</item>
         <item quantity="many">%1$d قراءة</item>
         <item quantity="other">%1$d قراءة</item>
     </plurals>
-    <string name="history_low_coverage">أقل من نصف هذه الفترة فيها قراءات.</string>
-    <string name="history_no_readings">لا توجد قراءات بوقت في هذه الفترة.</string>
-    <string name="history_averages_only">لا يستطيع هذا التطبيق عرض القراءات المفردة لهذا اليوم. تظهر متوسطاته في الأسبوع والشهر والسنة.</string>
+    <string name="history_low_coverage">أقل من نص الفترة دي فيه قراءات.</string>
+    <string name="history_no_readings">مفيش قراءات بوقت في الفترة دي.</string>
+    <string name="history_averages_only">التطبيق ده مش بيقدر يعرض قراءات اليوم ده واحدة واحدة. المتوسطات بتظهر في الأسبوع والشهر والسنة.</string>
     <string name="history_latest">أحدث القراءات من %1$s.</string>
-    <string name="history_tap_day">اضغط على يوم لفتحه.</string>
+    <string name="history_tap_day">الضغط على يوم بيفتحه.</string>
     <string name="history_week_of">أسبوع %1$s</string>
-    <string name="history_no_readings_short">لا قراءات</string>
-    <string name="history_no_value">غير متاح</string>
+    <string name="history_no_readings_short">مفيش قراءات</string>
+    <string name="history_no_value">مش متاح</string>
     <string name="history_peak_value">أعلى قراءة %1$s</string>
-    <string name="history_estimated_time">وقت تقديري</string>
+    <string name="history_estimated_time">وقت تقريبي</string>
     <string name="history_day_coverage">%1$d % من اليوم</string>
     <!-- Today, which is not over. -->
     <string name="history_day_coverage_so_far">%1$d % من اليوم لحد دلوقتي</string>
@@ -92,46 +92,46 @@
     <string name="history_dev_raw">صفوف خام كل 10 ث</string>
     <string name="history_dev_points">النقاط</string>
     <string name="history_dev_valid_rows">الصفوف الصالحة</string>
-    <string name="history_dev_thing">معرّف المستشعر</string>
-    <string name="chart_who_24h">إرشاد منظمة الصحة العالمية لمدة 24 ساعة</string>
+    <string name="history_dev_thing">معرّف الحساس</string>
+    <string name="chart_who_24h">الحد الإرشادي لمنظمة الصحة العالمية لـ 24 ساعة</string>
     <string name="chart_mean_hourly">الأعمدة متوسطات كل ساعة.</string>
     <string name="chart_mean_daily">الأعمدة متوسطات يومية.</string>
     <string name="chart_mean_weekly">الأعمدة متوسطات أسبوعية.</string>
-    <string name="chart_guideline_note">الخط المتقطع هو إرشاد منظمة الصحة العالمية لمدة 24 ساعة.</string>
-    <string name="info_history_body1">تستخدم المتوسطات فقط القراءات التي وسمها المستشعر بأنها صالحة، بعد الإحماء، وحديثة، وبلا خطأ.</string>
-    <string name="info_history_body2">التغطية هي نسبة الفترة التي فيها مثل هذه القراءات. ثلاث قراءات في ساعة تعني 1 بالمئة، وليست متوسطًا للساعة.</string>
-    <string name="info_history_body4">تبقى القراءات بمعرّف المستشعر السابق متاحة بعد إعادة ضبط الجهاز.</string>
-    <string name="info_history_body5">تتبع ألوان PM2.5 وPM10 إرشادات منظمة الصحة العالمية لجودة الهواء لعام 2021. الإرشاد وأهدافه المرحلية الأربعة متوسطات على مدى 24 ساعة.</string>
+    <string name="chart_guideline_note">الخط المتقطع هو الحد الإرشادي لمنظمة الصحة العالمية لـ 24 ساعة.</string>
+    <string name="info_history_body1">المتوسطات بتستخدم بس القراءات اللي الحساس علّمها إنها صالحة، بعد التسخين، وحديثة، ومن غير خطأ.</string>
+    <string name="info_history_body2">التغطية هي نسبة الفترة اللي فيها قراءات زي دي. 3 قراءات في ساعة يعني 1 في المية، مش متوسط للساعة.</string>
+    <string name="info_history_body4">القراءات اللي بمعرّف قديم للحساس بتفضل متاحة بعد إعادة ضبطه.</string>
+    <string name="info_history_body5">ألوان PM2.5 وPM10 ماشية على إرشادات منظمة الصحة العالمية لجودة الهواء لسنة 2021. الحد الإرشادي وأهدافه المرحلية الأربعة متوسطات على 24 ساعة.</string>
     <!-- Screen reader summaries of the History charts (BandColumnChart, DayRing, CalendarHeatmap). -->
     <string name="chart_bars_title">مخطط أعمدة لـ %1$s</string>
     <string name="chart_ring_title">%1$s على مدار اليوم</string>
     <string name="chart_calendar_title">تقويم %1$s اليومي</string>
     <!-- Highest bar, value, unit and time, spoken in a chart summary. -->
-    <string name="chart_highest_at">الأعلى %1$s %2$s في %3$s</string>
+    <string name="chart_highest_at">أعلى قراءة %1$s %2$s الساعة %3$s</string>
     <!-- Highest bar without a time, for the chart by file. -->
-    <string name="chart_highest">الأعلى %1$s %2$s</string>
+    <string name="chart_highest">أعلى قراءة %1$s %2$s</string>
     <!-- Day ring summary, the day's mean value and unit. -->
     <string name="chart_average_value">المتوسط %1$s %2$s</string>
     <!-- Calendar summary, days with readings out of days shown. -->
-    <string name="chart_days_with_readings">%1$d من %2$d يومًا فيها قراءات</string>
-    <string name="chart_guideline_24h">الحد الإرشادي لمدة 24 ساعة</string>
+    <string name="chart_days_with_readings">%1$d من %2$d يوم فيهم قراءات</string>
+    <string name="chart_guideline_24h">الحد الإرشادي لـ 24 ساعة</string>
     <string name="chart_guideline_short">24 ساعة</string>
-    <string name="chart_guideline_note_simple">الخط المتقطع هو الحد الصحي الإرشادي لمدة 24 ساعة.</string>
-    <string name="info_history_body5_simple">ألوان PM2.5 وPM10 هي حالات الهواء. اللون يعني الشيء نفسه في كل مكان وكل عرض.</string>
+    <string name="chart_guideline_note_simple">الخط المتقطع هو الحد الإرشادي الصحي لـ 24 ساعة.</string>
+    <string name="info_history_body5_simple">ألوان PM2.5 وPM10 هي حالات الهواء. اللون معناه واحد في كل مكان وكل عرض.</string>
     <string name="history_track">المسار</string>
     <string name="history_track_map">خريطة المسار</string>
     <string name="history_track_picked">المنطقة المختارة</string>
-    <string name="history_track_gps">GPS المستشعر</string>
-    <string name="history_track_phone">الهاتف</string>
-    <string name="history_track_no_fix">بلا موقع</string>
-    <string name="info_history_track1">كل منطقة خلية H3 ذكرتها قراءات المستشعر نفسها، من الملفات المحفوظة على هذا الهاتف. لا تُحفظ أي إحداثيات.</string>
-    <string name="info_history_track2">يبيّن اللون مصدر المنطقة كما يسمّيه دليل الألوان. الحدّ السميك هو أحدث منطقة.</string>
-    <string name="info_history_track3">«بلا موقع» تعني قراءات لم يكن لها موقع. لا يملأ المسار مكانها أبدًا.</string>
-    <string name="info_history_track4">يمتد الشريط من بداية الفترة على اليسار إلى نهايتها على اليمين. يظهر المسار في اليوم والأسبوع.</string>
+    <string name="history_track_gps">GPS بتاع الحساس</string>
+    <string name="history_track_phone">الموبايل</string>
+    <string name="history_track_no_fix">من غير موقع</string>
+    <string name="info_history_track1">كل منطقة هي خلية H3 مكتوبة في قراءات الحساس نفسها، من الملفات اللي على الموبايل ده. مفيش أي إحداثيات بتتحفظ.</string>
+    <string name="info_history_track2">اللون بيبيّن المنطقة جت منين، زي ما مكتوب في مفتاح الألوان. الحد التخين هو أحدث منطقة.</string>
+    <string name="info_history_track3">«من غير موقع» معناها قراءات ما كانش ليها موقع. المسار عمره ما بيكمّل مكانها.</string>
+    <string name="info_history_track4">الشريط بيبدأ من أول الفترة على الشمال لحد آخرها على اليمين. المسار بيظهر في اليوم والأسبوع.</string>
     <plurals name="history_track_areas">
         <item quantity="zero">%1$d منطقة</item>
         <item quantity="one">منطقة واحدة (%1$d)</item>
-        <item quantity="two">منطقتان (%1$d)</item>
+        <item quantity="two">منطقتين (%1$d)</item>
         <item quantity="few">%1$d مناطق</item>
         <item quantity="many">%1$d منطقة</item>
         <item quantity="other">%1$d منطقة</item>
@@ -141,16 +141,16 @@
     <string name="chart_scale_line">الخط المتقطع هو الحد الأعلى لدرجة %1$s.</string>
     <string name="chart_scale_limit_plain">الحد الأعلى</string>
     <string name="chart_scale_line_plain">الخط المتقطع هو الحد الأعلى للدرجة الأولى.</string>
-    <string name="chart_scale_guideline">القيمة الإرشادية</string>
-    <string name="chart_scale_guideline_line">الخط المتقطع هو القيمة الإرشادية.</string>
-    <string name="chart_scale_period">وُضع هذا المقياس لمتوسطات على مدى %1$s.</string>
+    <string name="chart_scale_guideline">الحد الإرشادي</string>
+    <string name="chart_scale_guideline_line">الخط المتقطع هو الحد الإرشادي.</string>
+    <string name="chart_scale_period">المقياس ده معمول لمتوسطات على %1$s.</string>
     <!-- The metrics on the scale, then the address it is published at. -->
-    <string name="info_history_scale_source">تتبع ألوان %1$s المقياس المنشور على %2$s.</string>
+    <string name="info_history_scale_source">ألوان %1$s ماشية على المقياس المنشور على %2$s.</string>
     <plurals name="period_minutes">
         <item quantity="zero">%1$d دقيقة</item>
         <item quantity="one">دقيقة</item>
         <item quantity="two">دقيقتين</item>
-        <item quantity="few">%1$d دقائق</item>
+        <item quantity="few">%1$d دقايق</item>
         <item quantity="many">%1$d دقيقة</item>
         <item quantity="other">%1$d دقيقة</item>
     </plurals>
@@ -167,7 +167,7 @@
         <item quantity="one">يوم</item>
         <item quantity="two">يومين</item>
         <item quantity="few">%1$d أيام</item>
-        <item quantity="many">%1$d يومًا</item>
+        <item quantity="many">%1$d يوم</item>
         <item quantity="other">%1$d يوم</item>
     </plurals>
     <plurals name="period_weeks">
@@ -175,22 +175,22 @@
         <item quantity="one">أسبوع</item>
         <item quantity="two">أسبوعين</item>
         <item quantity="few">%1$d أسابيع</item>
-        <item quantity="many">%1$d أسبوعًا</item>
+        <item quantity="many">%1$d أسبوع</item>
         <item quantity="other">%1$d أسبوع</item>
     </plurals>
     <plurals name="period_months">
         <item quantity="zero">%1$d شهر</item>
         <item quantity="one">شهر</item>
         <item quantity="two">شهرين</item>
-        <item quantity="few">%1$d أشهر</item>
-        <item quantity="many">%1$d شهرًا</item>
+        <item quantity="few">%1$d شهور</item>
+        <item quantity="many">%1$d شهر</item>
         <item quantity="other">%1$d شهر</item>
     </plurals>
     <plurals name="period_years">
         <item quantity="zero">%1$d سنة</item>
         <item quantity="one">سنة</item>
         <item quantity="two">سنتين</item>
-        <item quantity="few">%1$d سنوات</item>
+        <item quantity="few">%1$d سنين</item>
         <item quantity="many">%1$d سنة</item>
         <item quantity="other">%1$d سنة</item>
     </plurals>

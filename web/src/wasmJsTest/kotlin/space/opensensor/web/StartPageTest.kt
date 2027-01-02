@@ -49,7 +49,7 @@ class StartPageTest {
 
     @Test
     fun aLongDownloadSaysSoAndOffersToTryAgain() = runTest {
-        for ((language, words) in mapOf("en" to "Still loading. A slow connection can take a few minutes.", "ar-EG" to "ما زال التحميل جاريًا. قد يستغرق بضع دقائق مع اتصال بطيء.")) {
+        for ((language, words) in mapOf("en" to "Still loading. A slow connection can take a few minutes.", "ar-EG" to "التحميل لسه شغّال. ممكن ياخد كام دقيقة لو الإنترنت بطيء.")) {
             val page = start(language)
             page.passTime()
             assertEquals(words, page.text())
@@ -84,7 +84,7 @@ class StartPageTest {
                     page.passTime(1)
                     page.settled().await<JsAny?>()
                     assertEquals(1, page.open(file), "$status $file after $wait ms")
-                    assertEquals("جارٍ التحميل", page.text())
+                    assertEquals("جاري التحميل", page.text())
                 }
                 page.ready()
                 page.arrive()
@@ -269,7 +269,7 @@ class StartPageTest {
 
     @Test
     fun aFileThatASheetNeedsAndDoesNotGetIsSaid() = runTest {
-        for ((language, words) in mapOf("en" to "Some files did not load. Reload", "ar" to "لم يتم تحميل بعض الملفات. أعد التحميل")) {
+        for ((language, words) in mapOf("en" to "Some files did not load. Reload", "ar" to "فيه ملفات ما اتحمّلتش. إعادة التحميل")) {
             val page = start(language)
             page.arrive()
             page.ready()

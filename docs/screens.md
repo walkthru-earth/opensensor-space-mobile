@@ -256,6 +256,42 @@ its value, `StatLine` draws what it is given. `drawnValue` keeps a point, an add
 [cross-platform-guide.md](cross-platform-guide.md#languages-and-right-to-left). The Arabic copy is
 machine drafted and waits for a native speaker's review.
 
+### Arabic words
+
+Simple Egyptian in the whole app, the privacy texts and every yes included, which only the owner changes. One word for each
+thing. `ArabicWordsTest` in `:ui:strings` fails when a replaced word comes back in a catalogue, a permission reason of the iPhone
+or the page before the web app. `ui/strings/owner-arabic.txt` lists the few texts that keep one.
+
+| Thing | Arabic | Not |
+| --- | --- | --- |
+| Sensor | حساس، حساسات | مستشعر |
+| Phone | الموبايل | هاتف |
+| Sync, Sync by itself | مزامنة، المزامنة التلقائية | جمع، المزامنة الذكية |
+| Upload, Cloud upload | رفع، الرفع السحابي | الرفع إلى السحابة |
+| Public | عام، منشور لأي حد | |
+| Place, area, location | مكان، منطقة، الموقع | |
+| Trips | مشاوير | تنقلات |
+| Pairing | إقران، مقترن | الاقتران |
+| Code on the screen, PIN, password, token | كود، رمز PIN، كلمة المرور، رمز الوصول | باسورد |
+| Scan a barcode | قراءة الباركود | مسح الرمز الشريطي |
+| Delete, remove the sensor, forget storage | مسح، إزالة الحساس، نسيان التخزين | حذف |
+| Memory card | الكارت | البطاقة |
+| Firmware | برنامج الحساس | البرنامج الثابت |
+| Average, highest, lowest | المتوسط، أعلى قراءة، أقل | أدنى |
+| Health guideline | الحد الإرشادي | الإرشاد |
+| On, off, stopped | شغّال، مقفول، واقف | مفعّل، متوقف |
+| Turn on, turn off, close, stop | تشغيل، قفل، قفل، إيقاف | تفعيل، إغلاق |
+| Try again | محاولة تانية, in a sentence ممكن المحاولة تاني | حاول مجددًا |
+| Could not | the thing and ما, as in الإعدادات ما اتحفظتش | تعذّر |
+| By way of | عن طريق | عبر |
+
+- A button is a noun (حفظ، مسح، فتح الصفحة), so it speaks to nobody as a man or a woman. A sentence speaks about the thing, or says
+  لازم or ممكن with a noun. Only a step that gets stiff that way takes a short order (اضغط، شغّل).
+- What goes on right now is جاري and a noun. A count has all six forms, without حساسان or حساسًا.
+- A label inside a sentence stands in « » and says the words of that label.
+- Names of phone settings are written as the phone writes them, الأجهزة المجاورة and البلوتوث on Android. The iPhone writes
+  Bluetooth, so a path through its settings does too.
+
 ## Permission timing
 
 There is no permission wall. The app opens on My devices or on Discover without a question and asks only from

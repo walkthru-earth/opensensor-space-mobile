@@ -4,9 +4,9 @@
   native review.
 -->
 <resources>
-    <string name="web_files_empty_body">افتح الملفات المصدّرة من تطبيق الهاتف. تبقى في هذا المتصفح.</string>
-    <string name="web_file_kept">تمت الإضافة والتحقق</string>
-    <string name="web_fm_failed_missing">هذا الملف غير موجود في هذا المتصفح.</string>
-    <string name="web_fm_failed_unreadable">تعذّرت قراءة هذا الملف من تخزين المتصفح.</string>
-    <string name="web_fm_failed_archive_safe">النسخة في هذا المتصفح لم تُمس. قارئ التطبيق وحده لم يستطع فك ترميزها.</string>
+    <string name="web_files_empty_body">افتح الملفات اللي اتصدّرت من تطبيق الموبايل. بتفضل في المتصفح ده.</string>
+    <string name="web_file_kept">اتضاف واتفحص</string>
+    <string name="web_fm_failed_missing">الملف ده مش في المتصفح ده.</string>
+    <string name="web_fm_failed_unreadable">الملف ده ما اتقراش من تخزين المتصفح.</string>
+    <string name="web_fm_failed_archive_safe">النسخة اللي في المتصفح ده زي ما هي. قارئ التطبيق بس هو اللي ما عرفش يفك ترميزها.</string>
 </resources>

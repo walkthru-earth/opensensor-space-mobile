@@ -170,7 +170,7 @@ What is different.
   trips. Ask by email if you do not want that. The list of hosted sensors, by Thing ID, is public on GitHub in both
   cases. Do not write an email address, a street address or a key in the form.
 - **Getting a place in the app.** For a sensor set to Fixed you can get a place without the form. When you
-  open the Cloud upload card, the app asks our service at place.opensensor.space, or for the place for tests
+  open a page of the Cloud upload card, the app asks our service at place.opensensor.space, or for the place for tests
   at place-dev.opensensor.space, whether new sensors can come in, and sends nothing about you or the sensor.
   While the card stays open, the app asks our server once more, when the page can be opened again, if it gives
   places. This request has no ID and no number in it. When you tap the button, a page of ours opens in your
@@ -245,7 +245,7 @@ How to stop and how to remove files.
 
 ## Retention and deletion
 
-Forget removes a sensor's saved record, Wi-Fi token, Auto-sync setting and map pin from the app, and what the app
+Forget removes a sensor's saved record, Wi-Fi token, Sync by itself setting and map pin from the app, and what the app
 remembers of our two places for it.
 Readings already collected stay on your phone until you clear the app's storage or uninstall the app.
 Settings can also remove old format files and clear the History and map caches. There is no account to

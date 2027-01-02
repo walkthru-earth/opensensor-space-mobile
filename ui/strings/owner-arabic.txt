@@ -1,0 +1,6 @@
+# Arabic texts with a replaced word that stay as they are, because only the owner changes a yes, a privacy text or a licence text.
+# ArabicWordsTest leaves them out, and fails when one of them no longer needs to be here.
+map_info_geonames
+map_info_naturalearth
+place_needs_pairing
+trips_held

@@ -32,7 +32,7 @@ import kotlin.test.assertEquals
 @Config(sdk = [36], qualifiers = "ar-w411dp-h2000dp-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ArabicTitleAndroidTest {
-    private val words = listOf("أجهزتي", "الإعدادات", "السجل", "غير متاح")
+    private val words = listOf("أجهزتي", "الإعدادات", "السجل", "مش متاح")
 
     private fun Typography.styles(): Map<String, TextStyle> = mapOf(
         "displayLarge" to displayLarge, "displayMedium" to displayMedium, "displaySmall" to displaySmall,

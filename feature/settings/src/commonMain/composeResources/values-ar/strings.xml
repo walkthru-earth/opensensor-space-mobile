@@ -6,23 +6,23 @@
 -->
 <resources>
     <string name="settings_title">الإعدادات</string>
-    <string name="info_settings_body1">مستوى التفاصيل يغيّر ما تراه فقط. كل المستويات تقرأ البيانات نفسها، ولا يُخفى شيء من الأرشيف أو التصدير.</string>
+    <string name="info_settings_body1">مستوى التفاصيل بيغيّر اللي بيظهر بس. كل المستويات بتقرا نفس البيانات، ومفيش حاجة بتستخبى من الأرشيف أو التصدير.</string>
     <string name="info_settings_body2">المزامنة عمرها ما بتكتب فوق الملفات الأصلية. إكمال الصفوف المؤقتة بيفضل خطوة لوحدها ومحتاجة تأكيد.</string>
 
     <string name="settings_detail_level">مستوى التفاصيل</string>
     <string name="level_simple">بسيط</string>
     <string name="level_detailed">مفصّل</string>
     <string name="level_developer">للمطوّرين</string>
-    <string name="settings_level_simple">القراءة واليوم والمزامنة.</string>
-    <string name="settings_level_detailed">يضيف كل القياسات وتفاصيل الملفات.</string>
-    <string name="settings_level_developer">يضيف المعرّفات وشاشة تصحيح الأخطاء.</string>
+    <string name="settings_level_simple">القراءة وملخص اليوم والمزامنة.</string>
+    <string name="settings_level_detailed">بيضيف كل القياسات وتفاصيل الملفات.</string>
+    <string name="settings_level_developer">بيضيف المعرّفات وصفحة تصحيح الأخطاء.</string>
 
 
     <string name="settings_units">الوحدات</string>
     <string name="units_auto">تلقائي</string>
     <string name="units_metric">مترية</string>
     <string name="units_imperial">إمبراطورية</string>
-    <string name="settings_units_auto">يتبع منطقة هاتفك، حاليًا %1$s</string>
+    <string name="settings_units_auto">ماشية على منطقة موبايلك، دلوقتي %1$s</string>
 
     <string name="settings_theme">المظهر</string>
     <string name="theme_system">النظام</string>
@@ -30,100 +30,100 @@
     <string name="theme_dark">داكن</string>
 
     <string name="settings_language">اللغة</string>
-    <string name="settings_language_system">يفتح تطبيق الإعدادات. يُعاد تشغيل هذا التطبيق لتطبيق اللغة.</string>
+    <string name="settings_language_system">بيفتح تطبيق الإعدادات. التطبيق ده بيتقفل ويفتح تاني عشان اللغة تتغير.</string>
 
-    <string name="settings_public_sensors">عرض المستشعرات العامة</string>
-    <string name="settings_public_sensors_body">عند الإيقاف، لا تستخدم الخريطة الإنترنت ولا تعرض مستشعرات عامة، ولا يطلب التطبيق مكانًا لمستشعر.</string>
+    <string name="settings_public_sensors">عرض الحساسات العامة</string>
+    <string name="settings_public_sensors_body">لما يكون مقفول، الخريطة مش بتستخدم الإنترنت ومش بتعرض حساسات عامة، والتطبيق مش بيطلب مكان لأي حساس.</string>
 
     <string name="settings_storage">التخزين</string>
-    <string name="storage_sensor_files">ملفات المستشعر</string>
-    <string name="storage_history_cache">ذاكرة السجل المؤقتة</string>
-    <string name="storage_map_cache">ذاكرة الخريطة المؤقتة</string>
+    <string name="storage_sensor_files">ملفات الحساس</string>
+    <string name="storage_history_cache">نسخة السجل المؤقتة</string>
+    <string name="storage_map_cache">نسخة الخريطة المؤقتة</string>
     <string name="storage_temporary">ملفات مؤقتة</string>
-    <string name="storage_megabytes">%1$s ميغابايت</string>
+    <string name="storage_megabytes">%1$s ميجابايت</string>
     <string name="storage_clear">مسح</string>
     <string name="storage_clear_named">مسح %1$s</string>
-    <string name="storage_not_cleared">لم يُمسح. تحقق من المساحة الفارغة على هذا الهاتف وحاول مرة أخرى.</string>
-    <string name="settings_storage_body">تُبنى الذاكرة المؤقتة من جديد تلقائيًا عند الحاجة. تبقى ملفات المستشعر ما لم تحذف الملفات ذات التنسيق القديم.</string>
+    <string name="storage_not_cleared">ما اتمسحش. لازم التأكد من المساحة الفاضية على الموبايل ده، وبعدين محاولة تانية.</string>
+    <string name="settings_storage_body">النسخ المؤقتة بتتعمل تاني لوحدها عند الحاجة. ملفات الحساس بتفضل، إلا لو اتمسحت الملفات اللي بالتنسيق القديم.</string>
     <string name="storage_old_files">ملفات بالتنسيق القديم</string>
     <string name="storage_old_files_find">بحث</string>
-    <string name="storage_old_files_find_named">البحث عن الملفات ذات التنسيق القديم</string>
-    <string name="storage_old_files_finding">جارٍ فحص الملفات</string>
-    <string name="storage_old_files_none">لا توجد ملفات</string>
+    <string name="storage_old_files_find_named">البحث عن الملفات اللي بالتنسيق القديم</string>
+    <string name="storage_old_files_finding">جاري فحص الملفات</string>
+    <string name="storage_old_files_none">مفيش ملفات</string>
     <plurals name="storage_old_files_count">
-        <item quantity="zero">لا ملفات</item>
+        <item quantity="zero">مفيش ملفات</item>
         <item quantity="one">ملف واحد</item>
-        <item quantity="two">ملفان</item>
+        <item quantity="two">ملفين</item>
         <item quantity="few">%1$d ملفات</item>
-        <item quantity="many">%1$d ملفًا</item>
+        <item quantity="many">%1$d ملف</item>
         <item quantity="other">%1$d ملف</item>
     </plurals>
-    <string name="storage_old_files_summary">%1$s، %2$s ميغابايت</string>
-    <string name="storage_old_files_remove">حذف</string>
-    <string name="storage_old_files_remove_named">حذف الملفات ذات التنسيق القديم</string>
-    <string name="storage_old_files_confirm_title">حذف الملفات ذات التنسيق القديم؟</string>
-    <string name="storage_old_files_confirm_body">تُحذف %1$s و%2$s ميغابايت من هذا الهاتف. لا يتغير المستشعر.</string>
-    <string name="storage_old_files_removed">تم حذف %1$s، %2$s ميغابايت</string>
-    <string name="storage_old_files_failed">تعذر فحص الملفات</string>
-    <string name="storage_old_files_remove_failed">تعذر حذف الملفات</string>
-    <string name="storage_old_files_unreadable">تعذرت قراءة %1$s</string>
-    <string name="storage_old_files_removed_none">لم يُحذف أي ملف</string>
-    <string name="storage_old_files_not_removed">تعذر حذف %1$s</string>
-    <string name="storage_old_files_kept">بقي %1$s</string>
+    <string name="storage_old_files_summary">%1$s، %2$s ميجابايت</string>
+    <string name="storage_old_files_remove">مسح</string>
+    <string name="storage_old_files_remove_named">مسح الملفات اللي بالتنسيق القديم</string>
+    <string name="storage_old_files_confirm_title">مسح الملفات اللي بالتنسيق القديم؟</string>
+    <string name="storage_old_files_confirm_body">%1$s و%2$s ميجابايت هيتمسحوا من الموبايل ده. الحساس مش بيتغير.</string>
+    <string name="storage_old_files_removed">اتمسح %1$s، %2$s ميجابايت</string>
+    <string name="storage_old_files_failed">الملفات ما اتفحصتش</string>
+    <string name="storage_old_files_remove_failed">الملفات ما اتمسحتش</string>
+    <string name="storage_old_files_unreadable">%1$s ما اتقراش</string>
+    <string name="storage_old_files_removed_none">مفيش ملفات اتمسحت</string>
+    <string name="storage_old_files_not_removed">%1$s ما اتمسحش</string>
+    <string name="storage_old_files_kept">فضل %1$s</string>
     <plurals name="storage_old_files_may_return">
-        <item quantity="zero">لم يُحذف أي ملف</item>
-        <item quantity="one">تم حذف ملف واحد، لكن المزامنة قد تنزّل هذا الملف مرة أخرى</item>
-        <item quantity="two">تم حذف ملفين، لكن المزامنة قد تنزّل هذين الملفين مرة أخرى</item>
-        <item quantity="few">تم حذف %1$d ملفات، لكن المزامنة قد تنزّل هذه الملفات مرة أخرى</item>
-        <item quantity="many">تم حذف %1$d ملفًا، لكن المزامنة قد تنزّل هذه الملفات مرة أخرى</item>
-        <item quantity="other">تم حذف %1$d ملف، لكن المزامنة قد تنزّل هذه الملفات مرة أخرى</item>
+        <item quantity="zero">مفيش ملفات اتمسحت</item>
+        <item quantity="one">ملف واحد اتمسح، بس المزامنة ممكن تنزّله تاني</item>
+        <item quantity="two">ملفين اتمسحوا، بس المزامنة ممكن تنزّلهم تاني</item>
+        <item quantity="few">%1$d ملفات اتمسحت، بس المزامنة ممكن تنزّلها تاني</item>
+        <item quantity="many">%1$d ملف اتمسحوا، بس المزامنة ممكن تنزّلهم تاني</item>
+        <item quantity="other">%1$d ملف اتمسحوا، بس المزامنة ممكن تنزّلهم تاني</item>
     </plurals>
-    <string name="storage_old_files_history_later">يتحدث السجل لاحقًا</string>
+    <string name="storage_old_files_history_later">السجل بيتحدّث بعدين</string>
     <string name="storage_old_files_all_dates">كل التواريخ</string>
     <string name="storage_old_files_pick_dates">اختيار التواريخ</string>
     <string name="storage_date_start">تاريخ البداية</string>
     <string name="storage_date_end">تاريخ النهاية</string>
-    <string name="storage_date_wrong">اكتب التاريخ بالصيغة %1$s</string>
-    <string name="storage_date_not_allowed">هذا التاريخ خارج نطاق الملفات المحفوظة</string>
+    <string name="storage_date_wrong">لازم كتابة التاريخ بالشكل %1$s</string>
+    <string name="storage_date_not_allowed">التاريخ ده بره الملفات المحفوظة</string>
     <string name="storage_date_order">تاريخ النهاية قبل تاريخ البداية</string>
     <string name="storage_date_calendar">عرض التقويم</string>
-    <string name="storage_removed_files">ملفات محذوفة</string>
-    <string name="storage_removed_files_again">التنزيل مرة أخرى</string>
-    <string name="storage_removed_files_confirm_title">تنزيل الملفات المحذوفة مرة أخرى؟</string>
-    <string name="storage_removed_files_confirm_body">تنزّل المزامنة التالية %1$s مرة أخرى إذا كانت لا تزال على المستشعر.</string>
+    <string name="storage_removed_files">ملفات ممسوحة</string>
+    <string name="storage_removed_files_again">التنزيل تاني</string>
+    <string name="storage_removed_files_confirm_title">تنزيل الملفات الممسوحة تاني؟</string>
+    <string name="storage_removed_files_confirm_body">المزامنة الجاية بتنزّل %1$s تاني لو لسه موجودة على حساس.</string>
     <string name="storage_apply">تطبيق</string>
     <string name="storage_cancel">إلغاء</string>
-    <string name="storage_old_files_info1">ملفات حفظها إصدار أقدم من برنامج المستشعر. حذفها يوفر مساحة على هذا الهاتف فقط.</string>
-    <string name="storage_old_files_info2">لا يُرسل شيء إلى المستشعر. تتخطى المزامنة الملفات المحذوفة حتى تختار التنزيل مرة أخرى.</string>
-    <string name="storage_old_files_info3">التواريخ بتوقيت UTC. تُضمَّن الملفات بلا تاريخ فقط عند اختيار كل التواريخ.</string>
+    <string name="storage_old_files_info1">ملفات حفظها إصدار قديم من برنامج الحساس. مسحها بيفضّي مساحة على الموبايل ده بس.</string>
+    <string name="storage_old_files_info2">مفيش حاجة بتتبعت للحساس. المزامنة بتفوّت الملفات الممسوحة لحد اختيار «التنزيل تاني».</string>
+    <string name="storage_old_files_info3">التواريخ بتوقيت UTC. الملفات اللي من غير تاريخ بتدخل بس مع كل التواريخ.</string>
 
     <string name="settings_about_body">opensensor.space %1$s</string>
     <!-- Opens the published policy, or the bundled draft while no address is configured. -->
     <string name="settings_privacy_policy">سياسة الخصوصية</string>
-    <string name="settings_privacy_draft">مسودة لم تُنشر بعد. لا تظهر التفاصيل التي لم تُحدّد بعد. اضغط على عنوان لقراءته. النص باللغة الإنجليزية.</string>
-    <string name="settings_privacy_intro">اضغط على عنوان لقراءته. النص باللغة الإنجليزية.</string>
-    <string name="settings_privacy_copy">لم تُفتح صفحة الويب، لذا هذه هي النسخة الموجودة في التطبيق. اضغط على عنوان لقراءته. النص باللغة الإنجليزية.</string>
-    <string name="settings_fonts">خطا Quicksand وCairo بموجب رخصة SIL Open Font License 1.1. شعار الطاووس من opensensor.space.</string>
+    <string name="settings_privacy_draft">مسودة لسه ما اتنشرتش. التفاصيل اللي لسه ما اتحددتش مش موجودة فيها. اضغط على عنوان عشان تقراه. النص بالإنجليزي.</string>
+    <string name="settings_privacy_intro">اضغط على عنوان عشان تقراه. النص بالإنجليزي.</string>
+    <string name="settings_privacy_copy">صفحة الويب ما فتحتش، فدي النسخة اللي جوه التطبيق. اضغط على عنوان عشان تقراه. النص بالإنجليزي.</string>
+    <string name="settings_fonts">خطوط Quicksand وCairo برخصة SIL Open Font License 1.1. الطاووس من opensensor.space.</string>
     <!-- Under Privacy policy or Third-party notices when its text could not be read. -->
-    <string name="settings_text_failed">تعذّر فتح النص</string>
+    <string name="settings_text_failed">النص ما فتحش</string>
     <!-- Opens the sheet of NOTICE and the licence texts the app ships, files/notices. -->
     <string name="settings_notices">إشعارات الأطراف الثالثة</string>
-    <string name="settings_notices_body">الرخص والإشعارات المذكورة أدناه، للمكتبات والخطوط وبيانات الخرائط التي بُني بها هذا التطبيق. اضغط على عنوان لقراءته. النصوص باللغة الإنجليزية.</string>
+    <string name="settings_notices_body">الرخص والإشعارات اللي تحت، للمكتبات والخطوط وبيانات الخرايط اللي التطبيق ده معمول بيها. اضغط على عنوان عشان تقراه. النصوص بالإنجليزي.</string>
     <string name="settings_notices_font">خط %1$s، رخصة SIL للخطوط المفتوحة 1.1</string>
-    <string name="settings_notices_libraries">المكتبات في هذا التطبيق</string>
+    <string name="settings_notices_libraries">المكتبات اللي في التطبيق ده</string>
 
     <string name="settings_group_display">العرض</string>
     <string name="settings_group_data">البيانات</string>
     <string name="settings_group_permissions">الأذونات</string>
-    <string name="settings_group_about">حول التطبيق والمساعدة</string>
+    <string name="settings_group_about">عن التطبيق والمساعدة</string>
     <string name="permission_notifications">الإشعارات</string>
     <string name="permission_local_network">الشبكة المحلية</string>
-    <string name="permission_not_asked">لم يُطلب بعد</string>
+    <string name="permission_not_asked">لسه ما اتطلبش</string>
     <string name="permission_restricted">مقيّد</string>
-    <string name="permission_unknown">غير معروف</string>
+    <string name="permission_unknown">مش معروف</string>
     <string name="permission_allowed">مسموح</string>
-    <string name="permission_not_allowed">غير مسموح</string>
+    <string name="permission_not_allowed">مش مسموح</string>
     <string name="settings_help">المساعدة والملاحظات</string>
-    <string name="settings_help_body">يفتح تطبيق البريد لديك مع إصدار التطبيق وإصدار النظام وطراز الهاتف.</string>
-    <string name="settings_help_no_mail">لم يُفتح أي تطبيق بريد. راسلنا على %1$s</string>
+    <string name="settings_help_body">بيفتح تطبيق البريد ومعاه إصدار التطبيق وإصدار النظام وموديل الموبايل.</string>
+    <string name="settings_help_no_mail">مفيش تطبيق بريد فتح. ممكن الكتابة على %1$s</string>
 </resources>

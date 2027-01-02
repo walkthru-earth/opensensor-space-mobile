@@ -101,7 +101,6 @@ import space.opensensor.devices.resources.scan_tag_on_lan
 import space.opensensor.devices.resources.scan_tag_on_lan_no_token
 import space.opensensor.devices.resources.scan_tag_paired
 import space.opensensor.devices.resources.scan_tag_set_up
-import space.opensensor.devices.resources.scan_unnamed
 import space.opensensor.family.air.WhoStep
 import space.opensensor.family.air.citesWho
 import space.opensensor.family.air.hasMoods
@@ -115,6 +114,7 @@ import space.opensensor.strings.resources.conn_failed
 import space.opensensor.strings.resources.conn_link_lost
 import space.opensensor.strings.resources.conn_pairing
 import space.opensensor.strings.resources.conn_ready
+import space.opensensor.strings.resources.device_unnamed
 import space.opensensor.strings.resources.finish_setup
 import space.opensensor.strings.resources.scan_files
 import space.opensensor.strings.resources.sync_listing
@@ -128,7 +128,7 @@ import space.opensensor.strings.resources.Res as SharedRes
 @Composable
 private fun SensorNames(nickname: String?, own: String?, style: TextStyle) {
     Column {
-        Text(nickname ?: own ?: stringResource(Res.string.scan_unnamed), style = style)
+        Text(nickname ?: own ?: stringResource(SharedRes.string.device_unnamed), style = style)
         if (nickname != null && own != null && own != nickname) Text(own, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

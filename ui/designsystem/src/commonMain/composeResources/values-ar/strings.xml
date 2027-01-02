@@ -4,24 +4,24 @@
     <!-- InfoButton content description, the argument is the topic. -->
     <string name="info_more">المزيد عن %1$s</string>
     <!-- Visible close button inside InfoSheet. -->
-    <string name="info_close">إغلاق</string>
+    <string name="info_close">قفل</string>
     <!-- SignalBars content description, the argument is 1 to 4. -->
     <string name="signal_bars">الإشارة %1$d من 4</string>
     <string name="mood_fresh">هواء نقي</string>
     <string name="mood_fair">مقبول</string>
-    <string name="mood_hazy">يميل إلى الضبابية</string>
+    <string name="mood_hazy">بدأ يبقى ضبابي</string>
     <string name="mood_poor">سيئ</string>
     <string name="mood_smoky">دخاني</string>
     <string name="mood_thick">دخان كثيف</string>
-    <string name="mood_none">لا توجد قراءة</string>
-    <string name="mood_fresh_line">هواء نظيف. وقت جيد للخروج.</string>
+    <string name="mood_none">مفيش قراءة</string>
+    <string name="mood_fresh_line">هوا نضيف. وقت حلو للخروج.</string>
     <string name="mood_fair_line">مناسب لمعظم الناس.</string>
-    <string name="mood_hazy_line">قد يلاحظه الأشخاص الحساسون.</string>
-    <string name="mood_poor_line">خفف المجهود الطويل في الخارج.</string>
-    <string name="mood_smoky_line">ابقَ في الداخل إن استطعت. فلتر الهواء يساعد.</string>
-    <string name="mood_thick_line">ابقَ في الداخل والنوافذ مغلقة.</string>
-    <string name="mood_none_line">لا توجد قراءة هنا بعد.</string>
-    <string name="value_not_available">غير متاح</string>
+    <string name="mood_hazy_line">ممكن الناس الحساسة تحس بيه.</string>
+    <string name="mood_poor_line">الأحسن تخفيف المجهود الطويل بره.</string>
+    <string name="mood_smoky_line">الأحسن البقاء جوه لو ممكن. فلتر الهوا بيساعد.</string>
+    <string name="mood_thick_line">الأحسن البقاء جوه والشبابيك مقفولة.</string>
+    <string name="mood_none_line">لسه مفيش قراءة هنا.</string>
+    <string name="value_not_available">مش متاح</string>
     <string name="mood_strip_selected">تم اختيار %1$s</string>
     <!-- The list comma, spoken lists join with it and one space. -->
     <string name="list_separator">،</string>
@@ -29,42 +29,42 @@
     <string name="range_from_to">%1$s إلى %2$s</string>
     <string name="pm25_corrected">PM2.5 مصحح</string>
     <string name="pm25_raw">PM2.5 خام</string>
-    <string name="pm25_correction_info">القيمة المصححة تستخدم تصحيح الرطوبة من وكالة حماية البيئة الأمريكية لهذا المستشعر. القيمة الخام هي قيمة المستشعر كما حُفظت، وتظهر عند غياب قراءة الرطوبة، ودائما في مستوى مفصّل. البيانات المحفوظة لا تتغير أبدا.</string>
+    <string name="pm25_correction_info">القيمة المصححة بتستخدم تصحيح الرطوبة بتاع وكالة حماية البيئة الأمريكية للحساس ده. القيمة الخام هي قراءة الحساس زي ما اتحفظت. بتظهر لما مفيش قراءة رطوبة، ودايمًا في مستوى مفصّل. البيانات المحفوظة عمرها ما بتتغير.</string>
     <!-- Quality checks of stored and live readings (#91), at the Detailed and Developer levels. -->
-    <string name="qc_flagged">مُعلَّمة كقراءة مشكوك فيها</string>
+    <string name="qc_flagged">متعلّمة كقراءة مشكوك فيها</string>
     <plurals name="qc_flagged_readings">
-        <item quantity="zero">%1$d قراءة معلَّمة</item>
-        <item quantity="one">%1$d قراءة معلَّمة</item>
-        <item quantity="two">%1$d قراءتان معلَّمتان</item>
-        <item quantity="few">%1$d قراءات معلَّمة</item>
-        <item quantity="many">%1$d قراءة معلَّمة</item>
-        <item quantity="other">%1$d قراءة معلَّمة</item>
+        <item quantity="zero">%1$d قراءة متعلّمة</item>
+        <item quantity="one">%1$d قراءة متعلّمة</item>
+        <item quantity="two">%1$d قراءتين متعلّمين</item>
+        <item quantity="few">%1$d قراءات متعلّمة</item>
+        <item quantity="many">%1$d قراءة متعلّمة</item>
+        <item quantity="other">%1$d قراءة متعلّمة</item>
     </plurals>
-    <string name="qc_pm25_above_pm10">PM2.5 أعلى من PM10، وهذا غير ممكن.</string>
+    <string name="qc_pm25_above_pm10">PM2.5 أعلى من PM10، وده مستحيل.</string>
     <!-- The argument is QcRules.FLATLINE_ROWS. -->
-    <string name="qc_flatline">لم تتغير أعداد الجسيمات منذ %1$d قراءة.</string>
-    <string name="qc_spike">قفزة مفاجئة لا تظهر في أعداد الجسيمات.</string>
+    <string name="qc_flatline">عدد الجسيمات ما اتغيرش من %1$d قراءة.</string>
+    <string name="qc_spike">قفزة مفاجئة مش باينة في عدد الجسيمات.</string>
     <!-- The argument is QcRules.HIGH_HUMIDITY_PERCENT. -->
-    <string name="qc_high_humidity">الرطوبة أعلى من %1$d بالمئة، مما يرفع قراءة المستشعر.</string>
-    <string name="qc_fan_speed">يفيد المستشعر بأن مروحته أسرع أو أبطأ من اللازم، لذا قد تكون القراءة خاطئة.</string>
+    <string name="qc_high_humidity">الرطوبة أعلى من %1$d في المية، وده بيخلي قراءة الحساس أعلى من الحقيقة.</string>
+    <string name="qc_fan_speed">الحساس بيقول إن مروحته أسرع أو أبطأ من اللازم، فممكن القراءة تكون غلط.</string>
     <!-- A note, not a fault. The arguments are the humidity range SensirionQc holds. -->
-    <string name="qc_humidity_note">الرطوبة أعلى من النطاق الموصى به</string>
-    <string name="qc_humidity_note_info">توصي الشركة المصنّعة برطوبة من %1$d إلى %2$d بالمئة لهذا المستشعر. القراءات الأعلى من ذلك تبقى وتُحسب في كل المتوسطات.</string>
-    <string name="qc_note">تُعرض القيمة كما قيست.</string>
-    <string name="transport_ble">Bluetooth</string>
+    <string name="qc_humidity_note">الرطوبة أعلى من المدى الموصى بيه</string>
+    <string name="qc_humidity_note_info">الشركة المصنّعة بتوصي برطوبة من %1$d إلى %2$d في المية للحساس ده. القراءات الأعلى من كده بتفضل وبتتحسب في كل المتوسطات.</string>
+    <string name="qc_note">القيمة بتظهر زي ما اتقاست.</string>
+    <string name="transport_ble">البلوتوث</string>
     <string name="transport_lan">Wi-Fi LAN</string>
-    <string name="transport_fake">مستشعر تجريبي</string>
+    <string name="transport_fake">حساس تجريبي</string>
     <!-- ConnectionBanner and the link state words, the shared strip on every page of one sensor. -->
-    <string name="conn_discovering">جارٍ اكتشاف الخدمات…</string>
-    <string name="conn_mtu">جارٍ التفاوض على MTU…</string>
-    <string name="conn_setting_up">جارٍ إعداد الاتصال…</string>
-    <string name="conn_notifications">جارٍ تفعيل الإشعارات…</string>
-    <string name="conn_lan_auth">جارٍ التحقق على الشبكة المحلية…</string>
-    <string name="conn_lan_checking">جارٍ التحقق من هذا الهاتف على شبكة Wi-Fi لديك…</string>
+    <string name="conn_discovering">جاري اكتشاف الخدمات…</string>
+    <string name="conn_mtu">جاري الاتفاق على MTU…</string>
+    <string name="conn_setting_up">جاري إعداد الاتصال…</string>
+    <string name="conn_notifications">جاري تشغيل الإشعارات…</string>
+    <string name="conn_lan_auth">جاري التحقق على الشبكة المحلية…</string>
+    <string name="conn_lan_checking">جاري التحقق من الموبايل ده على شبكة Wi-Fi بتاعتك…</string>
     <string name="conn_ready_mtu">متصل، MTU %1$d</string>
-    <string name="conn_held_background">تجري المزامنة في الخلفية. تتحدث هذه الصفحة عند انتهائها.</string>
-    <string name="conn_link_lost_detail">انقطع الاتصال (%1$s). جارٍ إعادة الاتصال، المحاولة %2$d من %3$d…</string>
-    <string name="conn_bluetooth_settings">إعدادات Bluetooth</string>
+    <string name="conn_held_background">المزامنة شغّالة في الخلفية. الصفحة دي بتتحدّث لما تخلص.</string>
+    <string name="conn_link_lost_detail">الاتصال اتقطع (%1$s). جاري الاتصال تاني، المحاولة %2$d من %3$d…</string>
+    <string name="conn_bluetooth_settings">إعدادات البلوتوث</string>
     <string name="value_above">أعلى من %1$s</string>
     <string name="value_below">أقل من %1$s</string>
 </resources>

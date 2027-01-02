@@ -7,106 +7,106 @@
 -->
 <resources>
 
-    <string name="discover_add_sensor">أضف مستشعرك</string>
+    <string name="discover_add_sensor">إضافة حساس</string>
     <string name="discover_more">المزيد</string>
     <string name="discover_window_last_hour">آخر ساعة</string>
     <string name="discover_window_24_hours">24 ساعة</string>
     <string name="discover_window_7_days">7 أيام</string>
     <string name="discover_scale_title">مقياس الألوان</string>
-    <string name="discover_scale_info1">لا يوجد مقياس صحي منشور لهذا القياس. تمتد الألوان من الأدنى إلى الأعلى عبر المناطق الظاهرة، مع استبعاد أدنى 5 بالمئة وأعلى 5 بالمئة.</string>
-    <string name="discover_scale_info2">تعرض كل منطقة متوسطات كل ساعة من ثلاثة مستشعرات أو أكثر. المنطقة الباهتة ليس لها قيمة جديدة منذ 3 ساعات. الحدود وحدها تعني أن المنطقة لا تقيس هذا.</string>
-    <string name="discover_no_areas">لا توجد بيانات عامة في هذه المنطقة بعد</string>
-    <string name="discover_show_data">عرض أماكن توفر البيانات</string>
+    <string name="discover_scale_info1">مفيش مقياس صحي منشور للقياس ده. الألوان بتمتد من الأقل للأعلى في المناطق الظاهرة، من غير أقل 5 في المية وأعلى 5 في المية.</string>
+    <string name="discover_scale_info2">كل منطقة بتعرض متوسطات كل ساعة من 3 حساسات أو أكتر. المنطقة الباهتة مفيهاش قيمة جديدة من 3 ساعات. الحدود لوحدها معناها إن المنطقة مش بتقيس ده.</string>
+    <string name="discover_no_areas">لسه مفيش بيانات عامة في المنطقة دي</string>
+    <string name="discover_show_data">عرض الأماكن اللي فيها بيانات</string>
     <!-- Under it, the countries the feed has data in, as in "Data covers Ghana, Egypt". -->
-    <string name="discover_covers">تغطي البيانات %1$s</string>
-    <string name="discover_covers_more">تغطي البيانات %1$s وغيرها</string>
-    <string name="discover_not_measured">لا يُقاس هنا</string>
-    <string name="discover_stale">لا قيمة جديدة منذ 3 ساعات</string>
+    <string name="discover_covers">البيانات بتغطي %1$s</string>
+    <string name="discover_covers_more">البيانات بتغطي %1$s وغيرها</string>
+    <string name="discover_not_measured">مش بيتقاس هنا</string>
+    <string name="discover_stale">مفيش قيمة جديدة من 3 ساعات</string>
     <string name="discover_avg">متوسط</string>
-    <string name="discover_min">أدنى</string>
+    <string name="discover_min">أقل</string>
     <string name="discover_max">أعلى</string>
-    <string name="discover_first_run">المستشعرات العامة، معروضة كمناطق</string>
+    <string name="discover_first_run">الحساسات العامة، ظاهرة كمناطق</string>
     <!-- Only when an area on the map is near the phone. -->
-    <string name="discover_first_run_near">المستشعرات العامة القريبة منك، معروضة كمناطق</string>
-    <string name="discover_explore">استكشف</string>
+    <string name="discover_first_run_near">الحساسات العامة القريبة منك، ظاهرة كمناطق</string>
+    <string name="discover_explore">استكشاف</string>
     <string name="discover_all_measurements">كل القياسات</string>
-    <string name="discover_unavailable">المستشعرات العامة غير متاحة على هذا الهاتف بعد</string>
-    <string name="discover_loading">جارٍ التحميل</string>
-    <string name="discover_read_failed">غير متاح الآن</string>
-    <string name="discover_retry">أعد المحاولة</string>
-    <string name="discover_updated_recently">حُدّثت خلال الساعة</string>
+    <string name="discover_unavailable">الحساسات العامة لسه مش متاحة على الموبايل ده</string>
+    <string name="discover_loading">جاري التحميل</string>
+    <string name="discover_read_failed">مش متاح دلوقتي</string>
+    <string name="discover_retry">محاولة تانية</string>
+    <string name="discover_updated_recently">اتحدّثت من أقل من ساعة</string>
     <string name="discover_window_short_hour">1 س</string>
     <string name="discover_window_short_day">24 س</string>
     <string name="discover_window_short_week">7 أيام</string>
     <string name="discover_time_window">الفترة الزمنية</string>
     <string name="discover_higher_than">أعلى من %1$d% من المناطق الظاهرة</string>
-    <string name="discover_range_summary">%1$s المتوسط %2$s، النطاق من %3$s إلى %4$s %5$s</string>
+    <string name="discover_range_summary">%1$s المتوسط %2$s، من %3$s إلى %4$s %5$s</string>
     <string name="discover_average_summary">%1$s المتوسط %2$s %3$s</string>
     <string name="discover_who_mark">WHO</string>
-    <string name="discover_who_caption_day">إرشاد منظمة الصحة العالمية لـ 24 ساعة</string>
-    <string name="discover_who_caption_compared">مقارنة بإرشاد منظمة الصحة العالمية لـ 24 ساعة</string>
-    <string name="discover_no_health_scale">لا يوجد مقياس صحي منشور</string>
-    <string name="discover_scale_mark">الإرشاد</string>
+    <string name="discover_who_caption_day">الحد الإرشادي لمنظمة الصحة العالمية لـ 24 ساعة</string>
+    <string name="discover_who_caption_compared">بالمقارنة مع الحد الإرشادي لمنظمة الصحة العالمية لـ 24 ساعة</string>
+    <string name="discover_no_health_scale">مفيش مقياس صحي منشور</string>
+    <string name="discover_scale_mark">الحد الإرشادي</string>
     <string name="discover_steps_title">مقياس منشور</string>
-    <string name="discover_steps_info1">الألوان درجات ثابتة من المقياس الذي ينشره مصدر البيانات لهذا القياس، لذا يعني اللون الشيء نفسه في كل مكان وكل عرض.</string>
-    <string name="discover_who_title">إرشاد منظمة الصحة العالمية لجودة الهواء</string>
-    <string name="discover_who_info1">الألوان درجات ثابتة من إرشادات منظمة الصحة العالمية العالمية لجودة الهواء لعام 2021، لذا يعني اللون الشيء نفسه في كل مكان وكل عرض.</string>
-    <string name="discover_who_info2">الأخضر الأفتح يحقق إرشاد منظمة الصحة العالمية. الأهداف المرحلية من 4 إلى 1 درجات في الطريق إليه، كل منها أقل صرامة من الذي قبله. اللون الأغمق فوق الأهداف الأربعة كلها.</string>
-    <string name="discover_who_info3">الإرشاد والأهداف متوسطات لـ 24 ساعة. في عرض آخر ساعة وعرض 7 أيام، تُقارن تلك المتوسطات بالقيم نفسها.</string>
-    <string name="discover_off_scale">بعض المناطق تتجاوز الرسم البياني، حتى %1$s</string>
-    <string name="discover_who_step_spoken">%1$s، حتى %2$s %3$s</string>
+    <string name="discover_steps_info1">الألوان درجات ثابتة من المقياس اللي ناشر البيانات حاططه للقياس ده، فاللون معناه واحد في كل مكان وكل عرض.</string>
+    <string name="discover_who_title">الحد الإرشادي لمنظمة الصحة العالمية لجودة الهواء</string>
+    <string name="discover_who_info1">الألوان درجات ثابتة من إرشادات منظمة الصحة العالمية لجودة الهواء لسنة 2021، فاللون معناه واحد في كل مكان وكل عرض.</string>
+    <string name="discover_who_info2">أفتح أخضر معناه إن الهواء في حدود منظمة الصحة العالمية. الأهداف المرحلية من 4 إلى 1 درجات في الطريق للحد ده، وكل واحد أخف من اللي قبله. أغمق لون فوق الأهداف الأربعة كلها.</string>
+    <string name="discover_who_info3">الحد الإرشادي والأهداف متوسطات لـ 24 ساعة. في عرض آخر ساعة وعرض 7 أيام، المتوسطات دي بتتقارن بنفس القيم.</string>
+    <string name="discover_off_scale">فيه مناطق أعلى من الرسم البياني، لحد %1$s</string>
+    <string name="discover_who_step_spoken">%1$s، لحد %2$s %3$s</string>
     <string name="discover_mood_info_title">حالة الهواء</string>
-    <string name="discover_mood_info1">كل لون حالة للهواء، من الهواء النقي إلى الدخان الكثيف. اللون يعني الشيء نفسه في كل مكان وكل عرض.</string>
-    <string name="discover_mood_info2">اختر «مفصّل» في الإعدادات لترى الإرشاد الصحي والأرقام وراء كل لون.</string>
+    <string name="discover_mood_info1">كل لون حالة للهواء، من الهواء النقي للدخان الكثيف. اللون معناه واحد في كل مكان وكل عرض.</string>
+    <string name="discover_mood_info2">مستوى «مفصّل» في الإعدادات بيعرض الحد الإرشادي الصحي والأرقام اللي ورا كل لون.</string>
     <plurals name="discover_spread_summary">
-        <item quantity="zero">%1$s عبر %2$d منطقة، من %3$s إلى %4$s %5$s</item>
-        <item quantity="one">%1$s عبر %2$d منطقة، من %3$s إلى %4$s %5$s</item>
-        <item quantity="two">%1$s عبر %2$d منطقتين، من %3$s إلى %4$s %5$s</item>
-        <item quantity="few">%1$s عبر %2$d مناطق، من %3$s إلى %4$s %5$s</item>
-        <item quantity="many">%1$s عبر %2$d منطقة، من %3$s إلى %4$s %5$s</item>
-        <item quantity="other">%1$s عبر %2$d منطقة، من %3$s إلى %4$s %5$s</item>
+        <item quantity="zero">%1$s في %2$d منطقة، من %3$s إلى %4$s %5$s</item>
+        <item quantity="one">%1$s في %2$d منطقة، من %3$s إلى %4$s %5$s</item>
+        <item quantity="two">%1$s في %2$d منطقتين، من %3$s إلى %4$s %5$s</item>
+        <item quantity="few">%1$s في %2$d مناطق، من %3$s إلى %4$s %5$s</item>
+        <item quantity="many">%1$s في %2$d منطقة، من %3$s إلى %4$s %5$s</item>
+        <item quantity="other">%1$s في %2$d منطقة، من %3$s إلى %4$s %5$s</item>
     </plurals>
     <string name="discover_range_to">إلى</string>
     <plurals name="discover_area_count">
         <item quantity="zero">%1$d منطقة</item>
         <item quantity="one">%1$d منطقة</item>
-        <item quantity="two">%1$d منطقتان</item>
+        <item quantity="two">%1$d منطقتين</item>
         <item quantity="few">%1$d مناطق</item>
         <item quantity="many">%1$d منطقة</item>
         <item quantity="other">%1$d منطقة</item>
     </plurals>
     <plurals name="discover_areas_in_view">
-        <item quantity="zero">%1$d منطقة مستشعرات ظاهرة</item>
-        <item quantity="one">%1$d منطقة مستشعرات ظاهرة</item>
-        <item quantity="two">%1$d منطقتا مستشعرات ظاهرتان</item>
-        <item quantity="few">%1$d مناطق مستشعرات ظاهرة</item>
-        <item quantity="many">%1$d منطقة مستشعرات ظاهرة</item>
-        <item quantity="other">%1$d منطقة مستشعرات ظاهرة</item>
+        <item quantity="zero">%1$d منطقة حساسات ظاهرة</item>
+        <item quantity="one">%1$d منطقة حساسات ظاهرة</item>
+        <item quantity="two">%1$d منطقتين حساسات ظاهرين</item>
+        <item quantity="few">%1$d مناطق حساسات ظاهرة</item>
+        <item quantity="many">%1$d منطقة حساسات ظاهرة</item>
+        <item quantity="other">%1$d منطقة حساسات ظاهرة</item>
     </plurals>
     <plurals name="discover_sensors">
-        <item quantity="zero">%1$d مستشعر</item>
-        <item quantity="one">%1$d مستشعر</item>
-        <item quantity="two">%1$d مستشعران</item>
-        <item quantity="few">%1$d مستشعرات</item>
-        <item quantity="many">%1$d مستشعرًا</item>
-        <item quantity="other">%1$d مستشعر</item>
+        <item quantity="zero">%1$d حساس</item>
+        <item quantity="one">%1$d حساس</item>
+        <item quantity="two">%1$d حساسين</item>
+        <item quantity="few">%1$d حساسات</item>
+        <item quantity="many">%1$d حساس</item>
+        <item quantity="other">%1$d حساس</item>
     </plurals>
     <!-- The no-break spaces keep the number and its unit on one line. -->
     <plurals name="discover_updated_hours_ago">
-        <item quantity="zero">حُدّثت قبل&#160;%1$d&#160;ساعة</item>
-        <item quantity="one">حُدّثت قبل&#160;%1$d&#160;ساعة</item>
-        <item quantity="two">حُدّثت قبل&#160;%1$d&#160;ساعتين</item>
-        <item quantity="few">حُدّثت قبل&#160;%1$d&#160;ساعات</item>
-        <item quantity="many">حُدّثت قبل&#160;%1$d&#160;ساعة</item>
-        <item quantity="other">حُدّثت قبل&#160;%1$d&#160;ساعة</item>
+        <item quantity="zero">اتحدّثت من&#160;%1$d&#160;ساعة</item>
+        <item quantity="one">اتحدّثت من&#160;%1$d&#160;ساعة</item>
+        <item quantity="two">اتحدّثت من&#160;%1$d&#160;ساعتين</item>
+        <item quantity="few">اتحدّثت من&#160;%1$d&#160;ساعات</item>
+        <item quantity="many">اتحدّثت من&#160;%1$d&#160;ساعة</item>
+        <item quantity="other">اتحدّثت من&#160;%1$d&#160;ساعة</item>
     </plurals>
     <!-- The map's spoken name, followed by the chosen measurement (DiscoverScreen). -->
-    <string name="discover_map_label">خريطة مناطق المستشعرات العامة</string>
+    <string name="discover_map_label">خريطة مناطق الحساسات العامة</string>
     <!-- Spread chart's spoken summary, the bar that holds the most areas (CellCharts). -->
     <string name="discover_spread_peak">أغلب المناطق من %1$s إلى %2$s %3$s</string>
     <!-- The feed label, the local day the OpenAQ data runs to, as in "OpenAQ, data to 8 Oct". -->
-    <string name="discover_real_data_to">OpenAQ، بيانات حتى %1$s</string>
-    <string name="discover_data_to">بيانات حتى %1$s</string>
+    <string name="discover_real_data_to">OpenAQ، بيانات لحد %1$s</string>
+    <string name="discover_data_to">بيانات لحد %1$s</string>
     <!-- A short date, day then month, as in "8 Oct". -->
     <string name="discover_day_month">%1$d %2$s</string>
     <!-- A date of another year, as in "8 Oct 2026", so an old reading never reads as this year's. -->
@@ -126,53 +126,53 @@
         <item>ديسمبر</item>
     </string-array>
     <!-- The sheet while the Settings switch Show public sensors is off, with a button that turns it on. -->
-    <string name="discover_public_off">المستشعرات العامة متوقفة، لذا لا تستخدم الخريطة الإنترنت</string>
-    <string name="discover_public_turn_on">تشغيل المستشعرات العامة</string>
+    <string name="discover_public_off">الحساسات العامة مقفولة، فالخريطة مش بتستخدم الإنترنت</string>
+    <string name="discover_public_turn_on">تشغيل الحساسات العامة</string>
     <!-- The data attribution on the map, it opens the OpenAQ licenses. -->
     <string name="discover_data_openaq">البيانات من OpenAQ</string>
-    <string name="discover_real_info">القراءات من OpenAQ، متوسطات يومية من مستشعر عام واحد أو أكثر لكل منطقة، لآخر يوم من البيانات. يحتفظ كل مزوّد بيانات برخصته الخاصة.</string>
+    <string name="discover_real_info">القراءات من OpenAQ، متوسطات يومية من حساس عام واحد أو أكتر لكل منطقة، لآخر يوم من البيانات. كل مزوّد بيانات بيحتفظ برخصته.</string>
     <!-- The feed could not be read, with Retry beside it. -->
-    <string name="discover_map_failed">تعذّر تحميل الخريطة</string>
-    <string name="discover_map_slow">ما زالت الخريطة قيد التحميل</string>
-    <string name="discover_reload">أعد التحميل</string>
-    <string name="discover_load_failed">تعذّر تحميل المستشعرات العامة</string>
+    <string name="discover_map_failed">الخريطة ما اتحمّلتش</string>
+    <string name="discover_map_slow">الخريطة لسه بتتحمّل</string>
+    <string name="discover_reload">إعادة التحميل</string>
+    <string name="discover_load_failed">الحساسات العامة ما اتحمّلتش</string>
     <string name="discover_window_latest_day">آخر يوم</string>
     <string name="discover_window_short_latest_day">يوم</string>
     <!-- Public data older than 2 days. The mood of that day, with a date as in "8 Oct", and the week window that ends on it. -->
     <plurals name="discover_past_age">
-        <item quantity="zero">قبل&#160;%1$d&#160;يوم</item>
-        <item quantity="one">قبل&#160;%1$d&#160;يوم</item>
-        <item quantity="two">قبل&#160;%1$d&#160;يومين</item>
-        <item quantity="few">قبل&#160;%1$d&#160;أيام</item>
-        <item quantity="many">قبل&#160;%1$d&#160;يومًا</item>
-        <item quantity="other">قبل&#160;%1$d&#160;يوم</item>
+        <item quantity="zero">من&#160;%1$d&#160;يوم</item>
+        <item quantity="one">من&#160;%1$d&#160;يوم</item>
+        <item quantity="two">من&#160;%1$d&#160;يومين</item>
+        <item quantity="few">من&#160;%1$d&#160;أيام</item>
+        <item quantity="many">من&#160;%1$d&#160;يوم</item>
+        <item quantity="other">من&#160;%1$d&#160;يوم</item>
     </plurals>
-    <string name="discover_past_fresh">في %1$s كان الهواء نقيًا</string>
-    <string name="discover_past_fair">في %1$s كان الهواء مقبولًا</string>
-    <string name="discover_past_hazy">في %1$s كان الهواء يميل إلى الضبابية</string>
-    <string name="discover_past_poor">في %1$s كان الهواء سيئًا</string>
-    <string name="discover_past_smoky">في %1$s كان الهواء دخانيًا</string>
-    <string name="discover_past_thick">في %1$s كان هناك دخان كثيف</string>
-    <string name="discover_past_week">7 أيام حتى %1$s</string>
-    <string name="discover_scale_info2_real">تعرض كل منطقة متوسطات يومية من مستشعر عام واحد أو أكثر، لآخر يوم من البيانات. المنطقة الباهتة ليس لها قيمة في آخر يومين من البيانات. الحدود وحدها تعني أن المنطقة لا تقيس هذا.</string>
+    <string name="discover_past_fresh">يوم %1$s الهواء كان نقي</string>
+    <string name="discover_past_fair">يوم %1$s الهواء كان مقبول</string>
+    <string name="discover_past_hazy">يوم %1$s الهواء بدأ يبقى ضبابي</string>
+    <string name="discover_past_poor">يوم %1$s الهواء كان سيئ</string>
+    <string name="discover_past_smoky">يوم %1$s الهواء كان دخاني</string>
+    <string name="discover_past_thick">يوم %1$s كان فيه دخان كثيف</string>
+    <string name="discover_past_week">7 أيام لحد %1$s</string>
+    <string name="discover_scale_info2_real">كل منطقة بتعرض متوسطات يومية من حساس عام واحد أو أكتر، لآخر يوم من البيانات. المنطقة الباهتة مفيهاش قيمة في آخر يومين من البيانات. الحدود لوحدها معناها إن المنطقة مش بتقيس ده.</string>
 
     <string name="discover_category_air">الهواء</string>
     <string name="discover_category_weather">الطقس</string>
     <string name="discover_sheet_expand">عرض المزيد</string>
     <string name="discover_sheet_collapse">عرض أقل</string>
     <string name="discover_clear_filter">إلغاء التصفية</string>
-    <string name="discover_own_heading">مستشعراتك</string>
+    <string name="discover_own_heading">حساساتك</string>
     <string name="discover_own_open">فتح %1$s</string>
     <string name="discover_own_show">عرض %1$s على الخريطة</string>
     <!-- Own sensors on the map (#273). Their newest reading on this phone, Live while linked. -->
     <string name="discover_live">مباشر</string>
     <!-- The feed label while the network fails and the last read data is shown, as in "OpenAQ, data to 8 Oct, cached 2 h ago". -->
-    <string name="discover_real_cached">OpenAQ، بيانات حتى %1$s، محفوظة %2$s</string>
+    <string name="discover_real_cached">OpenAQ، بيانات لحد %1$s، محفوظة %2$s</string>
     <!-- On a public area that folds in a sensor the user shares. -->
-    <string name="discover_includes_own">تشمل مستشعرك</string>
+    <string name="discover_includes_own">فيها حساسك</string>
     <!-- The sources lines of the info sheets, each with its date. -->
-    <string name="discover_sources_own">مستشعراتك، من هذا الهاتف، أحدث قراءة %1$s</string>
-    <string name="discover_sources_own_none">مستشعراتك، من هذا الهاتف، لا قراءات بعد</string>
-    <string name="discover_sources_public">مستشعرات عامة، OpenAQ، بيانات حتى %1$s</string>
-    <string name="discover_sources_public_cached">مستشعرات عامة، OpenAQ، بيانات حتى %1$s، محفوظة %2$s</string>
+    <string name="discover_sources_own">حساساتك، من الموبايل ده، أحدث قراءة %1$s</string>
+    <string name="discover_sources_own_none">حساساتك، من الموبايل ده، لسه مفيش قراءات</string>
+    <string name="discover_sources_public">حساسات عامة، OpenAQ، بيانات لحد %1$s</string>
+    <string name="discover_sources_public_cached">حساسات عامة، OpenAQ، بيانات لحد %1$s، محفوظة %2$s</string>
 </resources>

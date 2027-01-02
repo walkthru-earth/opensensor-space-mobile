@@ -174,8 +174,8 @@ class SettingsLargeTextTest {
 
     private companion object {
         const val MB = 1_048_576L
-        const val AR_HISTORY = "ذاكرة السجل المؤقتة"
-        const val AR_REMOVE = "حذف الملفات ذات التنسيق القديم"
-        const val AR_AGAIN = "التنزيل مرة أخرى، ملفات محذوفة"
+        const val AR_HISTORY = "نسخة السجل المؤقتة"
+        const val AR_REMOVE = "مسح الملفات اللي بالتنسيق القديم"
+        const val AR_AGAIN = "التنزيل تاني، ملفات ممسوحة"
     }
 }

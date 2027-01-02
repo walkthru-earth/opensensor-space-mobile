@@ -21,7 +21,6 @@
     <string name="card_no_readings">No readings yet</string>
     <string name="card_reconnecting">Reconnecting…</string>
     <string name="card_reconnecting_sync">Reconnecting, %1$d of %2$d…</string>
-    <string name="scan_unnamed">Unnamed sensor</string>
     <string name="scan_tag_paired">paired</string>
     <string name="scan_tag_on_lan">on Wi-Fi</string>
     <string name="scan_tag_on_lan_no_token">on Wi-Fi, no token</string>

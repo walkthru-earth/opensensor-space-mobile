@@ -148,8 +148,8 @@ class FirstRunCardTest {
         inLanguage("ar") {
             render {
                 show(first.copy(covered = listOf("GH", "EG")))
-                assertEquals(1, count("لا توجد بيانات عامة في هذه المنطقة بعد"))
-                assertEquals(1, count("تغطي البيانات غانا، مصر"))
+                assertEquals(1, count("لسه مفيش بيانات عامة في المنطقة دي"))
+                assertEquals(1, count("البيانات بتغطي غانا، مصر"))
             }
         }
     }

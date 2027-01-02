@@ -4,7 +4,7 @@
   native review.
 -->
 <resources>
-    <string name="web_history_archive">في هذا المتصفح</string>
-    <string name="web_history_no_thing">لا توجد ملفات لهذا المستشعر بعد.</string>
-    <string name="web_info_history_track1">كل منطقة خلية H3 ذكرتها قراءات المستشعر نفسها، من الملفات المحفوظة في هذا المتصفح. لا تُحفظ أي إحداثيات.</string>
+    <string name="web_history_archive">في المتصفح ده</string>
+    <string name="web_history_no_thing">لسه مفيش ملفات للحساس ده.</string>
+    <string name="web_info_history_track1">كل منطقة هي خلية H3 مكتوبة في قراءات الحساس نفسها، من الملفات اللي في المتصفح ده. مفيش أي إحداثيات بتتحفظ.</string>
 </resources>

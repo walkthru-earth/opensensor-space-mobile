@@ -65,8 +65,8 @@ class PeekFontScaleTest {
     }
 
     /** values-ar discover_public_off and discover_public_turn_on. DiscoverLabelsLocaleTest checks the catalogue still says this. */
-    private val arabicOff = "المستشعرات العامة متوقفة، لذا لا تستخدم الخريطة الإنترنت"
-    private val arabicTurnOn = "تشغيل المستشعرات العامة"
+    private val arabicOff = "الحساسات العامة مقفولة، فالخريطة مش بتستخدم الإنترنت"
+    private val arabicTurnOn = "تشغيل الحساسات العامة"
 
     private suspend fun ComposeUiTest.inArabicAtLargeFont(content: @Composable () -> Unit) {
         setContent {

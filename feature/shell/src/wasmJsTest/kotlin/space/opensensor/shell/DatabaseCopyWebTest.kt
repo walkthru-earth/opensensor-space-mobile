@@ -19,5 +19,5 @@ class DatabaseCopyWebTest {
     fun inEnglish() = names("en", listOf("phone", "install", "sensor"))
 
     @Test
-    fun inArabic() = names("ar", listOf("هاتف", "ثبّت", "مستشعر"))
+    fun inArabic() = names("ar", listOf("موبايل", "تثبيت", "حساس"))
 }

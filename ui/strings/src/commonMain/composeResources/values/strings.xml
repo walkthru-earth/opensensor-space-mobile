@@ -13,7 +13,7 @@
     <string name="action_reconnect">Reconnect</string>
     <string name="device_screen_title">Sensor settings</string>
     <string name="device_refresh">Refresh settings</string>
-    <string name="device_unnamed">Unnamed device</string>
+    <string name="device_unnamed">Unnamed sensor</string>
     <string name="action_cancel">Cancel</string>
     <string name="conn_ready">Connected</string>
     <string name="conn_connecting">Connecting…</string>
@@ -55,7 +55,7 @@
 
     <!-- My devices on iOS, Bluetooth. -->
     <string name="companion_connecting_pin">Connecting… If asked, enter the pairing PIN shown by your sensor.</string>
-    <string name="companion_info_invalid">This sensor has invalid or unsupported device information.</string>
+    <string name="companion_info_invalid">This sensor sends information that is not valid or not supported.</string>
     <string name="companion_live">Connected · live readings</string>
     <string name="companion_status_unreadable">The sensor sent an unreadable status.</string>
     <string name="companion_live_unreadable">The sensor sent an unreadable reading.</string>

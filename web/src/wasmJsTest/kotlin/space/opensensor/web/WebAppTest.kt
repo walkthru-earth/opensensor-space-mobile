@@ -136,7 +136,7 @@ class WebAppTest {
 
     @Test
     fun aBrowserThatKeepsNothingIsSaid() = renderTests {
-        for ((language, words) in mapOf("en" to "Your browser does not keep settings. They last until you close this page.", "ar" to "متصفحك لا يحتفظ بالإعدادات. تبقى حتى تغلق هذه الصفحة.")) {
+        for ((language, words) in mapOf("en" to "Your browser does not keep settings. They last until you close this page.", "ar" to "متصفحك مش بيحتفظ بالإعدادات. بتفضل لحد ما الصفحة دي تتقفل.")) {
             inLanguage(language) {
                 render {
                     show(kept = false)
