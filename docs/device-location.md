@@ -102,8 +102,9 @@ an empty country, and the owner can edit it before Save.
 ## Mobility and GNSS
 
 When page 1 reports `thing.mobility`, the location card of Device settings and of the setup
-Location page shows a Fixed or Moving choice with an info icon. Firmware that does not report the
-key never sees the choice, because it refuses a request with an unknown key. A tap sends
+Location page shows a Fixed or Moving choice with an info icon (`DeviceLocationState.mobilityOffered`). Firmware that does not
+report the key never sees the choice, because it refuses a request with an unknown key. A board without a GNSS receiver is asked only
+while it is set to Moving, so that it can go back to Fixed, since a moving sensor without one saves rows with no place. A tap sends
 `thing.mobility` alone through the existing `SET_CONFIG` path (`DeviceConfigAction.SetMobility`),
 and the card says saved only when page 1 reads back the same value. Nothing else sends it.
 A tap on Moving first reads the upload pages again (`DeviceUploadController.readNow`, 15 s at most, a read that

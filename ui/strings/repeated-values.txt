@@ -13,7 +13,7 @@ app/notif_synced/one ui/strings/notif_synced/one
 app/notif_synced/other ui/strings/notif_synced/other
 app/notif_verified ui/strings/notif_verified
 app/perm_lan_title feature/device/lan_allow
-app/scan_more feature/discover/discover_more feature/files/files_more feature/today/station_more
+app/scan_more feature/discover/discover_more feature/files/files_more
 app/unit_bytes ui/strings/unit_bytes
 app/unit_gigabytes ui/strings/unit_gigabytes
 app/unit_kilobytes ui/strings/unit_kilobytes
@@ -21,7 +21,6 @@ app/unit_megabytes feature/settings/storage_megabytes ui/strings/unit_megabytes
 feature/debug/debug_clear feature/device/bonds_forget_button feature/settings/storage_clear
 feature/device/autosync_off feature/device/upload_create_only_off
 feature/device/board_save feature/device/location_save
-feature/device/board_settings_title feature/setup/setup_board_title
 feature/device/bonds_title feature/setup/setup_bonds_title
 feature/device/device_back feature/setup/setup_back ui/strings/action_back
 feature/device/site_title feature/setup/setup_site_title
@@ -50,7 +49,6 @@ feature/settings/storage_old_files_count/one ui/strings/scan_files/one
 feature/settings/storage_old_files_count/other ui/strings/scan_files/other
 feature/settings/storage_old_files_find feature/setup/setup_find_title
 feature/setup/setup_close ui/designsystem/info_close
-feature/today/device_title ui/strings/device_screen_title
 feature/today/mood_smoky_advice ui/designsystem/mood_smoky_line
 feature/today/today_forget feature/today/today_forget_button
 ui/map/map_access_continue ui/strings/perm_continue

@@ -46,6 +46,7 @@ import space.opensensor.strings.load
 import space.opensensor.strings.resources.action_back
 import space.opensensor.strings.resources.action_cancel
 import space.opensensor.strings.resources.action_reconnect
+import space.opensensor.strings.resources.device_screen_title
 import space.opensensor.strings.resources.device_unnamed
 import space.opensensor.strings.resources.nav_disconnect
 import space.opensensor.strings.text
@@ -53,7 +54,6 @@ import space.opensensor.today.resources.Res
 import space.opensensor.today.resources.flush
 import space.opensensor.today.resources.flush_button
 import space.opensensor.today.resources.flush_confirm
-import space.opensensor.today.resources.nav_device_settings
 import space.opensensor.today.resources.today_forget
 import space.opensensor.today.resources.today_forget_body
 import space.opensensor.today.resources.today_forget_bond_ios
@@ -266,7 +266,7 @@ fun TodayContent(
                         }
                     },
                     actions = {
-                        IconButton(onClick = { onAction(TodayAction.OpenDevice) }) { Icon(AppIcons.Settings, contentDescription = stringResource(Res.string.nav_device_settings)) }
+                        IconButton(onClick = { onAction(TodayAction.OpenDevice) }) { Icon(AppIcons.Settings, contentDescription = stringResource(SharedRes.string.device_screen_title)) }
                         // Reconnect and Disconnect live only here, in the thing header.
                         if (snapshot.thing.offersReconnect) {
                             TextButton(onClick = { onAction(TodayAction.Reconnect) }) { Text(stringResource(SharedRes.string.action_reconnect)) }
@@ -356,12 +356,12 @@ fun TodayContent(
                         }
                     }
                     // History and Files read the phone archive, so they need no link. Debug joins them at Developer.
-                    item(key = STATION_LINKS_KEY) { StationLinksCard(level, onAction) }
+                    item(key = STATION_LINKS_KEY) { StationLinksCard(level, onAction, away = snapshot.thing.offersReconnect) }
                 }
             }
         }
     }
 }
 
-/** The list key of the Station page More card, after every [TodayCard]. */
+/** The list key of the rows at the end of the Station page, after every [TodayCard]. */
 internal const val STATION_LINKS_KEY = "station_links"

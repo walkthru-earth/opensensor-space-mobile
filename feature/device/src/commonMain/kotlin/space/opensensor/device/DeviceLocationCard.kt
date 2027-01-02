@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -139,8 +140,7 @@ fun DeviceLocationForm(state: DeviceConfigUiState, onAction: (DeviceConfigAction
     var open by rememberSaveable { mutableStateOf(false) }
     FollowGps(onAction)
     Column {
-        // Only firmware that reports `thing.mobility` is offered the choice, older firmware rejects the key.
-        loc.mobility?.let { mobility -> MobilityChoice(mobility, enabled = state.canEdit && !state.snapshot.syncRunning && !loc.working, onAction) }
+        loc.mobilityOffered?.let { mobility -> MobilityChoice(mobility, enabled = state.canEdit && !state.snapshot.syncRunning && !loc.working, onAction) }
         if (loc.mobility == ThingMobility.MOVING) {
             // A moving Thing takes no configured cell. Its own receiver places each row, or nothing does.
             Text(stringResource(if (loc.movingWithoutGnss) Res.string.location_moving_no_gnss else Res.string.location_moving_gnss))
@@ -317,7 +317,6 @@ internal fun LocationPickerPage(
                     Column(Modifier.fillMaxWidth().heightIn(max = most).padding(horizontal = 16.dp, vertical = 8.dp)) {
                         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             AreaStatus(state, onAction)
-                            if (!chosen) OutlinePillButton(locateWords, onClick = tapLocate, enabled = locating || canPick)
                             if (loc.cellChanges) InfoNote(stringResource(Res.string.location_cell_change))
                             loc.gnssCell?.takeIf { it != draft.cell }?.let { gnss ->
                                 OutlinePillButton(stringResource(Res.string.location_use_gnss), onClick = { onUseGnss(gnss) }, enabled = canPick && !locating)
@@ -325,6 +324,8 @@ internal fun LocationPickerPage(
                             if (state.level.detailed) CountryField(state, onAction)
                         }
                         Spacer(Modifier.height(8.dp))
+                        // It does not scroll away with the words, since it is the way on while Save waits.
+                        if (!chosen) OutlinePillButton(locateWords, onClick = tapLocate, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp), enabled = locating || canPick)
                         PillButton(
                             // With no area left on the map the button takes the saved one off the sensor.
                             stringResource(if (chosen || loc.storedCell.isEmpty()) Res.string.location_save_area else Res.string.location_save),
@@ -357,8 +358,9 @@ private fun AreaStatus(state: DeviceConfigUiState, onAction: (DeviceConfigAction
         draft.needsFix -> Res.string.location_fresh_required
         else -> areaWords(loc) ?: Res.string.location_placement
     }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
+    // Clear goes under the words when both do not fit side by side, so no word breaks at a large font.
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+        Column {
             Text(stringResource(status), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             // The cell size in words. Detailed adds the H3 resolution and the cell id.
             val area = areaText(draft.resolution, state.level.detailed)

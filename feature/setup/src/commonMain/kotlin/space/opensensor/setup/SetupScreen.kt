@@ -83,7 +83,6 @@ import space.opensensor.setup.resources.Res
 import space.opensensor.setup.resources.setup_ack_failed
 import space.opensensor.setup.resources.setup_added
 import space.opensensor.setup.resources.setup_back
-import space.opensensor.setup.resources.setup_board_title
 import space.opensensor.setup.resources.setup_bonds_title
 import space.opensensor.setup.resources.setup_close
 import space.opensensor.setup.resources.setup_done_open
@@ -115,6 +114,7 @@ import space.opensensor.setup.resources.setup_unsupported
 import space.opensensor.setup.resources.setup_waiting
 import space.opensensor.setup.resources.setup_wifi_title
 import space.opensensor.strings.resources.action_try_again
+import space.opensensor.strings.resources.device_screen_title
 import space.opensensor.strings.resources.msg_pairing_timed_out
 import space.opensensor.strings.resources.sensor_name_note
 import space.opensensor.strings.resources.sensor_name_title
@@ -225,7 +225,7 @@ private fun pageTitleRes(s: SetupUiState): StringResource = when (val page = s.p
     SetupPage.Done -> Res.string.setup_done_title
     is SetupPage.Step -> when {
         s.step?.kind == PlanStepKind.UNSUPPORTED -> Res.string.setup_title
-        s.step?.kind == PlanStepKind.GENERIC -> Res.string.setup_board_title
+        s.step?.kind == PlanStepKind.GENERIC -> SharedRes.string.device_screen_title
         else -> when (page.id) {
             StepId.NAME -> SharedRes.string.sensor_name_title
             StepId.LOCATION, StepId.MOBILITY -> SharedRes.string.word_location

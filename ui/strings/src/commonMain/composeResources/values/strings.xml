@@ -11,7 +11,7 @@
     <string name="nav_disconnect">Disconnect</string>
     <string name="nav_debug">Debug</string>
     <string name="action_reconnect">Reconnect</string>
-    <string name="device_screen_title">Device</string>
+    <string name="device_screen_title">Sensor settings</string>
     <string name="device_refresh">Refresh settings</string>
     <string name="device_unnamed">Unnamed device</string>
     <string name="action_cancel">Cancel</string>

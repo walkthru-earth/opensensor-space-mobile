@@ -83,6 +83,13 @@ data class DeviceLocationState(
     /** Page 1 says that the Thing is set to Fixed and has a cell, which a place from the desk needs ([HostedPlace]). */
     val fixedInPlace: Boolean get() = mobility == ThingMobility.FIXED && storedCell.isNotEmpty()
 
+    /**
+     * What the choice of Fixed and Moving shows, null where nobody is asked. A board with no receiver can only be Fixed in
+     * a useful way, so it is asked only while it is set to Moving, to take that back. Firmware that does not report
+     * `thing.mobility` rejects the key.
+     */
+    val mobilityOffered: ThingMobility? get() = mobility?.takeIf { gnssReceiver || it == ThingMobility.MOVING }
+
     /** A moving Thing without a receiver writes rows with no location (#263). */
     val movingWithoutGnss: Boolean get() = mobility == ThingMobility.MOVING && !gnssReceiver
 

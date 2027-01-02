@@ -41,8 +41,8 @@ device, and nothing is asked at launch.
   cell sheet returns to peek, through a `NavigationBackHandler`
   in the shared `DiscoverScreen` that wins over the shell's.
 - A sensor opens on its Station page (`TodayScreen`), the hub of that sensor. The gear in its
-  header opens Device settings, and a **More** card at the end opens History and Files at every
-  level and Debug at Developer. Each opens over the page that asks for it (`TabNavigator.open`), so Back always returns
+  header opens **Sensor settings**, which these documents call Device settings, and the rows at the end open History and Files
+  at every level and Debug at Developer. They have no heading, and while the sensor is away a line says that both open without it. Each opens over the page that asks for it (`TabNavigator.open`), so Back always returns
   to the Station page, and the back arrow of the Station page returns to My devices. The bottom
   bar stays visible with My devices selected.
 - A page opens another one only while it is itself on top. It still takes taps while the next page slides in, so
@@ -60,7 +60,7 @@ device, and nothing is asked at launch.
   "Sensor settings" without one, and its action keys always confirm first. A required step
   this app cannot draw says to update the app and offers Leave. Location has no Skip on a fixed
   Thing. Mobility has no page of its own when Location is planned, the Location page shows the
-  Fixed or Moving choice. Its area is picked on the full screen area map, the same one Device
+  Fixed or Moving choice of a board with a receiver. Its area is picked on the full screen area map, the same one Device
   settings opens ([device-location.md](device-location.md)), and Moving needs no cell
   ([device-location.md](device-location.md#mobility-and-gnss)). Next waits until the sensor confirms
   a saved H3 cell or Moving. Only the area map's Save sends an area, so while the drafted area or
@@ -620,7 +620,8 @@ zip of the derived daily files. Every level has it. Exports only read the archiv
 
 ### Device settings page
 
-After the name, the Android page has a device card and the Auto-sync card, and the iOS page the Auto-sync switch
+After the name, the Android page has a device card from Detailed on, which at Simple would only repeat the top bar, and the
+Auto-sync card, and the iOS page the Auto-sync switch
 of a known sensor. Both then draw the same cards from `:feature:device`.
 
 **The name card (`SensorNameCard`)** comes first on both phones, at every level and without a link. It changes the
@@ -641,7 +642,7 @@ shows only after a change, and an empty field brings back the name of the sensor
   is Developer only.
 - `sensor` adds the sticker card from Detailed, on a board with sensor identity.
 - Any other section is a `GenericFieldsForm` of its page 7 keys with *Save on device*, titled with its
-  template `label` in the app language, or **Sensor settings**. A section with no key the app may show is
+  template `label` in the app language, or **More settings**. A section with no key the app may show is
   left out.
 - Cloud upload comes last, at every level, when the board answers page 8 or that read failed. With a stored
   target the Location and site card shows even when no template declares it, unless the firmware has no site keys.
@@ -668,7 +669,7 @@ shows only after a change, and an empty field brings back the name of the sensor
 - **Auto-sync** is a switch per sensor. On Android it also has the line about waking when nearby at every level,
   with *Set up wake when nearby* (one system dialog, a Bluetooth session is dropped for it and restored) and
   *Turn off*. The Bluetooth line is from Detailed and the Wi-Fi token line at Developer.
-- **Location and site** has Fixed or Moving where the firmware reports it, the area, and the country, filled
+- **Location and site** has Fixed or Moving where the firmware reports it and the board has a receiver or is set to Moving, the area, and the country, filled
   offline when empty and editable from Detailed. On firmware with site keys it adds the owner name,
   organisation, link, description and deployment ID with **Save site**. Without them it is **Location**
   ([device-location.md](device-location.md)).

@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="today_thing_short">ID %1$s…</string>
-    <string name="nav_device_settings">Device settings</string>
-    <string name="station_more">More</string>
-    <string name="station_more_info">History and Files read what this phone keeps, so they open without the sensor nearby. The gear at the top opens Device settings.</string>
+    <string name="station_away_note">History and Files also open without the sensor nearby.</string>
     <string name="station_history">History</string>
     <string name="station_files">Files</string>
     <string name="flush">Finalize buffered rows</string>
@@ -129,7 +127,7 @@
     <string name="storage_failed">Storage stopped writing after an error. New rows are not being saved.</string>
     <string name="storage_degraded">The card is degraded. Replace it soon.</string>
     <string name="storage_full">The card is full. New rows are not being saved.</string>
-    <string name="device_title">Device</string>
+    <string name="device_title">About this sensor</string>
     <string name="device_connected_over">Connected over %1$s</string>
     <string name="device_firmware">firmware</string>
     <string name="device_protocol">protocol</string>
