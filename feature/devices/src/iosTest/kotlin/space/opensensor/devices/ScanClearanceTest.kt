@@ -29,7 +29,7 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * At the end of My devices, Collect from all and its info button stand clear of Scan, which floats over the
+ * At the end of My devices, Sync for all sensors and its info button stand clear of Scan, which floats over the
  * list (#146). The info button keeps its full touch target there. Rendered headless on the iOS simulator at
  * 100, 200 and 310 percent font, left to right and right to left, with a short and a long list, idle and
  * scanning. `ScanButtonTest` holds that the list goes on beside Scan.
@@ -75,7 +75,7 @@ class ScanClearanceTest {
     }
 
     private fun ComposeUiTest.info(): Rect? =
-        onAllNodes(hasContentDescription("More about Collect from all", substring = true))
+        onAllNodes(hasContentDescription("More about Sync", substring = true))
             .fetchSemanticsNodes().firstOrNull()?.boundsInRoot
 
     private fun ComposeUiTest.scan(): Rect = onNode(hasTestTag(SCAN_BUTTON_TAG)).fetchSemanticsNode().boundsInRoot
@@ -102,7 +102,7 @@ class ScanClearanceTest {
                 }
             }
         }
-        // Scrolled to the end. The progress row, the guide, the known header, the rows and Collect from all.
+        // Scrolled to the end. The progress row, the guide, the known header, the rows and Sync for all sensors.
         waitForIdle()
         onNode(hasScrollToIndexAction()).performScrollToIndex(3 + setup.known)
         waitForIdle()

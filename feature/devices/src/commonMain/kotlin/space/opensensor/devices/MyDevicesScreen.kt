@@ -104,7 +104,7 @@ data class DevicesPlatform(
  *
  * It is the one place to add a sensor. Once Bluetooth is allowed and the radio is on, the screen scans
  * while it is visible and stops when it leaves. Bluetooth is asked for only from a tap on Scan, on the
- * button of the [NearbyGuide] or on Collect from all. Opening a sensor never asks, see [openThing]. [units] shows the archive day means in the owner's unit system.
+ * button of the [NearbyGuide] or on Sync for all sensors. Opening a sensor never asks, see [openThing]. [units] shows the archive day means in the owner's unit system.
  */
 @Composable
 fun MyDevicesScreen(
