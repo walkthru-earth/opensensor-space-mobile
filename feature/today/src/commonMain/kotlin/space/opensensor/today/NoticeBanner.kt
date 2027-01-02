@@ -26,12 +26,12 @@ import space.opensensor.designsystem.BodyText
 import space.opensensor.designsystem.PillButton
 import space.opensensor.designsystem.WarningNote
 import space.opensensor.strings.resources.finish_setup
+import space.opensensor.strings.resources.not_saving_yet
 import space.opensensor.strings.resources.upload_title
 import space.opensensor.today.resources.Res
 import space.opensensor.today.resources.notice_battery_low
 import space.opensensor.today.resources.notice_flash_fallback
 import space.opensensor.today.resources.notice_hold_full
-import space.opensensor.today.resources.notice_setup_needed
 import space.opensensor.today.resources.notice_storage_stopped
 import space.opensensor.today.resources.notice_time_needed
 import space.opensensor.today.resources.notice_upload_stopped
@@ -40,7 +40,7 @@ import space.opensensor.strings.resources.Res as SharedRes
 /** The line of each STATUS `nt` notice, the board screen's words. Setup has a button here, so its line only says what is wrong. */
 internal fun noticeText(notice: StatusNotice): StringResource = when (notice) {
     StatusNotice.BATTERY_LOW -> Res.string.notice_battery_low
-    StatusNotice.SETUP_NEEDED -> Res.string.notice_setup_needed
+    StatusNotice.SETUP_NEEDED -> SharedRes.string.not_saving_yet
     StatusNotice.STORAGE_STOPPED -> Res.string.notice_storage_stopped
     StatusNotice.HOLD_FULL -> Res.string.notice_hold_full
     StatusNotice.TIME_NEEDED -> Res.string.notice_time_needed

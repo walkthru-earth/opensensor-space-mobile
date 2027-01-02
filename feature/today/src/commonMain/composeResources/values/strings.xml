@@ -164,7 +164,6 @@
     <string name="today_forget_button">Forget sensor</string>
     <string name="today_forget_unnamed">this sensor</string>
     <string name="notice_battery_low">Battery low, not recording, connect power</string>
-    <string name="notice_setup_needed">Not saving yet</string>
     <string name="notice_storage_stopped">Not saving, check the storage card</string>
     <string name="notice_hold_full">Still no time, oldest waiting readings dropped</string>
     <string name="notice_time_needed">Waiting for time, connect Wi-Fi or open the app</string>

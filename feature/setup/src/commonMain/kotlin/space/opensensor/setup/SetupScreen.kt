@@ -119,6 +119,7 @@ import space.opensensor.strings.resources.action_try_again
 import space.opensensor.strings.resources.device_screen_title
 import space.opensensor.strings.resources.history_of
 import space.opensensor.strings.resources.msg_pairing_timed_out
+import space.opensensor.strings.resources.not_saving_yet
 import space.opensensor.strings.resources.sensor_name_note
 import space.opensensor.strings.resources.sensor_name_title
 import space.opensensor.strings.resources.sensor_name_too_long
@@ -175,6 +176,8 @@ fun SetupScreen(
     // can be read before pairing ends, so pairing hands the plan over again.
     val plan = configState?.setupPlan
     LaunchedEffect(plan, s.paired) { controller.onPlan(plan) }
+    // Without its template a board gets no setup record, and then it goes on saving nothing. The last page says which it is.
+    val saves = (plan ?: s.plan)?.boardSetUp == true
     if (s.askClose) {
         AlertDialog(
             onDismissRequest = controller::dismissClose,
@@ -197,7 +200,7 @@ fun SetupScreen(
                     }
                 },
                 title = {
-                    FitText(pageTitle(s), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+                    FitText(pageTitle(s, saves), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
                 },
             )
         },
@@ -226,8 +229,7 @@ fun SetupScreen(
                     stepItems(page.id, s, configState, onConfigAction)
                 }
                 SetupPage.Done -> {
-                    // Without its template a board gets no setup record, and then it goes on saving nothing.
-                    if (s.plan?.boardSetUp == true) item(key = "done") { BodyText(stringResource(Res.string.setup_done_body)) }
+                    if (saves) item(key = "done") { BodyText(stringResource(Res.string.setup_done_body)) }
                     item(key = "name") { NameCard(s, controller) }
                 }
             }
@@ -237,12 +239,12 @@ fun SetupScreen(
 
 /** A board step's template label in the app language, else the page's own title. */
 @Composable
-private fun pageTitle(s: SetupUiState): String = s.title(preferredLanguage()) ?: stringResource(pageTitleRes(s))
+private fun pageTitle(s: SetupUiState, saves: Boolean): String = s.title(preferredLanguage()) ?: stringResource(pageTitleRes(s, saves))
 
-private fun pageTitleRes(s: SetupUiState): StringResource = when (val page = s.page) {
+private fun pageTitleRes(s: SetupUiState, saves: Boolean): StringResource = when (val page = s.page) {
     SetupPage.Connect, SetupPage.Loading -> Res.string.setup_title
     SetupPage.Air -> Res.string.setup_now_title
-    SetupPage.Done -> Res.string.setup_done_title
+    SetupPage.Done -> if (saves) Res.string.setup_done_title else SharedRes.string.not_saving_yet
     is SetupPage.Step -> when {
         s.step?.kind == PlanStepKind.UNSUPPORTED -> Res.string.setup_title
         s.step?.kind == PlanStepKind.GENERIC -> SharedRes.string.device_screen_title

@@ -269,6 +269,7 @@
     <string name="upload_title">Cloud upload</string>
     <string name="action_go_on">Go on</string>
     <string name="finish_setup">Finish setup</string>
+    <string name="not_saving_yet">Not saving yet</string>
     <string name="sensor_name_title">Name</string>
     <string name="sensor_name_note">Stays on this phone. Leave it empty to use the sensor name.</string>
     <string name="sensor_name_too_long">Up to 32 characters.</string>
