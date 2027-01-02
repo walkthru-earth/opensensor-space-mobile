@@ -756,6 +756,7 @@ class DeviceConfigController(
         val draft = location.value.draft.withFix(cell, resolution)
         val lookup = draft.country.isEmpty() || draft.countryFound
         location.value = location.value.copy(draft = if (lookup) draft.copy(country = "", countryFound = false) else draft, result = null)
+        phoneFix.update { it.copy(failed = false) }
         countryJob?.cancel()
         countryJob = if (lookup) lookUpCountry(cell) else null
     }

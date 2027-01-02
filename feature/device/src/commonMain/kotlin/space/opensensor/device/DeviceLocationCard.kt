@@ -1,15 +1,21 @@
 package space.opensensor.device
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.LifecycleStartEffect
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.protocol.ThingMobility
 import space.opensensor.designsystem.AppIcons
@@ -48,14 +55,12 @@ import space.opensensor.designsystem.InfoNote
 import space.opensensor.designsystem.OutlinePillButton
 import space.opensensor.designsystem.PillButton
 import space.opensensor.designsystem.SegmentedChoice
-import space.opensensor.designsystem.WarningNote
 import space.opensensor.device.resources.Res
 import space.opensensor.device.resources.device_back
 import space.opensensor.device.resources.location_area_detail
 import space.opensensor.device.resources.location_area_km2
 import space.opensensor.device.resources.location_area_m2
 import space.opensensor.device.resources.location_cell_change
-import space.opensensor.device.resources.location_choose_first
 import space.opensensor.device.resources.location_clear
 import space.opensensor.device.resources.location_configure
 import space.opensensor.device.resources.location_country
@@ -77,12 +82,15 @@ import space.opensensor.device.resources.location_permission
 import space.opensensor.device.resources.location_permission_settings
 import space.opensensor.device.resources.location_placement
 import space.opensensor.device.resources.location_precision_info
+import space.opensensor.device.resources.location_removed_unsaved
 import space.opensensor.device.resources.location_save
+import space.opensensor.device.resources.location_save_area
 import space.opensensor.device.resources.location_saved
 import space.opensensor.device.resources.location_set
 import space.opensensor.device.resources.location_site_title
 import space.opensensor.device.resources.location_stop
 import space.opensensor.device.resources.location_title
+import space.opensensor.device.resources.location_unsaved
 import space.opensensor.device.resources.location_unset
 import space.opensensor.device.resources.location_unsupported
 import space.opensensor.device.resources.location_upload_unread
@@ -137,7 +145,7 @@ fun DeviceLocationForm(state: DeviceConfigUiState, onAction: (DeviceConfigAction
             // A moving Thing takes no configured cell. Its own receiver places each row, or nothing does.
             Text(stringResource(if (loc.movingWithoutGnss) Res.string.location_moving_no_gnss else Res.string.location_moving_gnss))
         } else {
-            Text(if (draft.cell.isEmpty()) stringResource(Res.string.location_unset) else stringResource(Res.string.location_set))
+            Text(stringResource(areaWords(loc) ?: Res.string.location_unset))
             // The cell id is for people who read H3. Simple shows the words only.
             if (state.level.detailed && draft.cell.isNotEmpty()) Text(draft.cell)
             if (loc.supported == false) Text(stringResource(Res.string.location_unsupported))
@@ -204,11 +212,6 @@ private fun LocationPickerDialog(state: DeviceConfigUiState, onAction: (DeviceCo
     val draft = loc.draft
     val title = stringResource(Res.string.location_title)
     val request = rememberDeviceLocationRequest()
-    var needsCellWarning by remember { mutableStateOf(false) }
-    val selectCell: (String) -> Unit = { cell ->
-        needsCellWarning = false
-        onAction(DeviceConfigAction.LocationCell(cell, DeviceLocationDraft.RESOLUTION))
-    }
     val latestOnAction by rememberUpdatedState(onAction)
     // The controller runs the fix (#315). The picker only draws its state.
     val fix = state.phoneFix
@@ -232,119 +235,165 @@ private fun LocationPickerDialog(state: DeviceConfigUiState, onAction: (DeviceCo
             settingsBody = stringResource(Res.string.location_permission_settings),
         )
     )
-    val locate = {
-        request.access.run(onDeclined = { latestOnAction(DeviceConfigAction.LocationDeclined) }) {
-            latestOnAction(DeviceConfigAction.Locate(request.cell))
+    Dialog(onDismissRequest = { if (!loc.working) close() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        LocationPickerPage(
+            state = state,
+            onAction = onAction,
+            onLocate = {
+                if (locating) {
+                    onAction(DeviceConfigAction.StopLocating)
+                } else {
+                    request.access.run(onDeclined = { latestOnAction(DeviceConfigAction.LocationDeclined) }) {
+                        latestOnAction(DeviceConfigAction.Locate(request.cell))
+                    }
+                }
+            },
+            onUseGnss = { cell ->
+                onAction(DeviceConfigAction.LocationCell(cell, DeviceLocationDraft.RESOLUTION))
+                focus = CellFocus(cell, (focus?.serial ?: 0) + 1)
+            },
+            onClose = close,
+        ) { modifier, controls ->
+            CellPicker(
+                selected = draft.cell.ifEmpty { null },
+                onSelect = { cell -> onAction(DeviceConfigAction.LocationCell(cell, DeviceLocationDraft.RESOLUTION)) },
+                modifier = modifier,
+                focus = focus,
+                enabled = state.canPickArea,
+                controls = controls,
+            )
         }
     }
-    val canPick = state.canEdit && !loc.working
-    val canSave = state.canEdit && !state.snapshot.syncRunning && !loc.working && !locating && !draft.needsFix && countryValid(draft.country)
-    Dialog(onDismissRequest = { if (!loc.working) close() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = close, enabled = !loc.working) {
-                        Icon(AppIcons.ArrowBack, contentDescription = stringResource(Res.string.device_back))
-                    }
-                    FitText(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
-                    InfoButton(InfoContent(title, listOf(stringResource(Res.string.location_info), stringResource(Res.string.location_precision_info))))
-                    TextButton(enabled = canSave, onClick = {
-                        if (draft.cell.isEmpty() && loc.storedCell.isEmpty()) {
-                            needsCellWarning = true
-                        } else {
-                            onAction(DeviceConfigAction.SaveLocation)
-                            close()
-                        }
-                    }) { Text(stringResource(Res.string.location_save)) }
+}
+
+private val DeviceConfigUiState.canPickArea: Boolean get() = canEdit && !location.working
+
+/** What the phone and the sensor know of the area. Null for no area on either. */
+private fun areaWords(loc: DeviceLocationState): StringResource? = when {
+    loc.draft.cell.isEmpty() -> if (loc.storedCell.isEmpty()) null else Res.string.location_removed_unsaved
+    loc.unsaved -> Res.string.location_unsaved
+    else -> Res.string.location_set
+}
+
+/**
+ * The page around the area map. What to do next, what is saved and the one large Save stand below the [map], where the thumb
+ * is. While no area is chosen the phone location is a button with words, and after that the small button on the map.
+ */
+@Composable
+internal fun LocationPickerPage(
+    state: DeviceConfigUiState,
+    onAction: (DeviceConfigAction) -> Unit,
+    onLocate: () -> Unit,
+    onUseGnss: (String) -> Unit,
+    onClose: () -> Unit,
+    map: @Composable (Modifier, controls: @Composable ColumnScope.() -> Unit) -> Unit,
+) {
+    val loc = state.location
+    val draft = loc.draft
+    val title = stringResource(Res.string.location_title)
+    val locating = state.phoneFix.locating
+    val canPick = state.canPickArea
+    val chosen = draft.cell.isNotEmpty()
+    val canSave = canPick && !state.snapshot.syncRunning && !locating && !draft.needsFix && countryValid(draft.country) && (chosen || loc.storedCell.isNotEmpty())
+    // While a slow fix runs the same button stops it. Nothing is kept from a stopped fix.
+    val locateWords = stringResource(if (locating) Res.string.location_stop else Res.string.location_use_phone)
+    val tapLocate = { if (locating || canPick) onLocate() }
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onClose, enabled = !loc.working) {
+                    Icon(AppIcons.ArrowBack, contentDescription = stringResource(Res.string.device_back))
                 }
-                CellPicker(
-                    selected = draft.cell.ifEmpty { null },
-                    onSelect = selectCell,
-                    modifier = Modifier.weight(1f),
-                    focus = focus,
-                    enabled = canPick,
-                    controls = {
-                        PickerLocateButton(
-                            onClick = {
-                                if (locating) {
-                                    onAction(DeviceConfigAction.StopLocating)
-                                } else if (canPick) {
-                                    locate()
-                                }
-                            },
-                            // While a slow fix runs the same button stops it. Nothing is kept from a stopped fix.
-                            contentDescription = stringResource(if (locating) Res.string.location_stop else Res.string.location_use_phone),
-                            busy = locating,
-                        )
-                    },
-                )
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    // One status line, read out as a cell is picked or a fix lands or fails.
-                    val status = when {
-                        locating -> stringResource(Res.string.location_locating)
-                        fix.failed -> stringResource(Res.string.location_fix_failed)
-                        draft.needsFix -> stringResource(Res.string.location_fresh_required)
-                        draft.cell.isNotEmpty() -> stringResource(Res.string.location_set)
-                        else -> stringResource(Res.string.location_placement)
+                FitText(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
+                InfoButton(InfoContent(title, listOf(stringResource(Res.string.location_info), stringResource(Res.string.location_precision_info))))
+            }
+            BoxWithConstraints(Modifier.weight(1f)) {
+                // The words scroll in what is left of this at a large font, so the map keeps its part and Save stays in sight.
+                val most = maxHeight * PANEL_PART
+                Column(Modifier.fillMaxSize()) {
+                    map(Modifier.weight(1f)) {
+                        if (chosen) PickerLocateButton(onClick = tapLocate, contentDescription = locateWords, busy = locating)
                     }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(status, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                            // The cell size in words. Detailed adds the H3 resolution and the cell id.
-                            val area = areaText(draft.resolution, state.level.detailed)
-                            val areaLine = if (!state.level.detailed && draft.country.isNotEmpty()) "$area · ${draft.country}" else area
-                            Text(areaLine, style = MaterialTheme.typography.labelMedium)
-                            if (state.level.detailed && draft.cell.isNotEmpty()) Text(draft.cell, style = MaterialTheme.typography.labelMedium)
-                        }
-                        if (!state.level.detailed && draft.cell.isNotEmpty()) {
-                            TextButton(enabled = canPick && !locating, onClick = { onAction(DeviceConfigAction.ClearLocation) }) {
-                                Text(stringResource(Res.string.location_clear))
+                    Column(Modifier.fillMaxWidth().heightIn(max = most).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AreaStatus(state, onAction)
+                            if (!chosen) OutlinePillButton(locateWords, onClick = tapLocate, enabled = locating || canPick)
+                            if (loc.cellChanges) InfoNote(stringResource(Res.string.location_cell_change))
+                            loc.gnssCell?.takeIf { it != draft.cell }?.let { gnss ->
+                                OutlinePillButton(stringResource(Res.string.location_use_gnss), onClick = { onUseGnss(gnss) }, enabled = canPick && !locating)
                             }
+                            if (state.level.detailed) CountryField(state, onAction)
                         }
-                    }
-                    if (needsCellWarning && draft.cell.isEmpty()) {
-                        Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-                            WarningNote(stringResource(Res.string.location_choose_first))
-                        }
-                    }
-                    if (loc.cellChanges) InfoNote(stringResource(Res.string.location_cell_change))
-                    loc.gnssCell?.takeIf { it != draft.cell }?.let { gnss ->
-                        OutlinePillButton(
-                            stringResource(Res.string.location_use_gnss),
+                        Spacer(Modifier.height(8.dp))
+                        PillButton(
+                            // With no area left on the map the button takes the saved one off the sensor.
+                            stringResource(if (chosen || loc.storedCell.isEmpty()) Res.string.location_save_area else Res.string.location_save),
                             onClick = {
-                                selectCell(gnss)
-                                focus = CellFocus(gnss, (focus?.serial ?: 0) + 1)
+                                onAction(DeviceConfigAction.SaveLocation)
+                                onClose()
                             },
-                            enabled = canPick && !locating,
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = canSave,
+                            arrow = false,
                         )
-                    }
-                    if (state.level.detailed) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(
-                                value = draft.country,
-                                onValueChange = { if (it.length <= 2) onAction(DeviceConfigAction.LocationCountry(it)) },
-                                label = { Text(stringResource(Res.string.location_country)) },
-                                // The hint turns into the reason when the code cannot be saved, and is read out then.
-                                isError = !countryValid(draft.country),
-                                supportingText = {
-                                    Text(
-                                        stringResource(if (countryValid(draft.country)) Res.string.location_country_info else Res.string.location_country_error),
-                                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                                    )
-                                },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                                enabled = !loc.working,
-                            )
-                            TextButton(enabled = canPick && !locating && draft.cell.isNotEmpty(), onClick = { onAction(DeviceConfigAction.ClearLocation) }) {
-                                Text(stringResource(Res.string.location_clear))
-                            }
-                        }
                     }
                 }
             }
         }
     }
+}
+
+/** The most of the page that the words below the map take. */
+private const val PANEL_PART = 0.6f
+
+/** One status line, read out as a cell is picked or a fix lands or fails, with the size of the area and the way to take it back. */
+@Composable
+private fun AreaStatus(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -> Unit) {
+    val loc = state.location
+    val draft = loc.draft
+    val status = when {
+        state.phoneFix.locating -> Res.string.location_locating
+        state.phoneFix.failed -> Res.string.location_fix_failed
+        draft.needsFix -> Res.string.location_fresh_required
+        else -> areaWords(loc) ?: Res.string.location_placement
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(status), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            // The cell size in words. Detailed adds the H3 resolution and the cell id.
+            val area = areaText(draft.resolution, state.level.detailed)
+            val areaLine = if (!state.level.detailed && draft.country.isNotEmpty()) "$area · ${draft.country}" else area
+            Text(areaLine, style = MaterialTheme.typography.labelMedium)
+            if (state.level.detailed && draft.cell.isNotEmpty()) Text(draft.cell, style = MaterialTheme.typography.labelMedium)
+        }
+        if (draft.cell.isNotEmpty()) {
+            TextButton(enabled = state.canPickArea && !state.phoneFix.locating, onClick = { onAction(DeviceConfigAction.ClearLocation) }) {
+                Text(stringResource(Res.string.location_clear))
+            }
+        }
+    }
+}
+
+/** The country code, at Detailed. Simple shows the one that was found after the area. */
+@Composable
+private fun CountryField(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -> Unit) {
+    val draft = state.location.draft
+    OutlinedTextField(
+        value = draft.country,
+        onValueChange = { if (it.length <= 2) onAction(DeviceConfigAction.LocationCountry(it)) },
+        label = { Text(stringResource(Res.string.location_country)) },
+        // The hint turns into the reason when the code cannot be saved, and is read out then.
+        isError = !countryValid(draft.country),
+        supportingText = {
+            Text(
+                stringResource(if (countryValid(draft.country)) Res.string.location_country_info else Res.string.location_country_error),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+        enabled = !state.location.working,
+    )
 }
 
 /** The area of one cell at [resolution] in words, with the H3 resolution added at [detailed]. */

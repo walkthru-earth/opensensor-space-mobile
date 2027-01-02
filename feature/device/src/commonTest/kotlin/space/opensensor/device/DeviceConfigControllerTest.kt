@@ -858,6 +858,9 @@ class DeviceConfigControllerTest {
         c.locate { null }
         assertEquals(PhoneFixState(failed = true), c.state.value.phoneFix)
         assertEquals("", c.state.value.location.draft.cell)
+        // The owner helps themselves with a tap on the map, so the words about the phone location go.
+        c.acceptLocationCell(CELL8, 8)
+        assertEquals(PhoneFixState(), c.state.value.phoneFix)
     }
 
     @Test

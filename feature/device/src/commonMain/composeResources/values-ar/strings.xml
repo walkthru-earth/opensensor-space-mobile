@@ -142,6 +142,8 @@
     <string name="location_info">اختر المنطقة التي يوجد فيها المستشعر. مساحة كل منطقة نحو 0.74 كم². تُحفظ تلك المنطقة فقط على الجهاز ولا يؤدي ذلك إلى تفعيل الرفع.</string>
     <string name="location_set">تم تحديد المنطقة</string>
     <string name="location_unset">غير محدد</string>
+    <string name="location_unsaved">تم الاختيار، ولم يُحفظ بعد</string>
+    <string name="location_removed_unsaved">أُزيلت هنا، وما زالت محفوظة على المستشعر</string>
     <string name="location_unsupported">هذا البرنامج الثابت لا يدعم إعداد الموقع</string>
     <string name="location_configure">اختيار المنطقة</string>
     <string name="location_saved">تم تأكيد الموقع على الجهاز</string>
@@ -150,7 +152,6 @@
     <string name="location_permission">استخدم موقع الهاتف التقريبي لتحريك الخريطة قرب هذا المستشعر</string>
     <string name="location_permission_settings">اسمح بالموقع التقريبي في الإعدادات لتحريك الخريطة قرب هذا المستشعر</string>
     <string name="location_placement">اضغط على المنطقة التي يوجد فيها المستشعر</string>
-    <string name="location_choose_first">اختر منطقة على الخريطة أولًا</string>
     <string name="location_precision_info">تُحفظ المنطقة فقط، وليس المكان الدقيق. موقع الهاتف يحرّك الخريطة ويختار منطقة إن لم تُختر واحدة. لا تُرسل المنطقة إلا عند الحفظ.</string>
     <string name="location_area_km2">نحو %1$s كم²</string>
     <string name="location_area_m2">نحو %1$s م²</string>
@@ -169,6 +170,7 @@
     <string name="location_clear">مسح الموقع</string>
     <string name="location_upload_unread">التطبيق ما قدرش يعرف الحساس ده بيرفع ملفاته فين، فالتغيير لمتنقل ما اتبعتش. ممكن المحاولة مرة تانية.</string>
     <string name="location_save">الحفظ على الجهاز</string>
+    <string name="location_save_area">حفظ هذه المنطقة</string>
     <string name="config_problem_site">إحدى قيم بيانات الموقع غير صالحة. راجع الحقول.</string>
     <string name="config_problem_field">هذه القيمة غير مسموح بها هنا.</string>
     <string name="site_title">بيانات الموقع</string>
