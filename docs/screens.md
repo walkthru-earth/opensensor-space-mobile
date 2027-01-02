@@ -484,8 +484,9 @@ The Station page of one sensor, shared by both apps.
 At every level while the link is ready, a line under the connection banner shows the raised STATUS `nt`
 bit of highest priority (`StatusNotices.top`, bit 5, 0, 1, 3, 2, 4, 6), the same one the board screen
 shows. Faults are a warning strip. `flash_fallback` and `upload_stopped` are a quiet note, since rows are
-still saved, and `upload_stopped` has a **Cloud upload** button that opens Device settings. Firmware
-without `nt` shows none.
+still saved, and `upload_stopped` has a **Cloud upload** button that opens Device settings at the Cloud
+upload card (`DeviceKey.atUpload`, `OpenAtUpload`), unless the person scrolls first. Firmware without `nt`
+shows none.
 
 **GPS line**
 
@@ -693,6 +694,10 @@ shows only after a change, and an empty field brings back the name of the sensor
 **Typed secrets.** While the PIN or the Wi-Fi passphrase field is on screen it is kept out of captures. Android
 uses `FLAG_SECURE`. iOS covers the page before the app switcher snapshot and forces the mask while the screen is
 recorded or mirrored. iOS cannot block a still screenshot, so one hides a revealed PIN or passphrase again.
+
+**Old firmware.** The card of a sensor whose firmware is too old, and the same message in setup, have *How to
+update* (`FirmwareGuideLink`). It opens the newest firmware release in the browser, whose text says how to update
+a board and keep its settings.
 
 ### Cloud upload card
 

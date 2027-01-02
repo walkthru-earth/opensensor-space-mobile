@@ -39,9 +39,12 @@ data class HistoryKey(val address: String) : AppKey
 @Serializable
 data class FilesKey(val address: String) : AppKey
 
-/** Device configuration. Pairing mode, Wi-Fi, LAN token, bonds (protocol v2). */
+/**
+ * Device configuration. Pairing mode, Wi-Fi, LAN token, bonds (protocol v2). With [atUpload] the page opens
+ * at the Cloud upload card, for the notice that an upload stopped.
+ */
 @Serializable
-data class DeviceKey(val address: String) : AppKey
+data class DeviceKey(val address: String, val atUpload: Boolean = false) : AppKey
 
 /** Advanced mode only. Raw status JSON, frame log, device log, raw commands. */
 @Serializable

@@ -279,6 +279,7 @@ internal fun AppRoot(
                                     TodayAction.OpenHistory -> nav.open(key, HistoryKey(key.address))
                                     TodayAction.OpenFiles -> nav.open(key, FilesKey(key.address))
                                     TodayAction.OpenDevice -> nav.open(key, DeviceKey(key.address))
+                                    TodayAction.OpenUpload -> nav.open(key, DeviceKey(key.address, atUpload = true))
                                     // Debug borrows the authenticated link for this sensor, whether Wi-Fi or Bluetooth.
                                     TodayAction.OpenDebug -> {
                                         val lan = today.state.connectedLanForThing(devices.thingFor(key.address))
@@ -304,7 +305,7 @@ internal fun AppRoot(
                     entry<DeviceKey> { key ->
                         if (IosKnown.isPeripheral(key.address)) {
                             LeasePeripheral(leases, key.address)
-                            DeviceSettingsEntry(key.address, devices, configLinks, autoSync, requestBluetooth, onBack = { nav.popIfTop { it == key } })
+                            DeviceSettingsEntry(key.address, devices, configLinks, autoSync, requestBluetooth, atUpload = key.atUpload, onBack = { nav.popIfTop { it == key } })
                         } else {
                             LaunchedEffect(key) { nav.popIfTop { it == key } }
                         }
@@ -378,6 +379,7 @@ private fun DeviceSettingsEntry(
     links: DeviceConfigLinks,
     autoSync: AutoSyncSettings,
     requestBluetooth: () -> Unit,
+    atUpload: Boolean,
     onBack: () -> Unit,
 ) {
     val holder = viewModel(key = "device-settings-$address") { DeviceSettingsHolder(address, devices, links) }
@@ -399,6 +401,7 @@ private fun DeviceSettingsEntry(
         },
         scan = sticker.scan,
         canScan = sticker.available,
+        atUpload = atUpload,
         lead = if (known) ({ AutoSyncSwitch(autoSync, address) }) else null,
         bluetooth = bluetooth,
         naming = holder.naming,

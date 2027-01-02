@@ -31,10 +31,12 @@ import space.opensensor.device.DeviceConfigAction
 import space.opensensor.device.DeviceConfigUiState
 import space.opensensor.device.FollowPointer
 import space.opensensor.device.LanAccess
+import space.opensensor.device.OpenAtUpload
 import space.opensensor.device.SensorNameCard
 import space.opensensor.device.SensorNameState
 import space.opensensor.device.StickerScan
 import space.opensensor.device.deviceSettingsItems
+import space.opensensor.strings.resources.Res as SharedRes
 import space.opensensor.strings.resources.action_back
 import space.opensensor.strings.resources.action_reconnect
 import space.opensensor.strings.resources.device_refresh
@@ -44,7 +46,6 @@ import space.opensensor.strings.resources.nav_disconnect
 import space.opensensor.today.DeviceInfoCard
 import space.opensensor.ui.components.ConnectionBanner
 import space.opensensor.ui.device.cards.AutoSyncCard
-import space.opensensor.strings.resources.Res as SharedRes
 
 /** Everything the Device screen can ask for. Device-changing ones are confirmed by the shared controller. */
 sealed interface DeviceAction {
@@ -70,6 +71,8 @@ data class DeviceExtras(
     val stickerScan: StickerScan? = null,
     val lanAccess: LanAccess = LanAccess(granted = true, requestable = false),
     val naming: SensorNameState = SensorNameState(),
+    /** The page was opened for the Cloud upload card. */
+    val atUpload: Boolean = false,
 )
 
 /**
@@ -90,6 +93,7 @@ fun DeviceScreen(
 ) {
     val listState = rememberLazyListState()
     FollowPointer(config, listState) { onAction(DeviceAction.Config(it)) }
+    if (extras.atUpload) OpenAtUpload(config, listState)
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,

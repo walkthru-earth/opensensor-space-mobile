@@ -71,6 +71,7 @@ private fun EntryProviderScope<NavKey>.androidEntries(nav: TabNavigator, develop
             onOpenHistory = { nav.open(key, HistoryKey(key.address)) },
             onOpenFiles = { nav.open(key, FilesKey(key.address)) },
             onOpenDevice = { nav.open(key, DeviceKey(key.address)) },
+            onOpenUpload = { nav.open(key, DeviceKey(key.address, atUpload = true)) },
             // The shell checks the stored level itself, and the Debug screen pops when the level drops.
             onOpenDebug = { nav.openDebug(key, key.address, developer = developer()) },
             onDisconnected = { nav.closeSensor(key) },
@@ -100,6 +101,7 @@ private fun EntryProviderScope<NavKey>.androidEntries(nav: TabNavigator, develop
     entry<DeviceKey> { key ->
         DeviceRoute(
             address = key.address,
+            atUpload = key.atUpload,
             onBack = { nav.popIfTop { it == key } },
             onDisconnected = { nav.closeSensor(key) },
         )
