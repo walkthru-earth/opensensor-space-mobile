@@ -139,6 +139,8 @@
     <string name="location_info">Pick the area where the sensor stands. Each area is about 0.74 km². Only that area is saved on the device. This does not turn on uploads.</string>
     <string name="location_set">Area set</string>
     <string name="location_unset">Not set</string>
+    <string name="location_unsaved">Chosen, not saved yet</string>
+    <string name="location_removed_unsaved">Removed here, still saved on the sensor</string>
     <string name="location_unsupported">This firmware does not support location setup</string>
     <string name="location_configure">Choose area</string>
     <string name="location_saved">Location confirmed on device</string>
@@ -147,7 +149,6 @@
     <string name="location_permission">Use approximate phone location to move the map near this sensor</string>
     <string name="location_permission_settings">Allow approximate location in Settings to move the map near this sensor</string>
     <string name="location_placement">Tap the area where the sensor stands</string>
-    <string name="location_choose_first">Choose an area on the map first</string>
     <string name="location_precision_info">Only the area is saved, never the exact place. Phone location moves the map and picks an area if none is chosen. The area is sent only on Save.</string>
     <string name="location_area_km2">About %1$s km²</string>
     <string name="location_area_m2">About %1$s m²</string>
@@ -166,6 +167,7 @@
     <string name="location_clear">Clear location</string>
     <string name="location_upload_unread">The app could not read where this sensor uploads its files, so the change to Moving was not sent. Try again.</string>
     <string name="location_save">Save on device</string>
+    <string name="location_save_area">Save this area</string>
     <string name="config_problem_site">A site value is not valid. Check the site fields.</string>
     <string name="config_problem_field">This value is not allowed here.</string>
     <string name="site_title">Site</string>

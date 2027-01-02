@@ -1,6 +1,10 @@
 package space.opensensor.map
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -9,6 +13,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
 import space.opensensor.designsystem.MinTouchTarget
 import space.opensensor.uitest.awaitContent
 import kotlin.test.Test
@@ -51,5 +56,21 @@ class ZoomControlsSemanticsTest {
         awaitContent()
         assertEquals(1, zoomIns)
         assertEquals(2, zoomOuts)
+    }
+
+    /** A phone on its side with an area chosen leaves the map too low for the buttons one over the other. */
+    @Test
+    fun onALowMapBothZoomButtonsAreWholeUnderTheLocationButton() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                Row(Modifier.size(width = 400.dp, height = 130.dp)) {
+                    Box(Modifier.weight(1f))
+                    PickerControls(controls = { Box(Modifier.size(MinTouchTarget)) }) { ZoomPair(onZoomIn = {}, onZoomOut = {}) }
+                }
+            }
+        }
+        awaitContent()
+        onNodeWithContentDescription("Zoom in").assertTarget()
+        onNodeWithContentDescription("Zoom out").assertTarget()
     }
 }

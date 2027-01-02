@@ -17,8 +17,9 @@ or LAN session, in the same shared screen on Android and iOS. It needs firmware 
 1. Open Choose area. A full screen map shows the H3 resolution 8 cells around its middle, each
    about 0.74 km². Below zoom 12 the cells are too small to tap and the map asks to zoom in. It
    opens on the saved cell, or on the phone's time zone region.
-2. Move the map by hand, by place search, or with the location button. Place search reads the
-   bundled GeoNames list on the phone, so typing never leaves it. In this flow only the location
+2. Move the map by hand, by place search, or with the location button. It has words, *Use phone
+   location*, under the map while no area is chosen, and is the small button on the map after that.
+   Place search reads the bundled GeoNames list on the phone, so typing never leaves it. In this flow only the location
    button asks for foreground approximate OS access and a one-shot fix. While it waits, the same
    button stops it, and it gives up after 25 seconds. Denial or timeout shows a failed fix note.
    A picked place only moves the map. The fix moves the map too, and when no cell is chosen yet
@@ -28,9 +29,10 @@ or LAN session, in the same shared screen on Android and iOS. It needs firmware 
 4. The country fills itself when it is empty (see Country below). Detailed shows the field to
    enter or change the assigned ISO alpha-2 code, such as EG. A code that is not two letters
    A to Z says so under the field and keeps Save off. Simple shows the country after the area.
-5. Tap Save. With no cell drafted or stored, Save warns to choose an area first. Readback must
-   match before the app says saved. Clear and Save removes the cell. This flow does not enable
-   uploads.
+5. Tap *Save this area*, the one large button under the map. Until then the map and the card that
+   opened it say *Chosen, not saved yet*, and with no cell drafted or stored Save is off. Readback must
+   match before the app says saved. Clear and *Save on device* removes the cell, and until that save the
+   map says that the sensor still has it. This flow does not enable uploads.
 
 With the network switch in Settings off the map is a plain paper grid with no basemap, and the
 cells and search still work. With it on the basemap tiles come from the public Protomaps
