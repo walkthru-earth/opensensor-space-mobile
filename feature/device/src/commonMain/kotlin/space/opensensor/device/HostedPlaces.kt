@@ -148,7 +148,13 @@ class PlaceReceipt private constructor(internal val text: String) {
     }
 }
 
-/** The key of one sensor, which the desk gives once. In memory until the board has it, and never printed. */
-class PlaceKey internal constructor(internal val text: String) {
+/** Which place a key is for. It follows the page of the last yes, and the key of a fixed place ends a yes to trips. */
+enum class KeyFor(internal val word: String) { FIXED("fixed"), TRIPS("trips") }
+
+/**
+ * The key of one sensor, which the desk gives once. In memory until the board has it, and never printed. [of] is null when the desk does not say
+ * it, as one from before the field does, or with a word that the app does not know.
+ */
+class PlaceKey internal constructor(internal val text: String, val of: KeyFor? = null) {
     override fun toString(): String = "PlaceKey(<redacted>)"
 }

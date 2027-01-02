@@ -344,6 +344,12 @@ internal class TripsController(
         step(where(want, kept, now, refused = true), kept, now)
     }
 
+    /** The desk said so with a key, and the board has its place now. Its page is offered again, as after a no to the time. */
+    private suspend fun tripsEnded(thing: String) {
+        ports.receipts.trips(thing)?.note?.let { ports.receipts.keepTrips(thing, it.copy(from = null, known = false)) }
+        noYes(thing)
+    }
+
     /** Opens the page for trips in the browser of the phone, under the rules of [HostedPlaceController.openPage]. */
     fun openPage(language: PlaceLanguage, open: (link: String) -> Boolean) {
         val thing = of ?: return
@@ -357,7 +363,8 @@ internal class TripsController(
             if (want.ours && found.kept == null) return@launch step(PlaceStep.OTHER_PHONE)
             if (!want.onBoard && found.kept?.done == true) return@launch step(noKey(want))
             val kept = found.kept ?: ports.receipts.findOrMake(thing, PLACE) ?: return@launch step(PlaceStep.NO_STORE)
-            val before = (ports.receipts.trips(thing) ?: return@launch step(PlaceStep.NO_STORE)).note
+            val trips = ports.receipts.trips(thing) ?: return@launch step(PlaceStep.NO_STORE)
+            val before = trips.note
             if (before?.from != null && want.onBoard) return@launch rest(before, want.moving)
             if (want.held) return@launch step(PlaceStep.TRIPS_HELD)
             if (kept.visits.now(nowEpochS(), want.ended, trips = true) == PageTime.WAITS) return@launch step(PlaceStep.LATER, kept, before)
@@ -376,7 +383,11 @@ internal class TripsController(
             if (opened) return@launch
             // Nobody saw the page, so this was no visit.
             ports.receipts.noVisit(thing, PLACE, kept)
-            if (before == null) ports.receipts.dropTrips(thing) else ports.receipts.keepTrips(thing, before)
+            when {
+                before != null -> ports.receipts.keepTrips(thing, before)
+                trips.left -> ports.receipts.leaveTrips(thing)
+                else -> ports.receipts.dropTrips(thing)
+            }
             step(PlaceStep.NO_BROWSER, kept, before)
         }
     }
@@ -489,6 +500,8 @@ internal class TripsController(
             if (key == null) return if (state.value.step == PlaceStep.REFUSED) noYes(thing, ports.receipts.trips(thing)?.note?.from) else Unit
             held = key
             if (!give(key)) return
+            // It came by a yes for a fixed sensor, so none to trips runs. The next one brings the time and needs no other key.
+            if (key.key.of == KeyFor.FIXED) return tripsEnded(thing)
         }
         step(if (move) sets else PlaceStep.ASKING)
         val before = (ports.receipts.trips(thing) ?: return step(PlaceStep.NO_STORE)).note

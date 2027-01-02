@@ -62,7 +62,7 @@ class PlaceDesk(val place: HostedPlace, private val engine: HttpJsonEngine) {
 
     /** `POST /v1/key` for [thing], a UUID in small letters. */
     suspend fun key(thing: String, receipt: PlaceReceipt): DeskAnswer<PlaceKey> = post("/v1/key", thing, receipt) { answer ->
-        answer.body.text("secret")?.takeIf { it.isNotEmpty() && UploadRules.secret(it) == null }?.let(::PlaceKey)
+        answer.body.text("secret")?.takeIf { it.isNotEmpty() && UploadRules.secret(it) == null }?.let { key -> PlaceKey(key, KeyFor.entries.firstOrNull { it.word == answer.body.text("for") }) }
     }
 
     /** `POST /v1/moving` for [thing]. While the yes runs, each answer has the same time. */

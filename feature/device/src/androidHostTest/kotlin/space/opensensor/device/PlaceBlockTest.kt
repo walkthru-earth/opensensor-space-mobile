@@ -273,12 +273,14 @@ class PlaceBlockTest {
 
         actions.clear()
         val ends = "Its key ends a yes to public trips"
-        fun place(step: PlaceStep) = state(step).let { it.copy(place = it.place.copy(endsTrips = true)) }
+        fun place(step: PlaceStep) = state(step).let { it.copy(place = it.place.copy(endsTrips = true, leadsBack = true)) }
         drawn(place(PlaceStep.OFFER), "en-fixed-ends-trips") { nodes ->
             assertTrue(nodes.words().any { ends in it } && "Open the page" in nodes.words())
             tap(nodes, "Back to public trips")
         }
         assertEquals(listOf<DeviceConfigAction>(DeviceConfigAction.PlaceBackToTrips), actions)
+        // After Not now there is no tap to take back.
+        drawn(place(PlaceStep.OFFER).let { it.copy(place = it.place.copy(leadsBack = false)) }) { nodes -> assertTrue(nodes.words().any { ends in it } && "Back to public trips" !in nodes.words()) }
         drawn(place(PlaceStep.ASKING)) { nodes -> assertTrue(nodes.words().any { ends in it } && "Back to public trips" !in nodes.words()) }
         drawn(state(PlaceStep.OFFER)) { nodes -> assertFalse(nodes.words().any { ends in it } || "Back to public trips" in nodes.words()) }
     }

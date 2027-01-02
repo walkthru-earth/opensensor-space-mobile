@@ -54,6 +54,9 @@ private class TripsDesk(private val now: () -> Long) : HttpJsonEngine {
     private val fixed = mutableSetOf<String>()
     private val ended = mutableSetOf<String>()
     var noAnswerForTime = false
+
+    /** What the answer with a key says under `for`. Null leaves the field out, as a desk from before does. */
+    var says: (String) -> String? = { it }
     val asked = mutableListOf<String>()
 
     /** A key was made and no file was sent yet, or one was and only a maintainer has the next key. */
@@ -74,7 +77,8 @@ private class TripsDesk(private val now: () -> Long) : HttpJsonEngine {
         if (if (url.endsWith("/v1/key")) noKey else noTime) return HttpJsonAnswer(403, """{"error":"refused"}""")
         if (url.endsWith("/v1/key")) {
             if (proof in fixed) ended += proof
-            return HttpJsonAnswer(200, """{"secret":"key-of-the-desk"}""")
+            val word = says(if (proof in fixed) "fixed" else "trips")
+            return HttpJsonAnswer(200, """{"secret":"key-of-the-desk"${word?.let { ""","for":"$it"""" }.orEmpty()}}""")
         }
         if (noAnswerForTime) return HttpJsonAnswer(503, """{"error":"again"}""")
         if (proof in ended) return HttpJsonAnswer(403, """{"error":"refused"}""")
@@ -1304,6 +1308,7 @@ class TripsControllerTest {
         source.forgets()
         source.sent.clear()
         now = START_S + 86_400
+        val times = desk.count("/v1/moving")
         // The yes for trips once more, and the app ends before it asks.
         app(source).page()
         val c = app(source)
@@ -1312,7 +1317,8 @@ class TripsControllerTest {
         assertNothingWentOut(source, c)
         assertEquals(PlaceStep.REFUSED, c.place.step)
         assertTrue(c.place.endsTrips, "the words about the yes stay")
-        assertEquals(FROM_S, PlaceReceipts(vault) { ByteArray(32) }.trips(THING)?.note?.from)
+        assertEquals(0, desk.count("/v1/moving") - times, "the key says it")
+        assertTrue(PlaceReceipts(vault) { ByteArray(32) }.trips(THING)?.note?.counted == true)
         val again = app(source)
         assertEquals(PlaceStep.PAGE, again.place.step)
         assertTrue(again.place.endsTrips && again.step == null)
@@ -1334,13 +1340,14 @@ class TripsControllerTest {
         val c = app(source)
         taps { c.leaveTrips() }
         assertEquals(PlaceStep.OFFER, c.place.step)
-        assertFalse(c.place.endsTrips, "nobody heard a time")
+        assertTrue(c.place.endsTrips, "nobody heard a time, and there can be one")
+        assertFalse(c.place.leadsBack)
         fixedPage(c, yes = false)
         assertNothingWentOut(source, c)
         assertEquals(PlaceStep.REFUSED, c.place.step)
-        assertTrue(c.place.endsTrips)
+        assertTrue(c.place.endsTrips && c.place.leadsBack)
         taps { c.backToTrips() }
-        assertEquals(FROM_S, c.state.value.trips.from)
+        assertTrue(c.state.value.trips.counted)
         taps { c.fixedInsteadOfTrips() }
         fixedPage(c, yes = true)
         assertEquals(PlaceStep.ON, c.place.step)
@@ -1350,6 +1357,7 @@ class TripsControllerTest {
     /** Nobody knows then by which page the key came, so it waits in the app. */
     @Test
     fun aKeyWaitsUntilTheDeskSaysThatTheYesForTripsIsOver() = runTest {
+        desk.says = { null }
         for (yes in listOf(true, false)) {
             vault.texts.clear()
             val source = agreedAndForgot()
@@ -1379,6 +1387,149 @@ class TripsControllerTest {
                 assertEquals(PlaceStep.REFUSED, c.place.step)
             }
         }
+    }
+
+    /** The words of `for` that help nobody, no field at all and one that no version of the contract has. */
+    private val unsaid = listOf<(String) -> String?>({ null }, { "boat" })
+
+    /** The table of step 4 in docs/desk.md, on the way to a fixed place. */
+    @Test
+    fun onTheWayToAFixedPlaceTheKeySaysWhetherTheBoardGetsIt() = runTest {
+        for (says in unsaid + { it }) {
+            for (yes in listOf(true, false)) {
+                vault.texts.clear()
+                desk.says = { it }
+                val source = agreedAndForgot()
+                val c = app(source)
+                taps { c.fixedInsteadOfTrips() }
+                desk.says = says
+                val (keys, times) = desk.count("/v1/key") to desk.count("/v1/moving")
+                fixedPage(c, yes)
+                val asks = if (says("fixed") == "fixed") 0 else 1
+                assertEquals(keys + 1 to times + asks, desk.count("/v1/key") to desk.count("/v1/moving"), "it asks only when the key does not say it")
+                if (yes) {
+                    assertEquals(PlaceStep.ON, c.place.step)
+                    assertEquals(true, source.target?.on)
+                    assertNull(vault.texts["$THING trips"], "that yes has ended")
+                    assertFalse(c.place.endsTrips || c.place.leadsBack)
+                } else {
+                    assertNothingWentOut(source, c)
+                    assertEquals(PlaceStep.REFUSED, c.place.step)
+                    assertTrue(c.place.endsTrips && c.place.leadsBack)
+                    // The key is forgotten, so the next one comes by a yes on this page.
+                    fixedPage(c, yes = true)
+                    assertEquals(PlaceStep.ON, c.place.step)
+                    assertEquals(keys + 2, desk.count("/v1/key"))
+                }
+            }
+        }
+    }
+
+    /** The same table on the way to trips. A key for a fixed place sets the board up too, with upload off, and the next yes needs no other key. */
+    @Test
+    fun onTheWayToTripsAKeyForAFixedPlaceBringsThePageForTripsAgain() = runTest {
+        for (says in unsaid + { it }) {
+            vault.texts.clear()
+            now = START_S
+            desk.says = { it }
+            val source = agreedAndForgot()
+            val c = app(source)
+            taps { c.fixedInsteadOfTrips() }
+            c.openPlacePage(PlaceLanguage.ENGLISH) { links.add(it) }
+            desk.saysYes(links.last())
+            val again = app(source)
+            taps { again.backToTrips() }
+            desk.says = says
+            val (keys, times) = desk.count("/v1/key") to desk.count("/v1/moving")
+            taps { again.goOnWithTrips() }
+            val asks = if (says("fixed") == "fixed") 0 else 1
+            assertEquals(keys + 1 to times + asks, desk.count("/v1/key") to desk.count("/v1/moving"))
+            assertTrue(source.target?.complete == true)
+            assertEquals(false, source.target?.on)
+            assertEquals(PlaceStep.REFUSED, again.step, "the same page, in its hour")
+            assertNull(again.state.value.trips.from)
+            assertNull(again.place.step)
+            assertEquals(emptyList(), source.mobilitySent)
+
+            // The one rule for the page for trips, an hour and a day after its visit began.
+            now = START_S + 3_600
+            assertEquals(PlaceStep.LATER, app(source).step)
+            now = START_S + 86_400
+            val due = app(source)
+            assertEquals(PlaceStep.OFFER, due.step)
+            due.page()
+            assertTrue("/moving/" in links.last())
+            back(due)
+            assertEquals(PlaceStep.TRIPS_AGREED, due.step)
+            assertEquals(keys + 1, desk.count("/v1/key"), "no other key")
+            assertEquals(false, source.target?.on)
+            move(due)
+            assertEquals(PlaceStep.TRIPS_ON, due.step)
+            assertEquals(true, source.target?.on)
+        }
+    }
+
+    @Test
+    fun onTheWayToTripsAKeyForTripsGoesOnWithItsTime() = runTest {
+        for (says in unsaid + { it }) {
+            vault.texts.clear()
+            desk.says = says
+            now = START_S
+            val (keys, times) = desk.count("/v1/key") to desk.count("/v1/moving")
+            val source = source()
+            agreed(source)
+            assertEquals(keys + 1 to times + 1, desk.count("/v1/key") to desk.count("/v1/moving"))
+            assertEquals(false, source.target?.on)
+        }
+    }
+
+    /** The public network has no page for trips, so nothing is asked there. A key that says trips all the same goes to no board. */
+    @Test
+    fun thePublicNetworkGoesOnAtOnce() = runTest {
+        for (says in unsaid + listOf<(String) -> String?>({ "fixed" }, { "trips" })) {
+            vault.texts.clear()
+            desk.says = says
+            desk.asked.clear()
+            val source = source().apply { cell = "883f5a98b7fffff" }
+            val c = app(source, place = HostedPlace.PRODUCTION)
+            fixedPage(c, yes = true)
+            assertTrue(desk.asked.none { "/v1/moving" in it })
+            if (says("") == "trips") {
+                assertNothingWentOut(source, c)
+                assertEquals(PlaceStep.REFUSED, c.place.step)
+                assertNull(vault.texts["$THING trips"])
+            } else {
+                assertEquals(PlaceStep.ON, c.place.step)
+                assertEquals(true, source.target?.on)
+            }
+            assertFalse(c.place.endsTrips)
+        }
+    }
+
+    /** A yes for trips that nobody picked up can count at the desk, so the words stay from *Not now* until a key ends it. */
+    @Test
+    fun afterNotNowTheCardSaysWhatTheKeyEndsAlsoWithNoTime() = runTest {
+        val source = source().apply { cell = "883f5a98b7fffff" }
+        val c = app(source)
+        assertFalse(c.place.endsTrips, "nobody opened the page for trips")
+        c.page(yes = false)
+        taps { c.leaveTrips() }
+        fun says(card: DeviceConfigController, step: PlaceStep) {
+            assertEquals(step, card.place.step)
+            assertTrue(card.place.endsTrips)
+            assertFalse(card.place.leadsBack, "the page for trips comes back by its own rule")
+        }
+        says(c, PlaceStep.OFFER)
+        val again = app(source)
+        says(again, PlaceStep.OFFER)
+        again.openPlacePage(PlaceLanguage.ENGLISH) { links.add(it) }
+        says(again, PlaceStep.PAGE)
+        val third = app(source)
+        says(third, PlaceStep.PAGE)
+        fixedPage(third, yes = true)
+        assertEquals(PlaceStep.ON, third.place.step)
+        assertFalse(third.place.endsTrips)
+        assertNull(vault.texts["$THING trips"])
     }
 
     /** The page for trips was opened again and closed, so no time shows. The yes from before can still count, and its end is said first. */

@@ -163,7 +163,7 @@ class PlaceReceipts(private val vault: PlaceVault, private val random: () -> Byt
 
     /**
      * What the vault said. [note] is null for a sensor whose page for trips was never opened here. With [left] the person opened it and wants
-     * no trips, so the receipt there is no try to get a place either.
+     * no trips. Nobody heard a time, and there can be a yes all the same, so it stays until a key of a fixed place ends that.
      */
     class Trips(val note: TripsNote?, val left: Boolean)
 

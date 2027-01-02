@@ -196,7 +196,7 @@ internal fun PlaceBlock(state: DeviceConfigUiState, onAction: (DeviceConfigActio
         StorePicker(state, onAction)
         // Said before the button for the page, whose key ends that yes.
         if (state.place.endsTrips) InfoNote(stringResource(Res.string.place_ends_trips))
-        val words = placeWords(step).offering(step != PlaceStep.NO_ANSWER || !isDue(state.place.laterAt, nowS)).let { if (state.place.endsTrips && step !in ON_ITS_WAY) it.and(PlaceTap.TRIPS to Res.string.place_back_to_trips) else it }
+        val words = placeWords(step).offering(step != PlaceStep.NO_ANSWER || !isDue(state.place.laterAt, nowS)).let { if (state.place.leadsBack && step !in ON_ITS_WAY) it.and(PlaceTap.TRIPS to Res.string.place_back_to_trips) else it }
         StepOnTheWay(state, words, state.place.end.takeIf { step in SHOWS_END }, times = listOf(timeOf(state.place.laterAt)), often = state.place.often) { tap, language, open ->
             onAction(
                 when (tap) {

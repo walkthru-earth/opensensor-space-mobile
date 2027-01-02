@@ -156,9 +156,10 @@ enum class PlaceStep {
 /**
  * What the card shows of [step]. [end] are the characters that the page shows too. [open] says that this sensor could have a
  * place, also while there is no step. [visitAt] is when the page was last opened, in Unix seconds, and [often] says that it was opened
- * often with no file yet. [endsTrips] says that there was a yes to public trips, which ends with the key of this way. It holds no receipt, link or key.
+ * often with no file yet. [endsTrips] says that there is or can be a yes to public trips, which ends with the key of this way, and
+ * [leadsBack] that the person came from there by a tap and can go back. It holds no receipt, link or key.
  */
-data class HostedPlaceState(val step: PlaceStep? = null, val end: String = "", val open: Boolean = false, val visitAt: Long? = null, val often: Boolean = false, val endsTrips: Boolean = false) {
+data class HostedPlaceState(val step: PlaceStep? = null, val end: String = "", val open: Boolean = false, val visitAt: Long? = null, val often: Boolean = false, val endsTrips: Boolean = false, val leadsBack: Boolean = false) {
     /** [step] as it is at [nowS]. The same page is offered for an hour only. */
     fun stepAt(nowS: Long): PlaceStep? = step?.shownAt(nowS, visitAt)
 
@@ -246,7 +247,7 @@ internal class HostedPlaceController(
     private val state: MutableStateFlow<HostedPlaceState>,
 ) {
 
-    /** [checked] says that this key came by a yes for a fixed sensor ([cameByFixedYes]). Until then no board gets it. */
+    /** [checked] says that this key is for a fixed sensor ([cameByFixedYes]). Until then no board gets it. */
     private class Held(val thing: String, val key: PlaceKey, val checked: Boolean)
 
     /** A sensor that could have a place, and the store it is for. */
@@ -323,7 +324,7 @@ internal class HostedPlaceController(
         job = null
         held = null
         pageLeft = false
-        state.value = state.value.copy(step = null, endsTrips = false)
+        state.value = state.value.copy(step = null, endsTrips = false, leadsBack = false)
     }
 
     /** The person turned the requests to the internet off. A key that is here and [Held.checked] needs none. */
@@ -378,8 +379,11 @@ internal class HostedPlaceController(
         // Without its receipt a try cannot go on, and a new receipt gets no key for a day.
         val kept = (ports.receipts.find(thing, place) ?: return).kept
         // The same receipt is for the way to trips there, and that one goes on by itself, but for a person who wants this one instead.
-        val note = if (tripsAt(place)) (ports.receipts.trips(thing) ?: return).note else null
-        state.value = state.value.copy(endsTrips = note?.fixed == true && kept?.done != true)
+        val trips = if (tripsAt(place)) ports.receipts.trips(thing) ?: return else null
+        val note = trips?.note
+        // After Not now there can be a yes whose time nobody heard.
+        val ends = (note?.fixed == true || trips?.left == true) && kept?.done != true
+        state.value = state.value.copy(endsTrips = ends, leadsBack = ends && note != null)
         if (note != null && !note.fixed) return step(null)
         // After the first file the desk has no other key for the receipt, and a phone with none got no place.
         if (kept?.done == true || (kept == null && ended())) return step(if (ended()) PlaceStep.ENDED else PlaceStep.NEEDS_NEW_KEY)
@@ -442,7 +446,7 @@ internal class HostedPlaceController(
             if (kept.visits.now(nowEpochS(), ended()) == PageTime.WAITS) return@launch step(PlaceStep.LATER, kept.visits)
             val next = ports.receipts.change(thing, place) { if (it.done) it else it.copy(visits = it.visits.opened(nowEpochS())) } ?: return@launch step(PlaceStep.NO_STORE)
             if (next.done) return@launch step(if (ended()) PlaceStep.ENDED else PlaceStep.NEEDS_NEW_KEY)
-            if (tripsAt(place) && note?.fixed != true) ports.receipts.dropTrips(thing)
+            if (note != null && !note.fixed) ports.receipts.leaveTrips(thing)
             step(PlaceStep.PAGE, next.visits)
             val opened = try {
                 open(place.page(thing, kept.receipt, language))
@@ -508,24 +512,33 @@ internal class HostedPlaceController(
             return null
         }
         return askPatiently(::step, refused = { page(place, kept.visits, refused = true) }) { ports.desk(place).key(thing, kept.receipt) }?.let { key ->
-            Held(thing, key, checked = !tripsAt(place)).also { held = it }
+            val sure = key.of == KeyFor.FIXED || (key.of == null && !tripsAt(place))
+            Held(thing, key, checked = sure).also { held = it }.also { if (key.of == KeyFor.FIXED) tripsEnded(thing, place) }
         }
     }
 
+    /** The desk ended a yes to trips with the key of this way. */
+    private suspend fun tripsEnded(thing: String, place: HostedPlace) {
+        if (tripsAt(place)) ports.receipts.dropTrips(thing)
+        state.value = state.value.copy(endsTrips = false, leadsBack = false)
+    }
+
     /**
-     * The desk gives a key for the last yes, on whichever page that was, and does not say which. One for a fixed sensor ends a yes to trips, so the
-     * desk then has no time. With a time the key came by the page for trips. Then no board gets it, as upload would come on and trips that wait on
-     * the card would become public, and the person still has to say yes on the page of this way. With no answer the key waits in [held].
+     * The desk gives a key for the last yes, on whichever page that was. By the page for trips no board gets it, as upload would come on and trips
+     * that wait on the card would become public, and the person still has to say yes on the page of this way. [PlaceKey.of] says which it was. A desk
+     * that does not say it is asked for the time of the yes to trips, as it has none after a yes for a fixed sensor. With no answer the key waits in [held].
      */
     private suspend fun cameByFixedYes(key: Held, place: HostedPlace): Boolean {
         val thing = key.thing
-        if (!ports.allowed.first()) {
+        val said = key.key.of == KeyFor.TRIPS
+        if (said) held = null
+        if (!said && !ports.allowed.first()) {
             step(null)
             return false
         }
         val kept = ports.receipts.find(thing, place)?.kept
-        val note = ports.receipts.trips(thing)
-        if (kept == null || note == null) {
+        val trips = ports.receipts.trips(thing)
+        if (kept == null || trips == null) {
             step(PlaceStep.NO_STORE)
             return false
         }
@@ -534,17 +547,19 @@ internal class HostedPlaceController(
             ended = true
             PlaceStep.SENDING
         }
-        val yes = askPatiently(::step, refused) { ports.desk(place).moving(thing, kept.receipt) }
+        val yes = if (said) null else askPatiently(::step, refused) { ports.desk(place).moving(thing, kept.receipt) }
         if (ended) {
-            ports.receipts.dropTrips(thing)
-            state.value = state.value.copy(endsTrips = false)
+            tripsEnded(thing, place)
             held = Held(thing, key.key, checked = true)
             return true
         }
-        if (yes == null) return false
+        if (!said && yes == null) return false
         held = null
-        ports.receipts.keepTrips(thing, (note.note ?: TripsNote()).copy(from = yes.from, page = false, fixed = true))
-        state.value = state.value.copy(endsTrips = true)
+        if (tripsAt(place)) {
+            val note = trips.note ?: TripsNote()
+            ports.receipts.keepTrips(thing, note.copy(from = yes?.from ?: note.from, page = false, fixed = true, known = true))
+            state.value = state.value.copy(endsTrips = true, leadsBack = true)
+        }
         step(page(place, kept.visits, refused = true))
         return false
     }
